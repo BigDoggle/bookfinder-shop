@@ -1,0 +1,50 @@
+[
+  {
+    "repo": "calibrain/shelfmark",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\calibrain--shelfmark",
+    "commit": "93210960326f99d731b3f3f91722cf2ebebf1bfd",
+    "status": "cloned"
+  },
+  {
+    "repo": "billmal071/bookdl",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\billmal071--bookdl",
+    "commit": "c257db84a416265addd2f3bbf0b56d298466c12c",
+    "status": "cloned"
+  },
+  {
+    "repo": "jmrplens/libgen-mcp",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\jmrplens--libgen-mcp",
+    "commit": "cf250200aa46a6852b74e25e13b51afcef0d10c1",
+    "status": "cloned"
+  },
+  {
+    "repo": "JeremiahM37/librarr",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\JeremiahM37--librarr",
+    "commit": "c272a4d78a7bc6c8322c454e079761c9ce850e0d",
+    "status": "cloned"
+  },
+  {
+    "repo": "rookslog/zlibrary-mcp",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\rookslog--zlibrary-mcp",
+    "commit": "e74f938ef0d8c1a20ff76d8eda1946f28bd4f565",
+    "status": "cloned"
+  },
+  {
+    "repo": "zu1k/book-searcher",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\zu1k--book-searcher",
+    "commit": "64ac0b2bb73b23ab19e1a78c43c6a8bbd6706133",
+    "status": "cloned"
+  },
+  {
+    "repo": "yzfly/LightRead",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\yzfly--LightRead",
+    "commit": "3aa75c3f65366bc31092c2731c4be1935659268d",
+    "status": "cloned"
+  },
+  {
+    "repo": "totallynotdavid/books",
+    "path": "E:\\project\\找书商铺\\tmp\\open-source-audit\\totallynotdavid--books",
+    "commit": "fb48fe5b37c2d11319c73af39aac0e3e5eabd554",
+    "status": "cloned"
+  }
+]

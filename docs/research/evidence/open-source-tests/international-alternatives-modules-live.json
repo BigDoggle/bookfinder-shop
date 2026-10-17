@@ -1,0 +1,2647 @@
+{
+  "project": "rookslog/zlibrary-mcp",
+  "method": "current vendored EAPI module; anonymous read-only; original MCP auth path not executed",
+  "calls": [
+    {
+      "query": "国际组织 第二版",
+      "success": 1,
+      "results": [
+        {
+          "id": 56362528,
+          "hash": "3531e7",
+          "title": "国际组织（第二版）",
+          "author": "《国际组织》编写组；郑启荣主编；张贵洪，严双伍副主编",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 54991846,
+          "isbn": null
+        },
+        {
+          "id": 116433776,
+          "hash": "7d3ac0",
+          "title": "国际博物馆 全球中文版 第二百三十三-二百三十四期 2007年第1辑 移民的文化遗产",
+          "author": "联合国教科文组织编, 刘锋主编 , 联合国教科文组织, \\\"国际博物馆\\\"中文版编辑部编, 刘锋, 联合国教科文组织, 刘锋主编 , 联合国教科文组织, 《国际博物馆》中文版编辑部编, 刘锋, 联合国教科文组织, Unesco",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 44935392,
+          "isbn": null
+        },
+        {
+          "id": 33832775,
+          "hash": "ddadba",
+          "title": "非洲通史 第4卷 十二世纪至十六世纪的非洲",
+          "author": "（塞内加尔）尼 昂（Niane，D.T）主编；联合国教科文组织《非洲通史》国际科学委员会编写, (塞内加尔)尼昂(Niane, D.T)主编 , 联合国教科文组织《非洲通史》国际科学委员会编写, 尼昂, D. T Niane, 联合国教科文组织《非洲通史》国际科学委员会, 敎科文組織編寫[非洲通史]國際科學委員會 , [中國對外翻譯出版公司翻譯, Unesco, 中國對外翻譯出版公司",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 51401859,
+          "isbn": null
+        },
+        {
+          "id": 29493374,
+          "hash": "ce1e89",
+          "title": "_中国共产党江西省广丰县组织史资料198711_199712第二卷_13703267",
+          "author": "中共江西省广丰县委组织部，中共江西省广丰县委党史工作办公室编, 中共江西省广丰县委组织部, 中共江西省广丰县委党史工作办公室编, 中共江西省广丰县委, 中共江西省广丰县委, Liunan Wu, Zhongguo guoji wenhua chuanbo zhongxin, 吴榴楠 主编 , [中国 国际 文化 传播 中心 编, 吴榴楠, 中国 国际 文化 传播 中心",
+          "year": 1998,
+          "extension": "pdf",
+          "filesize": 40432723,
+          "isbn": null
+        },
+        {
+          "id": 34827590,
+          "hash": "d523c7",
+          "title": "第二届国际汉语教学讨论会论文选",
+          "author": "Pdg2Pic, 第二届国际汉语教学讨论会组织委员会编",
+          "year": 1988,
+          "extension": "pdf",
+          "filesize": 39553198,
+          "isbn": null
+        },
+        {
+          "id": 30497947,
+          "hash": "faee32",
+          "title": "第二次河流泥沙国际学术讨论会论文集续编",
+          "author": "第二次河流泥沙国际学术讨论会组织委员会编",
+          "year": 1984,
+          "extension": "pdf",
+          "filesize": 49141164,
+          "isbn": null
+        },
+        {
+          "id": 116820047,
+          "hash": "a08220",
+          "title": "国际海事组织 1974 SOLAS公约第二届缔约国大会和第六十三届海安全及第十八届大会通过的部分决议和通函",
+          "author": "中华人民共和国船舶检验局译",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 1306291,
+          "isbn": null
+        },
+        {
+          "id": 29177208,
+          "hash": "9c06c1",
+          "title": "国际海事组织 IMO第二十届大会部分决议",
+          "author": "中华人民共和国船舶检验局译",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 2754555,
+          "isbn": null
+        },
+        {
+          "id": 117054219,
+          "hash": "6d122e",
+          "title": "国际海事组织 IMO第二十届大会部分决议",
+          "author": "中华人民共和国船舶检验局译",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 4105015,
+          "isbn": null
+        },
+        {
+          "id": 117823257,
+          "hash": "4fd490",
+          "title": "国际货币基金组织二零零一年年报",
+          "author": "国际货币基金组织编, 国际货币基金组织年报, 国际货币基金组织, 国际货币基金组织编, 国际货币基金组织",
+          "year": 2001,
+          "extension": "pdf",
+          "filesize": 192808803,
+          "isbn": null
+        },
+        {
+          "id": 63252149,
+          "hash": "367aa6",
+          "title": "国际商会 国际销售示范合同(制成品) 2013修订版",
+          "author": "中国国际商会/国际商会中国国家委员会组织翻译, Zhong guo guo ji shang hui/guo ji shang hui. zhong guo guo jia wei yuan hui, 中国国际商会,国际商会中国国家委员会组织翻译, 中国国际商会, 国际商会中国国家委员会, 中国国际商会/国际商会中国国家委员会组织翻译, 中国国际商会, 国际商会, 中国国际商会,国际商会中国国家委员会组织翻译",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 49454051,
+          "isbn": null
+        },
+        {
+          "id": 116688747,
+          "hash": "27d718",
+          "title": "教育展望 国际比较教育 中文版 2012年3月 第1期 第42卷 总第161期 教师教育国际化",
+          "author": "杜越，陈群主编, 联合国教科文组织国际教育局编 , 华东师范大学译, 杜越, 陈群, 华东师范大学, Hua dong shi fan da xue, 联合国教科文组织, 杜越, 陈群主编 , 联合国教科文组织国际教育局编 , 华东师范大学译, 杜越, 陈群, 联合国教科文组织, 华东师范大学",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 29452985,
+          "isbn": null
+        },
+        {
+          "id": 42256311,
+          "hash": "418042",
+          "title": "国际货币基金组织概览 2002年9月",
+          "author": "国际货币基金组织编；国际货币基金组织语言局译, International Monetary Fund., International Monetary Fund. Bureau of Language Services, 国际货币基金组织编 , 国际货币基金组织语言局译, 国际货币基金组织, 国际货币基金组织语言局, 国际货币基金组织编],国际货币基金组织语言局译, 国际货币基金组织, 国际货币基金组织语言局",
+          "year": 2003,
+          "extension": "pdf",
+          "filesize": 30214271,
+          "isbn": null
+        },
+        {
+          "id": 38972617,
+          "hash": "7fe46f",
+          "title": "国际博物馆 全球中文版 第2辑",
+          "author": "刘锋主编, Liu feng., Lian he guo jiao ke wen zu zhi., Guo ji bo wu guan. zhong wen ban bian ji bu, 刘锋主编 , 联合国教科文组织, 《国际博物馆》中文版编辑部编, 刘锋, 国际博物馆, Guo ji bo wu guan, 联合国教科文组织, 刘锋主编 , 联合国教育, 科学和文化组织编 , 国际博物馆编辑部译, 刘锋, 联合国教育, 科学和文化组织, 国际博物馆编辑部, 联合国教科文组织编",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 23552883,
+          "isbn": null
+        },
+        {
+          "id": 30610940,
+          "hash": "4b2440",
+          "title": "纺织艺术设计 2015年第十五届全国纺织品设计大赛暨国际理论研讨会 2015年国际印花艺术设计大展-传承与创新 国际印花作品集",
+          "author": "张宝华主编；清华大学美术学院，2015年第十五届全国纺织品设计大赛暨国际理论研讨会组委会编, 张宝华主编 , 清华大学美术学院, 2015年第十五届全国纺织品设计大赛暨国际理论研讨会组委会编, 张宝华, 清华大学",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 26392918,
+          "isbn": null
+        },
+        {
+          "id": 55134728,
+          "hash": "82bdc5",
+          "title": "国际联运车辆使用规则 车规 第2版",
+          "author": "铁路合作组织（铁组）编, 铁路合作组织, 铁道部国际合作司编, 铁路合作组织, 铁道部国际合作司, 铁路合作组织, 铁道部国际合作司著, 铁道部, 铁路合作组织, 铁路合作组织(铁组)编, 铁路合作组织",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 11351227,
+          "isbn": null
+        },
+        {
+          "id": 116410962,
+          "hash": "1bead6",
+          "title": "疾病和有关健康问题的国际统计分类：第十次修订本，第3卷，字母顺序索引 第2版",
+          "author": "董景五主译，薛欣编译, 世界卫生组织编] , 北京协和医院世界卫生组织国际分类家族合作中心编译 , 董景五主译 , 薛欣编译, 董景五, 薛欣, 世界卫生组织, 北京协和医院世界卫生组织国际分类家族合作中心, 董景五主译 , 北京协和医院世界卫生组织国际分类家族合作中心编译, 董景五, 北京协和医院",
+          "year": 2008,
+          "extension": "pdf",
+          "filesize": 458228230,
+          "isbn": null
+        },
+        {
+          "id": 117694314,
+          "hash": "7e670e",
+          "title": "非书资料国际标准书目著录 ISBD NBM 第2版",
+          "author": "ISBD修订委员会推荐 全国文献工作标准化技术委员会第六分委员会译, 国际图书馆协会联合会[编] , ISBD修订委员会推荐 , 国际图联编目专业组常设委员会通过 , 全国文献工作标准化技术委员会第六分委员会译, 国际图书馆协会联合会, ISBD修订委员会, 国际图联编目专业组常设委员会, 全国文献工作标准化技术委员会第六分委员会, ISBD修订委员会推荐 , 国际图联编目专业组常设委员会通过, 全国文献工作标准化技术委员会第六分委员会译, ISBD修订委员会, 国际图联编目专业组",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 3025312,
+          "isbn": null
+        },
+        {
+          "id": 44589682,
+          "hash": "79167a",
+          "title": "国际商会商业代理示范合同 第2版",
+          "author": "国际商会中国国家委员会编, Jie Gao, Donghui Duan, International Chamber of Commerce. Zhongguo guo jia wei yuan hui, 國際商會中國國家委員會(ICC CHINA)組織翻譯 , [譯者高潔, 段東輝 , 譯審李海峰, 高潔, 段東輝, 國際商會中國國家委員會, 国际商会中国国家委员会(ICC CHINA)组织翻译, 国际商会中国国家委员会, 国际商会中国国家委员会组织翻译 ICC China, 高洁, 段东辉",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 9008535,
+          "isbn": null
+        },
+        {
+          "id": 117756777,
+          "hash": "a1fc26",
+          "title": "联合国粮食及农业组织用于推荐食品和饲料中最大残留限量的农药残留数据提交和评估手册 第2版",
+          "author": "联合国粮食及农业组织农药残留专家联席会议编；单炜力主译, Weili Dan, Lian he guo liang nong zu zhi he shi jie wei sheng zu zhi nong yao can liu lian xi hui yi, 联合国粮食及农业组织农药残留专家联席会议编 , 单炜力译, 单炜力, 联合国粮农组织和世界卫生组织农药残留联席会议",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 84082079,
+          "isbn": null
+        },
+        {
+          "id": 115968314,
+          "hash": "684e01",
+          "title": "世界经济展望 国际货币基金组织工作人员概览 1989年4月",
+          "author": "国际货币基金组织编, 中国金融出版社, 国际货币基金组织, 中国金融出版社, 国际货币基金组织, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1989,
+          "extension": "pdf",
+          "filesize": 14294972,
+          "isbn": null
+        },
+        {
+          "id": 48822307,
+          "hash": "0a0959",
+          "title": "国际海事组织 IMO第十九届大会部分决议",
+          "author": "中华人民共和国船舶检验局译, 国际海事组织编] , 中华人民共和国船舶检验局译, 国际海事组织, 中华人民共和国船舶检验局",
+          "year": 1997,
+          "extension": "pdf",
+          "filesize": 4859495,
+          "isbn": null
+        },
+        {
+          "id": 29516893,
+          "hash": "de5a31",
+          "title": "纺织艺术设计 2014年第十四届全国纺织品设计大赛暨国际理论研讨会 2014年国际刺绣艺术设计大展-传承与创新 论文集",
+          "author": "田青，龚雪鸥主编；2014年第十四届全国纺织品设计大赛暨国际理论研讨会组委会编, 田青,龚雪鸥主编,清华大学美术学院,2014年第十四届全国纺织品设计大赛暨国际理论研讨会组委编, 田青, 龚雪鸥, 清华大学美术学院, Qing Tian, Xueou Gong, Qing hua da xue mei shu xue yuan",
+          "year": 2014,
+          "extension": "pdf",
+          "filesize": 114469998,
+          "isbn": null
+        },
+        {
+          "id": 115784097,
+          "hash": "971320",
+          "title": "纺织艺术设计 2015年第十五届全国纺织品设计大赛暨国际理论研讨会 2015年国际印花艺术设计大展-传承与创新 论文集",
+          "author": "田青，龚雪鸥主编；清华大学美术学院，2015年第十五届全国纺织品设计大赛暨国际理论研讨会组委会编, Tianqing, Nü, Xueou Gong, (yi shu she ji), Qing hua da xue Mei shu xue yuan, 田青, 龚雪鸥主编 , 清华大学美术学院, 2015年第十五届全国纺织品设计大赛暨国际理论研讨会组委会编, 田青, 龚雪鸥, 清华大学, Qing Tian, Xueou Gong",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 116133463,
+          "isbn": null
+        },
+        {
+          "id": 30041810,
+          "hash": "3ec02c",
+          "title": "最高审计机关亚洲组织第五届大会暨第四次国际研讨会论文集",
+          "author": "吕培俭主编, 吕培俭主编, 吕培俭, 最高审计机关亚洲组织国际研讨会, Zui gao shen ji ji guan ya zhou zu zhi guo ji yan tao hui, 最高审计机关亚洲组织大会",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 6073244,
+          "isbn": null
+        },
+        {
+          "id": 39803762,
+          "hash": "185447",
+          "title": "第4版国际专利分类表概况",
+          "author": "世界知识产权组织国际局，中国专利局分类文献中心编, 世界知识产权组织编 , 中国专利局分类文献中心译, 中国专利局分类文献中心, Zhong guo zhuan li ju fen lei wen xian zhong xin, 世界知识产权组织, 世界知识产权组织国际局编译, 世界知识产权组织",
+          "year": 1989,
+          "extension": "pdf",
+          "filesize": 1855926,
+          "isbn": null
+        },
+        {
+          "id": 123509939,
+          "hash": "b25986",
+          "title": "国际经济法学 (第二版)",
+          "author": "《国际经济法学》编写组",
+          "year": 2019,
+          "extension": "pdf",
+          "filesize": 229227025,
+          "isbn": null
+        },
+        {
+          "id": 36401919,
+          "hash": "ec981a",
+          "title": "国际放射防护委员会第49号出版物 辐照",
+          "author": "国际放射防护委员会第1专门委员会工作小组报告，李元敏译, 国际放射防护委员会第1专门委员会工作小组报告 , 李元敏译, 李元敏, 国际放射防护委员会第1专门委员会工作小组, 国际放射防护委员会第1 专门委员会工作小组报告 , 李元敏译, 李元敏",
+          "year": 1990,
+          "extension": "pdf",
+          "filesize": 2763785,
+          "isbn": null
+        },
+        {
+          "id": 42468268,
+          "hash": "d1ab4e",
+          "title": "第4版国际专利分类表概况",
+          "author": "世界知识产权组织编；中国专利局分类文献中心译, 世界知识产权组织编 , 中国专利局分类文献中心译, 中国专利局分类文献中心, Zhong guo zhuan li ju fen lei wen xian zhong xin, 世界知识产权组织, 世界知识产权组织国际局编译, 世界知识产权组织",
+          "year": 1988,
+          "extension": "pdf",
+          "filesize": 2743685,
+          "isbn": null
+        },
+        {
+          "id": 41925087,
+          "hash": "8ae773",
+          "title": "国际法制计量组织 OIML 计量器具证书制度",
+          "author": "国家技术监督局，国际法制计量组织中国秘书处编, 国家技术监督局, 国际法制计量组织中国秘书处编, 国际法制计量组织中国秘书处, Guo ji fa zhi ji liang zu zhi zhong guo mi shu chu, 国家技术监督局, 国家技术监督局, 国际法制计量组织中国秘书处编, 中国, 国际法制计量组织",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 1295986,
+          "isbn": null
+        },
+        {
+          "id": 18609395,
+          "hash": "638437",
+          "title": "2018马工程《国际公法学》(第二版)",
+          "author": "《国际公法学》编写组",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 27079640,
+          "isbn": null
+        },
+        {
+          "id": 44045868,
+          "hash": "da7ec9",
+          "title": "国际收支手册 第5版",
+          "author": "国际货币基金组织编；罗平译, 国际货币基金组织编 , 罗平译, 罗平, 国际货币基金组织, International Monetary Fund",
+          "year": 1994,
+          "extension": "pdf",
+          "filesize": 6177456,
+          "isbn": null
+        },
+        {
+          "id": 117311839,
+          "hash": "c8ca60",
+          "title": "国际收支手册 第4版",
+          "author": "国际货币基金组织编, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1988,
+          "extension": "pdf",
+          "filesize": 8064872,
+          "isbn": null
+        },
+        {
+          "id": 71165678,
+          "hash": "4cfbbe",
+          "title": "“十二五”普通高等教育本科国家级规划教材 组织学与胚胎学 第2版",
+          "author": "Pdg2Pic, 石玉秀主编；李和，周国民，周德山副主编",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 111710827,
+          "isbn": null
+        },
+        {
+          "id": 115956302,
+          "hash": "662312",
+          "title": "“十二五”普通高等教育本科国家级规划教材 组织学与胚胎学 第2版",
+          "author": "石玉秀主编；李和，周国民，周德山副主编, 主编石玉秀, 石玉秀, 石玉秀主编, 石玉秀, yu xiu Shi",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 109633387,
+          "isbn": null
+        },
+        {
+          "id": 29701162,
+          "hash": "f1da71",
+          "title": "纺织艺术设计 2013年第十三届全国纺织品设计大赛暨国际理论研究会 2013年国际纹强艺术设计大展：传承与创新论文集",
+          "author": "田青，龚雪鸥主编, 田青, 龚雪鸥主编 , 清华大学美术学院, 2013年第十三届全国纺织品设计大赛暨国际理论研讨会组委会编, 田青, 龚雪鸥, 清华大学, 田青, 龚学鸥主编",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 158796933,
+          "isbn": null
+        },
+        {
+          "id": 15853933,
+          "hash": "fcdbaf",
+          "title": "教育经济学国际百科全书 （第二版）_10991037",
+          "author": "教育经济学国际百科全书  （第二版）_10991037.pdf",
+          "year": 0,
+          "extension": "pdf",
+          "filesize": 75965559,
+          "isbn": null
+        },
+        {
+          "id": 117249251,
+          "hash": "4b32c7",
+          "title": "第二届国际海报交流展 宁波2001 中英文本",
+          "author": "第二届国际海报交流展组委会编, 第二届国际海报交流展组委会编著, 第二届国际海报交流展组委会, 國際海報交流展",
+          "year": 2001,
+          "extension": "pdf",
+          "filesize": 101196277,
+          "isbn": null
+        },
+        {
+          "id": 35617332,
+          "hash": "12c9de",
+          "title": "国际动物命名法规 第二十届国际生物科学协会全体会议通过 1985年第3版",
+          "author": "朱弘复等译, 国际生物科学协会全体会议, 朱弘复等译, 朱弘复",
+          "year": 1964,
+          "extension": "pdf",
+          "filesize": 5768156,
+          "isbn": null
+        },
+        {
+          "id": 37001919,
+          "hash": "7cc8a6",
+          "title": "染织服装艺术设计 清华大学美术学院染织服装艺术设计系建系60周年师生作品展 回顾与展望 2016年第十六届全国纺织品设计大赛暨国际理论研讨会 师生作品集",
+          "author": "肖文陵，张宝华，吴波主编, Wenling Xiao, Baohua Zhang, Bo Wu, Qing hua da xue. Mei shu xue yuan., 2016 Nian di shi liu jie quan guo fang zhi pin she ji da sai ji guo ji li lun yan tao hui zu wei hui, 肖文陵, 张宝华, 吴波主编 , 清华大学美术学院, 2016年第十六届全国纺织品设计大赛暨国际理论研讨会组委会编, 肖文陵, 张宝华",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 31729591,
+          "isbn": null
+        },
+        {
+          "id": 116489543,
+          "hash": "8b2d07",
+          "title": "纺织服装艺术设计 清华大学美术学院染织服装艺术设计系建系60周年师生作品展 回顾与展望 2016年第十六届全国纺织品设计大赛暨国际理论研讨会论文集 汉英",
+          "author": "田青，龚雪鸥主编；清华大学美术学院，2016年第十六届全国纺织品设计大赛暨国际理论研讨会组委会编",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 126960953,
+          "isbn": null
+        },
+        {
+          "id": 30521832,
+          "hash": "8a4eed",
+          "title": "中国共产党浙江省鄞县组织史资料 第二卷 1988.1-1993.12",
+          "author": "中共鄞县县委组织部编, 王金平, 周苏樵编辑,中共青田县委组织部编, 王金平, 周苏樵, 中共青田县委组织部, 中共鄞县县委组织部编, 中共鄞县县委组织部, 中共龙游县委组织部编, 中共龙游县委组织部",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 15411850,
+          "isbn": null
+        },
+        {
+          "id": 41512841,
+          "hash": "06c5da",
+          "title": "世界经济展望（1994年5月）：国际货币基金组织工作人员概览",
+          "author": "国际货币基金组织编；（中国人民银行基金处）译, 国际货币基金组织编 , [中国人民银行基金处]译, 中国人民银行基金处, Zhong guo ren min yin xing ji jin chu, 国际货币基金组织, 国际货币基金组织编 , [中国人民银行基金处]译, 国际货币基金组织, 中国人民银行基金处",
+          "year": 1994,
+          "extension": "pdf",
+          "filesize": 8803618,
+          "isbn": null
+        },
+        {
+          "id": 30467660,
+          "hash": "2770ca",
+          "title": "国际外观设计分类表 第9版 中英文对照版",
+          "author": "国家知识产权局专权局译著；世界知识产权组织编, 世界知识产权组织编 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编 , 国家知识产权局专利局译, 世界知识产权组织, 国家知识产权局",
+          "year": 2009,
+          "extension": "pdf",
+          "filesize": 11223305,
+          "isbn": null
+        },
+        {
+          "id": 43483612,
+          "hash": "d58391",
+          "title": "世界卫生论坛 国际卫生发展组织 1989年 第10卷 第2期",
+          "author": "世界卫生组织编；王汝宽等译, 世界卫生组织编 , 王汝宽等译, 王汝宽, 世界卫生组织",
+          "year": 1990,
+          "extension": "pdf",
+          "filesize": 15496026,
+          "isbn": null
+        },
+        {
+          "id": 29948620,
+          "hash": "0e5f3d",
+          "title": "国际法制计量组织 OIML 最新国际计量规程选集",
+          "author": "国际法制计量组织中国秘书处编, 国际法制计量组织中国秘书处编, 国际法制计量组织中国秘书处",
+          "year": 1993,
+          "extension": "pdf",
+          "filesize": 15709919,
+          "isbn": null
+        },
+        {
+          "id": 41952964,
+          "hash": "5efaba",
+          "title": "学习与评价国家和国际组织常识分册 配人教版",
+          "author": "广州市高中《思想政治》新课程实验研究课题组编, Yunping Zhang, Shaofan Hong, Changyong Li, Guang zhou shi gao zhongsi xiang zheng zhi xin ke cheng shi yan yan jiu ke ti zu, 张云平主编 , 陈吉君, 陈式华册主编 , 广州市高中<思想政治>新课程实验研究课题组编, 张云平, 陈吉君, 陈式华, 广州市高中<思想政治>新课程实验研究课题组, 张云平主编 , 洪少帆, 李昌勇册主编",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 3480941,
+          "isbn": null
+        },
+        {
+          "id": 27944905,
+          "hash": "d5f052",
+          "title": "国际收支手册 第4版",
+          "author": "国际货币基金组织编",
+          "year": 1988,
+          "extension": "pdf",
+          "filesize": 9832181,
+          "isbn": null
+        },
+        {
+          "id": 45483126,
+          "hash": "027f7a",
+          "title": "2013年全国注册咨询工程师（投资）执业资格考试临考冲刺9套题 工程项目组织与管理 第6版",
+          "author": "全国注册咨询工程师（投资）执业资格考试试题研究小组编, 全国注册咨询工程师(投资)执业资格考试试题研究小组编, 全国注册咨询工程师(投资)执业资格考试试题研究小组",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 65374003,
+          "isbn": null
+        },
+        {
+          "id": 21394478,
+          "hash": "6d9e13",
+          "title": "国际公法学 第二版 检索版 笃学电子书库",
+          "author": "马工程教材编写组",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 105622349,
+          "isbn": null
+        },
+        {
+          "id": 25052349,
+          "hash": "252b25",
+          "title": "国际组织志 国际货币基金组织 第2版",
+          "author": "王德迅，熊爱宗 著",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 59012149,
+          "isbn": null
+        },
+        {
+          "id": 116820128,
+          "hash": "080214",
+          "title": "艺术与科学的对话 第二届中国新疆国际艺术双年展作品集",
+          "author": "鲁晓波，杨冬江主编, 鲁晓波, 杨冬江主编 , 第二届中国新疆国际艺术双年展组委会编, 鲁晓波, 杨冬江, 鲁晓波, author",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 25569521,
+          "isbn": null
+        },
+        {
+          "id": 33842802,
+          "hash": "f00a8e",
+          "title": "国际专利分类表 第7版 E分册 固定建筑物",
+          "author": "世界知识产权组织编著；国家知识产权局专利局审查部编译, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 30741675,
+          "isbn": null
+        },
+        {
+          "id": 116813051,
+          "hash": "aba9fc",
+          "title": "疾病和有关健康问题的国际统计分类 第2版",
+          "author": "董景五主译, 董景五主译 , 薛欣, 北京协和医院世界卫生组织国际分类家族合作中心编译, 董景五, 薛欣, 北京协和医院",
+          "year": 2008,
+          "extension": "pdf",
+          "filesize": 5951783,
+          "isbn": null
+        },
+        {
+          "id": 31101046,
+          "hash": "7d0f02",
+          "title": "中国共产党浙江省宁波市组织史资料 第二卷 1988.1-1993.12",
+          "author": "中共宁波市委组织部编, Zhong gong Ningbo Shi wei zu zhi bu, zhong gong Ningbo Shi wei dang shi wei yuan hui, Ningbo Shi dang an guan, 中共宁波市委组织部, 中共宁波市委党史委员会, 宁波市档案馆, 中共宁波市委, 宁波市 (China), 中共宁波市委组织部, 中共宁波市委党史委员会, 宁波市档案馆, 中共宁波市委, 浙江省宁波市档案馆, 郭宝平编, 郭宝平",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 43419259,
+          "isbn": null
+        },
+        {
+          "id": 29809688,
+          "hash": "d6c3e0",
+          "title": "国际专利分类表 第8版 H分册电学",
+          "author": "世界知识产权组织编著, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 11281771,
+          "isbn": null
+        },
+        {
+          "id": 37954155,
+          "hash": "8e6126",
+          "title": "国际专利分类表 第8版 使用指南",
+          "author": "世界知识产权组织编著, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 2446991,
+          "isbn": null
+        },
+        {
+          "id": 117014705,
+          "hash": "50aab3",
+          "title": "国际专利分类表 第7版 C分册 化学；冶金",
+          "author": "世界知识产权组织编著, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 128511724,
+          "isbn": null
+        },
+        {
+          "id": 116786672,
+          "hash": "813c57",
+          "title": "国际专利分类表 G分册 第8版 2006",
+          "author": "世界知识组织编著, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 12263931,
+          "isbn": null
+        },
+        {
+          "id": 30009458,
+          "hash": "382fac",
+          "title": "中国纺织标准汇编 基础标准与方法标准卷 一 （第二版）",
+          "author": "纺织工业标准化研究所编, 纺织工业标准化研究所编, 纺织工业标准化研究所",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 71789240,
+          "isbn": null
+        },
+        {
+          "id": 36439765,
+          "hash": "43d691",
+          "title": "反贪污与社会的稳定和发展 第七届国际反贪污大会文集 中文版",
+          "author": "第七届国际反贪污大会组委会秘书处学术部编, International Anti-Corruption Conference",
+          "year": 1996,
+          "extension": "pdf",
+          "filesize": 33760773,
+          "isbn": null
+        },
+        {
+          "id": 38237432,
+          "hash": "dcf507",
+          "title": "国际专利分类表 使用指南 第7版",
+          "author": "国家知识产权局专利局审查部编译, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 1528613,
+          "isbn": null
+        },
+        {
+          "id": 116673257,
+          "hash": "30004e",
+          "title": "国际专利分类表 B分册 作业、运输 第7版",
+          "author": "国家知识产权局专利局审查部编译, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 21467959,
+          "isbn": null
+        },
+        {
+          "id": 116911830,
+          "hash": "c4b685",
+          "title": "国际外观设计分类表 第8版",
+          "author": "世界知识产权组织编；国家知识产权局专利局译, Shi jie zhi shi chan quan zu zhi., China. Guo jia zhi shi chan quan ju. Zhuan li ju, 世界知识产权组织编 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编 , 国家知识产权局专利局译, World Intellectual Property Organization",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 6181302,
+          "isbn": null
+        },
+        {
+          "id": 31522778,
+          "hash": "3fa0e9",
+          "title": "《国际专利分类表 第6版 H分册 电学》",
+          "author": "中国专利局审查部译编, 世界知识产权组织编著 , 国家知识产权局专利局译, 国家知识产权局, Guo jia zhi shi chan quan ju, 世界知识产权组织, 世界知识产权组织编著 , 国家知识产权局专利局译, World Intellectual Property Organization, 中囯, 中国专利局审查部译编, 中国专利局审查部",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 10997907,
+          "isbn": null
+        },
+        {
+          "id": 37808520,
+          "hash": "c63425",
+          "title": "国际共产主义运动历史文献 第16卷 第二国际第三次（苏黎世）代表大会文献",
+          "author": "王学东主编；戴隆斌（常务），童建挺副主编；童建挺本卷主编, zhu bian Wang Xuedong, fu zhu bian Dai Longbin, Tong Jianting, 王学东主编 , 童建挺本卷主编, 王学东, 童建挺, 第二国际代表大会, 董建挺",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 54570411,
+          "isbn": null
+        },
+        {
+          "id": 28508145,
+          "hash": "da5ee4",
+          "title": "国际专利分类表 D分册 第8版 2006 高级版 纺织；造纸",
+          "author": "世界知识产权组织编著",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 18970416,
+          "isbn": null
+        },
+        {
+          "id": 38775548,
+          "hash": "3bf411",
+          "title": "国际专利分类表 D分册 第8版 2006 高级版 纺织；造纸",
+          "author": "世界知识产权组织编著",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 18997889,
+          "isbn": null
+        },
+        {
+          "id": 116231210,
+          "hash": "813b77",
+          "title": "1972年国际集装箱安全条约 1992年版",
+          "author": "国际海事组织编；中华人民共和国船舶检验局译, 国际海事组织编 , 中华人民共和国船舶检验局译, 国家船舶检验局, Guo jia chuan bo jian yan ju, 国际海事组织, 国际海事组织编 , 中华人民共和国船舶检验局译, 国际海事组织, 中国",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 2677543,
+          "isbn": null
+        },
+        {
+          "id": 29535708,
+          "hash": "8ccd9a",
+          "title": "组织胚胎学习题集（第2版，全国中医院校各科课程习题集）2003",
+          "author": "徐维蓉（上海中医药大学组胚教研室）",
+          "year": 2003,
+          "extension": "pdf",
+          "filesize": 6610858,
+          "isbn": null
+        },
+        {
+          "id": 36871737,
+          "hash": "4bff99",
+          "title": "世界经济展望 1992年10月 国际货币基金组织工作人员概览",
+          "author": "国际货币基金组织编, 国际货币基金组织, 人民银行国际公司编, 人民银行国际公司, 国际货币基金组织, International Monetary Fund, 國際貨幣基金組織, Guo ji huo bi ji jin zu zhi",
+          "year": 1993,
+          "extension": "pdf",
+          "filesize": 7295591,
+          "isbn": null
+        },
+        {
+          "id": 117039495,
+          "hash": "243ab6",
+          "title": "世界经济展望 1996年5月 国际货币基金组织工作人员概览",
+          "author": "国际货币基金组织编, 国际货币基金组织工作人员概览, International Monetary Fund, International Monetary Fund, 中國人民銀行國際司基金處, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1996,
+          "extension": "pdf",
+          "filesize": 51463137,
+          "isbn": null
+        },
+        {
+          "id": 116935549,
+          "hash": "b541c5",
+          "title": "国际外观设计分类表 第11版 中英文对照版",
+          "author": "世界知识产权组织编；国家知识产权局专利局译, 世界知识产权组织编 , 国家知识产权局专利局译, 世界知识产权组织, 国家知识产权局",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 48016245,
+          "isbn": null
+        },
+        {
+          "id": 117231987,
+          "hash": "bf16c6",
+          "title": "联合国教科文组织·世界遗产 第十二卷 中部非洲·南部非洲",
+          "author": "联合国教科文组织世界遗产中心编纂",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 383097311,
+          "isbn": null
+        },
+        {
+          "id": 115388260,
+          "hash": "84d47e",
+          "title": "中国共产党十二团组织史资料",
+          "author": "十二团组织史编纂领导小组编, Ming Guo, Shi Er Tuan Zu Zhi Shi Bian Cuan Ling Dao Xiao Zu, 十二团组织史编篡领导小组, 郭明, 十二团组织史编篡领导小组, 十二团组织史志编纂委员会, 十二团史志编纂委员会",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 166439547,
+          "isbn": null
+        },
+        {
+          "id": 31123903,
+          "hash": "9b8055",
+          "title": "高等学院金融类教材 国际金融英语 第2版",
+          "author": "冯肇伯主编, ZHAO BO FENG, GUO JI JIN RONG YING YU BIAN XIE ZU, 冯肇伯主编 , \" 国际金融英语 \" 编写组编, 冯肇伯, 国际金融英语编写组, 冯肇伯主编 , 《国际金融英语》编写组编, 冯肇伯, 国际金融英语编写组, 主编冯肇伯, 冯肇伯",
+          "year": 1997,
+          "extension": "pdf",
+          "filesize": 99514100,
+          "isbn": null
+        },
+        {
+          "id": 33906716,
+          "hash": "67ab95",
+          "title": "世界经济展望（1994年10月）：国际货币基金组织工作人员概览",
+          "author": "国际货币基金组织编, 国际货币基金组织编 , 中国人民银行基金处译, 国际货币基金组织, 中国人民银行基金处",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 9318214,
+          "isbn": null
+        },
+        {
+          "id": 36014964,
+          "hash": "5ededd",
+          "title": "棉织基础 上 第2版",
+          "author": "中国纺织总会教育部组织编；《棉织基础》（第二版）编委会编, 上海市棉纺工业公司技校教材编委会编, 上海市棉纺工业公司",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 13468911,
+          "isbn": null
+        },
+        {
+          "id": 27599480,
+          "hash": "2c560d",
+          "title": "国际标准书目著录（ISBD）译丛 国际图书馆协会联合会ISBD（CM） 测绘制图资料国际标准书目著录 第二版",
+          "author": "全国文献工作标准化技术委员会第六分委员会译",
+          "year": 1991,
+          "extension": "pdf",
+          "filesize": 1412146,
+          "isbn": null
+        },
+        {
+          "id": 41767969,
+          "hash": "88c013",
+          "title": "国际标准书目著录（ISBD）译丛 国际图书馆协会联合会ISBD（CM） 测绘制图资料国际标准书目著录 第二版",
+          "author": "全国文献工作标准化技术委员会第六分委员会译",
+          "year": 1991,
+          "extension": "pdf",
+          "filesize": 2782000,
+          "isbn": null
+        },
+        {
+          "id": 31081605,
+          "hash": "0ea83b",
+          "title": "国医大师临床研究 国家出版基金项目 “十二五”国家重点图书出版规划项目 脑卒中与醒脑开窍 第2版",
+          "author": "石学敏主编；中华中医药学会组织编写, 石学敏主编, 石学敏",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 183498340,
+          "isbn": null
+        },
+        {
+          "id": 30350488,
+          "hash": "4bbeb8",
+          "title": "国际货币基金组织协定",
+          "author": "国际货币基金组织制定, International Monetary Fund, 国际货币基金组织 [制定, 国际货币基金组织",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 3985397,
+          "isbn": null
+        },
+        {
+          "id": 29809333,
+          "hash": "3c4a55",
+          "title": "国际货币基金组织2004年年报",
+          "author": "国际货币基金组织编, 国际货币基金组织[编, 国际货币基金组织",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 60699805,
+          "isbn": null
+        },
+        {
+          "id": 117879598,
+          "hash": "57b63a",
+          "title": "国际货币基金组织概览 增刊",
+          "author": "国际货币基金组织语言局译, 国际货币基金组织语言局译, 国际货币基金组织",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 25220411,
+          "isbn": null
+        },
+        {
+          "id": 117560385,
+          "hash": "dccda9",
+          "title": "国际货币基金组织2005年年报 让全球经济造福人类",
+          "author": "国际货币基金组织编, 国际货币基金组织[编, 国际货币基金组织",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 47720814,
+          "isbn": null
+        },
+        {
+          "id": 29861732,
+          "hash": "e4e807",
+          "title": "国际货币基金组织2000年年报",
+          "author": "国际货币基金组织编, Guo ji huo bi ji jin zu zhi, 国际货币基金组织编, 国际货币基金组织",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 136535206,
+          "isbn": null
+        },
+        {
+          "id": 117369734,
+          "hash": "50a2a9",
+          "title": "国际博物馆 2007年 第3辑",
+          "author": "联合国教科文组织编, 联合国教科文组织, 《国际博物馆》中文版编辑部编, 联合国教科文组织, 国际博物馆中文版编辑部, 刘锋主编 , 联合国教科文组织, 《国际博物馆》中文版编辑部[编, 刘锋, 联合国教科文组织",
+          "year": 2008,
+          "extension": "pdf",
+          "filesize": 52534600,
+          "isbn": null
+        },
+        {
+          "id": 115369980,
+          "hash": "bda7c1",
+          "title": "城市文化国际研讨会暨第二届城市规划国际论坛论文集",
+          "author": "《城市文化国际研讨会暨第二届城市规划国际论坛》编委会编, 仇保兴主编 , 《城市文化国际研讨会论文集》编委会编, 仇保兴",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 287646556,
+          "isbn": null
+        },
+        {
+          "id": 37744331,
+          "hash": "e89dd0",
+          "title": "中等纺织专业学校教材 棉纺工艺学 第二版 （下册）",
+          "author": "中国纺织总会教育部组织编写；顾菊英主编",
+          "year": 1991,
+          "extension": "pdf",
+          "filesize": 12460428,
+          "isbn": null
+        },
+        {
+          "id": 41798457,
+          "hash": "e7b8b8",
+          "title": "世界经济展望 国际货币基金组织工作概览 1990年5月",
+          "author": "国际货币基金组织编, Guo ji huo bi ji jin zu zhi, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1990,
+          "extension": "pdf",
+          "filesize": 9076275,
+          "isbn": null
+        },
+        {
+          "id": 116986497,
+          "hash": "668eea",
+          "title": "世界经济展望 国际货币基金组织工作人员概览 1996年10月",
+          "author": "国际货币基金组织编, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1997,
+          "extension": "pdf",
+          "filesize": 174639525,
+          "isbn": null
+        },
+        {
+          "id": 31076601,
+          "hash": "73f836",
+          "title": "世界经济展望 国际货币基金组织工作人员概览 1989年10月",
+          "author": "国际货币基金组织编, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1990,
+          "extension": "pdf",
+          "filesize": 6220764,
+          "isbn": null
+        },
+        {
+          "id": 116510705,
+          "hash": "3a7af3",
+          "title": "世界经济展望 国际货币基金组织工作人员概览 1990年10月",
+          "author": "国际货币基金组织编, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1991,
+          "extension": "pdf",
+          "filesize": 8524812,
+          "isbn": null
+        },
+        {
+          "id": 115968666,
+          "hash": "1d70b8",
+          "title": "世界经济展望 国际货币基金组织工作人员修正后的预测 1988年10月",
+          "author": "国际货币基金组织编, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1989,
+          "extension": "pdf",
+          "filesize": 8573138,
+          "isbn": null
+        },
+        {
+          "id": 117151343,
+          "hash": "cd3bc8",
+          "title": "英汉国际货币基金组织词汇手册",
+          "author": "F·1182国际货币基金组织编, 編者: 羅平, 羅平, International Monetary Fund, 编者罗平, 罗平, International Monetary Fund, Ping Luo, International Monetary Fund, 国际货币基金组织编, 国际货币基金组织",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 9219811,
+          "isbn": null
+        },
+        {
+          "id": 43724545,
+          "hash": "f2e139",
+          "title": "国际海事组织 固体散装货物安全操作规则 1994 中英文合订本",
+          "author": "中华人民共和国船舶检验局译, 国际海事组织编] , 中华人民共和国船舶检验局译, 国际海事组织, 中华人民共和国船舶检验局",
+          "year": 1997,
+          "extension": "pdf",
+          "filesize": 4758774,
+          "isbn": null
+        },
+        {
+          "id": 116699444,
+          "hash": "526fe4",
+          "title": "国际货币基金组织2009年年报",
+          "author": "国际货币基金组织对外关系部编辑和出版物处编制, 国际货币基金组织对外关系部编辑和出版物处, 基金组织对外关系部编辑 , 张杰[等]翻译, 基金组织对外关系部, International Monetary Fund",
+          "year": 2009,
+          "extension": "pdf",
+          "filesize": 27886187,
+          "isbn": null
+        },
+        {
+          "id": 116758425,
+          "hash": "b434a8",
+          "title": "2009年中国国际家用纺织品创意设计及论文大赛获奖作品集",
+          "author": "中国国际家用纺织品创意设计及论文大赛组委会编, 中国国际家用纺织品创意设计及论文大赛组委会编, 中国国际家用纺织品创意设计及论文大赛组委会, 中国国际家用纺织品创意设计及论文大赛组委会编, 中国国际家用纺织品发展论坛会组委会",
+          "year": 2009,
+          "extension": "pdf",
+          "filesize": 77185136,
+          "isbn": null
+        },
+        {
+          "id": 30921969,
+          "hash": "8899cd",
+          "title": "后基因组技术及现代天然产物进展 第七届国际后基因组技术论坛及中日韩天然产物论坛论文集 英文版",
+          "author": "周国华，黄承志，李正平等主编, Guohua Zhou, International Forum on Post-Genome Technologies (7th :2011 :Chongqing, China), China-Japan-Korea Summit on Natur Products, Guoji Houjiyinzu Jishu Luntan, Zhong-Ri-Han Tianran Chanwu Luntan, 周国华等主编, 周国华",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 154926439,
+          "isbn": null
+        },
+        {
+          "id": 116174442,
+          "hash": "addfba",
+          "title": "第二届中国文化产业（国际）论坛文集 上",
+          "author": "中国文化产业（国际）论坛组委会编, 中国文化产业(国际)论坛组委会编, 中国文化产业国际论坛组委会, 中囯文化产业(国际)论坛组委会编, 中囯文化产业国际论坛组委会",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 225976137,
+          "isbn": null
+        }
+      ],
+      "elapsed_seconds": 3.83
+    },
+    {
+      "query": "国际组织 郑启荣",
+      "success": 1,
+      "results": [
+        {
+          "id": 35377418,
+          "hash": "6f19d6",
+          "title": "国际组织",
+          "author": "本书编委会著, 郑启荣主编 , \"国际组织\"编写组[编, 郑启荣",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 72399226,
+          "isbn": null
+        },
+        {
+          "id": 56362528,
+          "hash": "3531e7",
+          "title": "国际组织（第二版）",
+          "author": "《国际组织》编写组；郑启荣主编；张贵洪，严双伍副主编",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 54991846,
+          "isbn": null
+        },
+        {
+          "id": 117006210,
+          "hash": "87e307",
+          "title": "中国共产党河南省范县组织史资料",
+          "author": "中共河南省范县县委组织部，中共河南省范县县委党史办公室，河南省范县档案局编, 中共河南省范县县委组织部, 中共河南省范县县委党史办公室, 河南省范县档案局, 石立启, 王玉荣, 中共河南省范县县委, Zhong gong Henan Sheng Fanxian Xian wei, 河南省范县档案局, 中共河南省范县县委, 中共河南省范县县委组织部, 中共河南省范县县委党史办公室, 河南省范县档案局, 中共河南省范县县委, 范县 (China)",
+          "year": 1991,
+          "extension": "pdf",
+          "filesize": 8418632,
+          "isbn": null
+        },
+        {
+          "id": 37851738,
+          "hash": "7c5305",
+          "title": "国际金融组织贷款项目绩效评价典型案例",
+          "author": "财政部国际司编, 郑晓松主编 , 财政部国际司编, 郑晓松, 财政部, 财政部国际司编, 郑晓松, 财政部国际司",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 23710025,
+          "isbn": null
+        },
+        {
+          "id": 28687648,
+          "hash": "d5b209",
+          "title": "国际联合会之目的及其组织",
+          "author": "国际联合会著；郑毓旒译；王云五主编",
+          "year": 1931,
+          "extension": "pdf",
+          "filesize": 29046859,
+          "isbn": null
+        },
+        {
+          "id": 116973171,
+          "hash": "718908",
+          "title": "国际联合会之目的及其组织",
+          "author": "国际联合会著；郑毓旒译；王云五主编",
+          "year": 1931,
+          "extension": "pdf",
+          "filesize": 29098815,
+          "isbn": null
+        },
+        {
+          "id": 31732276,
+          "hash": "078c87",
+          "title": "国际经济组织词典",
+          "author": "隋吿炎主编, 隋启炎 主编 , 周茂荣 副 主编, 隋启炎, 周茂荣, 隋啟炎主编, 周茂荣副主编, 隋啟炎, 周茂荣, Qiyan Sui, Maorong Zhou",
+          "year": 1990,
+          "extension": "pdf",
+          "filesize": 18245911,
+          "isbn": null
+        },
+        {
+          "id": 30067450,
+          "hash": "757714",
+          "title": "国际金融组织贷款在建项目绩效评价典型案例 2011年",
+          "author": "财政部国际司编；郑晓松主编；陈诗新，王雍君副主编, 财政部国际司编, 郑晓松, 财政部",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 29614581,
+          "isbn": null
+        },
+        {
+          "id": 116417995,
+          "hash": "d28dfc",
+          "title": "中国共产党河南省信阳县组织史资料",
+          "author": "中共河南省信阳市委组织部,中共河南省信阳市委党史委办公室,河南省信阳市档案局编;霍朝安主编;胡宏智,王荣福副主编, 中共河南省信阳市委组织部, 中共河南省信阳市委党史委办公室, 河南省信阳市档案局, 霍朝安, 中共河南省信阳市委, 中共河南省信阳市委, 信阳市 (河南省)",
+          "year": 1990,
+          "extension": "pdf",
+          "filesize": 53632480,
+          "isbn": null
+        },
+        {
+          "id": 117944770,
+          "hash": "b443c6",
+          "title": "中国共产党福建省南平市（县）组织史资料 1938年8月-1987年12月",
+          "author": "龚祖成主编；林友忠，李元，王昌宝，周意，朱必祥，陈祺星副主编；王云程，吴运亨，吴绍康，郑灿华，夏伟，黄茂浩，曾华来，廖木荣编纂人员；中共南平市委组织部，中共南平市委党史工作委员会，南平市档案局编, Zhong gong Nanping Shi wei zu zhi bu, Zhong gong Nanping Shi wei dang shi gong zuo wei yuan hui, Nanping Shi dang an ju, 中共南平市委组织部, 中共南平市委党史工作委员会, 南平市档案局",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 58764152,
+          "isbn": null
+        },
+        {
+          "id": 27855338,
+          "hash": "637ade",
+          "title": "万有文库第一集一千种国际联合会之目的及其组织",
+          "author": "王云五主编；国际联合会著；郑毓旒译",
+          "year": 1931,
+          "extension": "pdf",
+          "filesize": 4278289,
+          "isbn": null
+        },
+        {
+          "id": 42249784,
+          "hash": "f29f81",
+          "title": "万有文库第一集一千种国际联合会之目的及其组织",
+          "author": "王云五主编；国际联合会著；郑毓旒译",
+          "year": 1931,
+          "extension": "pdf",
+          "filesize": 3653421,
+          "isbn": null
+        },
+        {
+          "id": 29979673,
+          "hash": "4dccd6",
+          "title": "创新与发展 国际金融组织贷款项目管理文集",
+          "author": "郑晓松主编, 郑晓松主编, 郑晓松",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 23753958,
+          "isbn": null
+        },
+        {
+          "id": 28774114,
+          "hash": "04089d",
+          "title": "创新与发展 国际金融组织贷款项目管理文集",
+          "author": "郑晓松主编",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 27631359,
+          "isbn": null
+        },
+        {
+          "id": 116584966,
+          "hash": "29e270",
+          "title": "国际关系及国际组织",
+          "author": "赖荣伟编著",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 165986056,
+          "isbn": null
+        },
+        {
+          "id": 31038780,
+          "hash": "2963b8",
+          "title": "国际经济组织与国际经济法",
+          "author": "赵忠秀，张竹生，郑爱青编著, 赵忠秀等编著, 赵忠秀",
+          "year": 1993,
+          "extension": "pdf",
+          "filesize": 22647216,
+          "isbn": null
+        },
+        {
+          "id": 70159022,
+          "hash": "fb80fb",
+          "title": "[列国志·国际组织]独联体(1991-2002)",
+          "author": "郑羽主编",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 90545769,
+          "isbn": null
+        },
+        {
+          "id": 118062774,
+          "hash": "ed2a78",
+          "title": "自主探究学习丛书 高中思想政治 国家和国际组织 选修3",
+          "author": "郑克进主编",
+          "year": 2005,
+          "extension": "pdf",
+          "filesize": 7319999,
+          "isbn": null
+        },
+        {
+          "id": 42332398,
+          "hash": "a0b0f8",
+          "title": "当代国际纤维艺术 融汇·共创 “从洛桑到北京”第八届国际纤维艺术双年展作品选 汉英对照",
+          "author": "林乐成，尼跃红主编, 林乐成,尼跃红主编 , 清华大学美术学院\\\"从洛桑到北京\\\"第八届国际纤维艺术双年展组织编委会编, 林乐成, 尼跃红, 郑天天, 何欣, 清华大学, International Fiber Art Biennale, 尼跃红, 林乐成主编, 尼跃红, 林乐成",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 51195008,
+          "isbn": null
+        },
+        {
+          "id": 117842303,
+          "hash": "12df14",
+          "title": "顶尖课课练 思想政治 （选修3） 国家和国际组织常识 （人教版）",
+          "author": "朱友华，肖晓云，周福荣等编",
+          "year": 2008,
+          "extension": "pdf",
+          "filesize": 11759014,
+          "isbn": null
+        },
+        {
+          "id": 30599153,
+          "hash": "c1f0a5",
+          "title": "国际组织与全球治理概论",
+          "author": "Pdg2Pic, 江启臣著",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 98944755,
+          "isbn": null
+        },
+        {
+          "id": 117253496,
+          "hash": "408a7b",
+          "title": "“一带一路”与中亚的繁荣稳定 “一带一路”与中亚国际论坛论文集",
+          "author": "张恒龙主编；上海大学上海合作组织公共外交研究院编, 张恒龙主编, 张恒龙, 上海大学, \\\"一带一路\\\"与中亚国际论坛",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 64914865,
+          "isbn": null
+        },
+        {
+          "id": 116209682,
+          "hash": "499f9b",
+          "title": "变化世界中的国际组织",
+          "author": "马荣久著, 马荣久, (1974-)",
+          "year": 2019,
+          "extension": "pdf",
+          "filesize": 85615167,
+          "isbn": null
+        },
+        {
+          "id": 37908262,
+          "hash": "aa87c0",
+          "title": "环球新视野 国际组织",
+          "author": "刘益编著, 郑玉华编著, 郑玉华, 邓娟丽编著, 邓娟丽, 陈眉编著, 陈眉, 杨平编著, 杨平, 董力编著, 董力",
+          "year": 2003,
+          "extension": "pdf",
+          "filesize": 19571756,
+          "isbn": null
+        },
+        {
+          "id": 37447545,
+          "hash": "b56acb",
+          "title": "国际人力资源社会保障报告 2014",
+          "author": "人力资源和社会保障部国际劳动保障研究所组织编译；莫荣主编；孟彤副主编, 莫荣主编, 莫荣",
+          "year": 2014,
+          "extension": "pdf",
+          "filesize": 53205029,
+          "isbn": null
+        },
+        {
+          "id": 30444603,
+          "hash": "9de801",
+          "title": "国际人力资源社会保障报告 2015",
+          "author": "人力资源和社会保障部国际劳动保障研究所组织编译；莫荣主编；孟, 莫荣主编, 莫荣, Rong Mo",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 46304797,
+          "isbn": null
+        },
+        {
+          "id": 59119223,
+          "hash": "cb4ee3",
+          "title": "国际货币基金组织 IMF 与亚洲金融危机",
+          "author": "日本近代经济学研究会编；陈荣贵译, Guang Ping Zhang, 顧問編輯張光平, 張光平, 张光平编辑, 张光平, 張光平編, 張光平",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 7380890,
+          "isbn": null
+        },
+        {
+          "id": 30546522,
+          "hash": "7d6c9b",
+          "title": "国际劳动组织",
+          "author": "（法）皮力葛（P.Perigord）著；韦荣译",
+          "year": 1928,
+          "extension": "pdf",
+          "filesize": 8161159,
+          "isbn": null
+        },
+        {
+          "id": 28357835,
+          "hash": "7ea2e7",
+          "title": "国际人力资源社会保障报告 2016",
+          "author": "人力资源和社会保障部国际劳动保障研究所组织编译；莫荣主编；刘军，孟彤副主编",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 45591148,
+          "isbn": null
+        },
+        {
+          "id": 41282820,
+          "hash": "c8477f",
+          "title": "国际人力资源社会保障报告 2016",
+          "author": "人力资源和社会保障部国际劳动保障研究所组织编译；莫荣主编；刘军，孟彤副主编",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 45673361,
+          "isbn": null
+        },
+        {
+          "id": 36478076,
+          "hash": "747a68",
+          "title": "中国乳品工业产业组织理论与实践",
+          "author": "花俊国主编, 主编花俊国 , 副主编欧阳雅连, 刘伟, 朱香荣, 花俊国, 欧阳雅连, 刘伟, 朱香荣",
+          "year": 2008,
+          "extension": "pdf",
+          "filesize": 19960939,
+          "isbn": null
+        },
+        {
+          "id": 44472829,
+          "hash": "407188",
+          "title": "劳务派遣的发展与规制 来自国际经验和国内实践的调查研究",
+          "author": "郑东亮主编, 主编郑东亮 , 人力资源和社会保障部劳动科学研究所组织编写, 郑东亮, 中国, Dongliang Zheng, 郑东亮主编, 郑东亮",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 9487424,
+          "isbn": null
+        },
+        {
+          "id": 58928084,
+          "hash": "d21653",
+          "title": "DOCDEX裁决汇编 2009-2012 国际商会专家关于跟单信用证 托收及见索即付保函的裁决",
+          "author": "（英）盖瑞·考利尔，（美）荣·卡茨编；国际商会中国国家委员会组织翻译",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 103250417,
+          "isbn": null
+        },
+        {
+          "id": 37707758,
+          "hash": "da473e",
+          "title": "良知物语 一位邮购帝国缔造者启示录",
+          "author": "（日）矢崎胜彦著；日本将来世代国际财团生命文化研究所组织翻译, (ri)Shi qi sheng yan zhu, Ri ben jiang lai shi dai guo ji cai tuan sheng ming wen hua yan jiu suo zu zhi fan yi, (日)矢崎胜彦著 , 日本将来世代国际财团生命文化研究所组织翻译, 矢崎胜彦, 日本将来世代国际财团生命文化研究所, 矢崎胜彦, (1942- )",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 66908370,
+          "isbn": null
+        },
+        {
+          "id": 30839628,
+          "hash": "3990cb",
+          "title": "世界知识产权组织知识产权指南 政策、法律及应用",
+          "author": "本社编, 郑胜利, 王晔主编 , 世界知识产权组织编著 , 北京大学国际知识产权研究中心翻译, 郑胜利, 王晔, 世界知识产权组织, 北京大学, 鄭勝利, 王曄, World Intellectual Property Organization (WIPO), 北京大學",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 160534525,
+          "isbn": null
+        },
+        {
+          "id": 117770146,
+          "hash": "606407",
+          "title": "稳步向前的上海合作组织 专家学者纵论SCO",
+          "author": "马振岗主编；陈玉荣，吴福环副主编, Shanghai He Zuo Zu Zhi Guo Ji Xue Shu Yan Tao Hui (2005 : Ürümqi, China), Ma, Zhengang., Chen, Yurong., Wu, Fuhuan., Shanghai Cooperation Organisation, 上海合作组织国际学术研讨会, (2005 : Ürümqi, China), 马振岗., 陈玉荣., 吴福环., zhu bian Ma Zhengang",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 12342892,
+          "isbn": null
+        },
+        {
+          "id": 31234277,
+          "hash": "3b18cb",
+          "title": "全国高等教育自学考试同步训练·同步过关 财经类 最新版 国际金融",
+          "author": "全国高等教育自学考试命题研究组组编；北京大学，郑海荣主编, 刘文华主审, 刘文华, 王宗强主编, 王宗强",
+          "year": 2005,
+          "extension": "pdf",
+          "filesize": 4937627,
+          "isbn": null
+        },
+        {
+          "id": 30838562,
+          "hash": "3a6c58",
+          "title": "全国优秀教育教学论文集 上卷 第二分册",
+          "author": "郑声滔总主编, 杨学泉, 郑声滔总主编 , 郑声滔等[册]主编, 杨学泉, 郑声滔, 郑声滔, 王有光, 熊国启主编, 郑声滔, 王有光, 熊国启, 郑声滔总主编 , 庞长荣等[册]主编, 郑声滔, 庞长荣",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 40202626,
+          "isbn": null
+        },
+        {
+          "id": 118009395,
+          "hash": "6ca929",
+          "title": "中国文化常识 中越对照",
+          "author": "国务院侨务办公室，国家汉办/孔子学院总部编, 国务院侨务办公室, 国家汉语国际推广领导小组办公室[编] , 郑圣洪翻译, 任启亮, 郑圣洪, 国务院侨务办公室, 国家汉语国际推广领导小组办公室",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 61215260,
+          "isbn": null
+        },
+        {
+          "id": 37536882,
+          "hash": "1bd880",
+          "title": "郑州市社区科普大学系列教材 环保与生活",
+          "author": "郑州市科学技术协会组织编写；袁思平主编, 张建军, 胡华主编, 张建军, 胡华, 王秀荣主编, 王秀荣, 袁思平主编, 袁思平, 董国旺主编, 董国旺, 王化玲主编, 王化玲",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 5999707,
+          "isbn": null
+        },
+        {
+          "id": 116213936,
+          "hash": "093392",
+          "title": "组织中的人际沟通技巧 第2版",
+          "author": "杰纳兹，施奈德著；时启亮，孙相云译, 苏珊娜·杰纳兹(Suzanne C. de Janasz), 卡伦·多德(Karen O. Dowd), 贝丝·施奈德(Beth Z. Schneider)著 , 时启亮, 孙相云译, 杰纳兹, 多德, 施奈德, 时启亮, 孙相云",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 55742679,
+          "isbn": null
+        },
+        {
+          "id": 117359633,
+          "hash": "bd22c1",
+          "title": "组织中的人际沟通 第5版",
+          "author": "苏珊娜·杰纳兹（SUZANNE C.DE JANASZ），卡伦·多德（KAREN O.DOWD），贝丝·施纳德（BETH Z.SCHNEIDER）著；孙相云，时启亮译, 苏珊娜. 杰纳兹, 卡伦. 多德, 贝丝. 施奈德著, 苏珊娜. 杰纳兹卡伦. 多德贝丝. 施奈德, 杰纳兹 (Janasz, Suzanne C. de), Suzanne C De Janasz",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 118283844,
+          "isbn": null
+        },
+        {
+          "id": 116676056,
+          "hash": "c5e4bc",
+          "title": "世界贸易组织知识读本",
+          "author": "郑志海，薛荣久主编, zhu bian Zheng Zhihai, Xue Rongjiu, 郑志海, 薛荣久主编, 郑志海, 薛荣久, 主编郑志海, 薛荣久, 郑志海, 薛荣久",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 15972366,
+          "isbn": null
+        },
+        {
+          "id": 117840933,
+          "hash": "7cf896",
+          "title": "世界贸易组织问题解答",
+          "author": "郑志海，薛荣久主编, 主編鄭志海, 薛榮久 , 副主編張漢林, 鄭志海, 薛榮久, 郑志海, 薛荣久主编, 郑志海, 薛荣久, 龙永图",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 14966464,
+          "isbn": null
+        },
+        {
+          "id": 36761378,
+          "hash": "670165",
+          "title": "交际英语",
+          "author": "劳动部教材办公室组织编写, 劳动部教材办公室组织编写, 劳动部教材办公室, 劳动部教材办公室组织编写, 邹启贵, 中国",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 5226445,
+          "isbn": null
+        },
+        {
+          "id": 117990590,
+          "hash": "9fd389",
+          "title": "木艺的软装 原木生活的艺术重启",
+          "author": "国际纺织品流行趋势·软装mook杂志社编著, Guo ji fang zhi pin liu xing qu shi, ruan zhuang Mook za zhi she bian, 国际纺织品流行趋势软装mook杂志社编著, 郑亚男, 国际纺织品流行趋势软装mook杂志社",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 85579547,
+          "isbn": null
+        },
+        {
+          "id": 116035360,
+          "hash": "8637ba",
+          "title": "96187882",
+          "author": "（英）盖瑞·考利尔，（美）荣·卡茨编；中国国际商会，国际商会中国国家委员会组织翻译, Kaolier, Kaci, Zhong guo guo ji shang hui., Guo ji shang hui Zhong guo guo jia wei yuan hui, (英)盖瑞·考利尔,(美)荣·卡茨编,中国国际商会/国际商会中国国家委员会组织翻译, 考利尔, 卡茨, 中国国际商会, 国际商会",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 142982210,
+          "isbn": null
+        },
+        {
+          "id": 59285714,
+          "hash": "42f34a",
+          "title": "全球金融稳定报告 风险承担、流动性和影子银行",
+          "author": "国际货币基金组织著；杨承亮，伊楠，王慧荣译, 国际货币基金组织[编] , 杨承亮, 伊楠, 王慧荣译, 杨承亮, 伊楠, 王慧荣, 国际货币基金组织",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 129056239,
+          "isbn": null
+        },
+        {
+          "id": 34357755,
+          "hash": "697c85",
+          "title": "全球金融稳定报告 旧风险 新挑战",
+          "author": "国际货币基金组织著, 国际货币基金组织[编] , 王慧荣, 柯莉萍译, 王慧荣, 柯莉萍, 国际货币基金组织, GUO JI HUO BI JI JIN ZU ZHI",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 34975282,
+          "isbn": null
+        },
+        {
+          "id": 43675296,
+          "hash": "a11e30",
+          "title": "家庭教育",
+          "author": "郑州市科学技术协会组织编写, 张建军, 胡华主编, 张建军, 胡华, 王化玲主编, 王化玲, 袁思平主编, 袁思平, 董国旺主编, 董国旺, 王秀荣主编, 王秀荣",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 5853957,
+          "isbn": null
+        },
+        {
+          "id": 36281510,
+          "hash": "d98abf",
+          "title": "心理健康",
+          "author": "郑州市科学技术协会组织编写, 张建军, 胡华主编, 张建军, 胡华, 董国旺主编, 董国旺, 袁思平主编, 袁思平, 王化玲主编, 王化玲, 王秀荣主编, 王秀荣",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 6487328,
+          "isbn": null
+        },
+        {
+          "id": 116089162,
+          "hash": "c4237a",
+          "title": "安全常识",
+          "author": "郑州市科学技术协会组织编写, 张建军, 胡华主编, 张建军, 胡华, 袁思平主编, 袁思平, 王化玲主编, 王化玲, 王秀荣主编, 王秀荣, 董国旺主编, 董国旺",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 4618162,
+          "isbn": null
+        },
+        {
+          "id": 30036419,
+          "hash": "43110b",
+          "title": "全球金融稳定报告：从流动性驱动的市场转向经济增长带动的市场 2014年4月",
+          "author": "国际货币基金组织编；贺韬，王慧荣，柯莉萍译",
+          "year": 2014,
+          "extension": "pdf",
+          "filesize": 186228608,
+          "isbn": null
+        },
+        {
+          "id": 116674461,
+          "hash": "cad2ba",
+          "title": "全球金融稳定报告 向稳定状态过渡的坎坷之旅 2013年10月",
+          "author": "国际货币基金组织编；王慧荣等译, International Monetary Fund,, International Monetary Fund. Monetary and Capital Markets Department",
+          "year": 2014,
+          "extension": "pdf",
+          "filesize": 53769531,
+          "isbn": null
+        },
+        {
+          "id": 115837915,
+          "hash": "a51ba3",
+          "title": "船长和大副 中英对照",
+          "author": "中华人民共和国海事局译, 国际海事组织著] , 中华人民共和国海事局译, 郭党华, 王当利, 郑绍华, 国际海事组织, 中国海事局",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 114215069,
+          "isbn": null
+        },
+        {
+          "id": 57004042,
+          "hash": "7e36fd",
+          "title": "DOCDEX裁决汇编 2009-2012",
+          "author": "（英）盖瑞·考利尔，（美）荣·卡茨编；中国国际商会，国际商会中国国家委员会组织翻译",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 113926170,
+          "isbn": null
+        },
+        {
+          "id": 41397818,
+          "hash": "8d349e",
+          "title": "天翻地覆",
+          "author": "《光荣记忆：中国人民解放军征程亲历记》编委会编, 解放军出版社组织编选 , 施雷主编 , 魏继光, 于丹, 郑晖副主编 , 梁梁编辑组组长 , 本卷编选熊铮彦, [zuo zhe Jie fang jun chu ban she], 作者解放军出版社, 解放军出版社 (Beijing, China), 解放军出版社著, 解放军出版社",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 87149674,
+          "isbn": null
+        },
+        {
+          "id": 31821117,
+          "hash": "f55e42",
+          "title": "钢铁长城",
+          "author": "《光荣记忆：中国人民解放军征程亲历记》编委会编, 解放军出版社组织编选 , 施雷主编 , 魏继光, 于丹, 郑晖副主编 , 梁梁编辑组组长 , 本卷编选陈京蕾, [zuo zhe Jie fang jun chu ban she], 作者解放军出版社, 解放军出版社 (Beijing, China), 解放军出版社著, 解放军出版社",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 62216687,
+          "isbn": null
+        },
+        {
+          "id": 116818245,
+          "hash": "135a9b",
+          "title": "中流砥柱",
+          "author": "《光荣记忆：中国人民解放军征程亲历记》编委会编, 解放军出版社组织编选 , 施雷主编 , 魏继光, 于丹, 郑晖副主编 , 梁梁编辑组组长 , 本卷编选梁梁, [zuo zhe Jie fang jun chu ban she], 作者解放军出版社, 解放军出版社 (Beijing, China), 解放军出版社著, 解放军出版社",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 63519504,
+          "isbn": null
+        },
+        {
+          "id": 117555107,
+          "hash": "3cad2c",
+          "title": "风雨兼程",
+          "author": "《光荣记忆：中国人民解放军征程亲历记》编委会编, 解放军出版社组织编选 , 施雷主编 , 魏继光, 于丹, 郑晖副主编 , 梁梁编辑组组长 , 本卷编选李玉平, [zuo zhe Jie fang jun chu ban she], 作者解放军出版社, 解放军出版社 (Beijing, China)",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 54047615,
+          "isbn": null
+        },
+        {
+          "id": 116642850,
+          "hash": "b93027",
+          "title": "药物化学",
+          "author": "郑虎主编, 囯家药品监督管理局人事敎育司组织编写 , 主编郑虎 , 主审华维一 , 编委尤启冬 ... [等, 郑虎, 中囯",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 9211313,
+          "isbn": null
+        },
+        {
+          "id": 49140063,
+          "hash": "11dfc5",
+          "title": "药物流行病学 第2版",
+          "author": "曾繁典，郑永远，詹思延，杜晓曦, 曾繁典 ... [等] 主编 , 药物流行病学杂志社组织编写, 曾繁典, 郑荣远, 詹思延, 杜晓曦",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 210345752,
+          "isbn": null
+        }
+      ],
+      "elapsed_seconds": 2.73
+    },
+    {
+      "query": "国际组织 编写组",
+      "success": 1,
+      "results": [
+        {
+          "id": 5684592,
+          "hash": "5cc0e9",
+          "title": "思想政治 选修3 国家和国际组织常识",
+          "author": "教育部普通高中思想政治课课程标准实验教材编写组",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 13714348,
+          "isbn": null
+        },
+        {
+          "id": 30676629,
+          "hash": "9b0874",
+          "title": "国际组织概论",
+          "author": "叶宗奎，王杏芳主编, 中囯人民大学囯际关系学院组织编写 , 叶宗奎, 王杏芳主编, 叶宗奎, 王杏芳, 中囯人民大学, 中國人民大學國際關係學院組織編寫 , 葉宗奎, 王杏芳主編, 葉宗奎, 王杏芳, 中國人民大學",
+          "year": 2001,
+          "extension": "pdf",
+          "filesize": 15161195,
+          "isbn": null
+        },
+        {
+          "id": 35377418,
+          "hash": "6f19d6",
+          "title": "国际组织",
+          "author": "本书编委会著, 郑启荣主编 , \"国际组织\"编写组[编, 郑启荣",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 72399226,
+          "isbn": null
+        },
+        {
+          "id": 56362528,
+          "hash": "3531e7",
+          "title": "国际组织（第二版）",
+          "author": "《国际组织》编写组；郑启荣主编；张贵洪，严双伍副主编",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 54991846,
+          "isbn": null
+        },
+        {
+          "id": 25437601,
+          "hash": "5227db",
+          "title": "普通高中课程标准实验教科书 思想政治 选修3 国家和国际组织常识",
+          "author": "教育部普通高中思想政治课课程标准实验教材编写组",
+          "year": 2005,
+          "extension": "pdf",
+          "filesize": 80005362,
+          "isbn": null
+        },
+        {
+          "id": 21202782,
+          "hash": "d11fad",
+          "title": "国际共运史学百年",
+          "author": "李景治主编；北京市社会科学界联合会，北京市国际共运史学会组织编写",
+          "year": 0,
+          "extension": "pdf",
+          "filesize": 12079259,
+          "isbn": null
+        },
+        {
+          "id": 35859538,
+          "hash": "9f80ad",
+          "title": "田园乡村 国际乡村发展80例 乡村振兴的多元路径（上）",
+          "author": "江苏省住房和城乡建设厅组织编写；周岚，陈浴宇等编著",
+          "year": 2019,
+          "extension": "pdf",
+          "filesize": 49686061,
+          "isbn": null
+        },
+        {
+          "id": 57983373,
+          "hash": "470fee",
+          "title": "田园乡村 国际乡村发展80例 乡村振兴的多元路径（下）",
+          "author": "江苏省住房和城乡建设厅组织编写；周岚，陈浴宇等编著",
+          "year": 2019,
+          "extension": "pdf",
+          "filesize": 61007973,
+          "isbn": null
+        },
+        {
+          "id": 115399734,
+          "hash": "127af2",
+          "title": "美国国际贸易委员会专利诉讼手册 汉英对照",
+          "author": "（美）美富律师事务所组织编写；（美）巴奎斯特，（美）布塞，（美）可来考斯基等编著；高焕勇审校, (美)查尔斯·S. 巴奎斯特(Charles S. Barquist)[等]编著, 巴奎斯特特, 巴奎斯特 (Barquist, Charles S.)",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 206755636,
+          "isbn": null
+        },
+        {
+          "id": 41665528,
+          "hash": "9255a1",
+          "title": "国际资本市场 发展、前景和主要政策问题",
+          "author": "（美）查尔斯·亚当斯等主编；国际货币基金组织编写小组撰写；朱隽等译, ()查尔斯·亚当斯(Charles Adams)等主编 , 朱隽 ... [等]译, 亚当斯, Adams, 马西森, 斯基纳西, 朱隽, 陈劲, 贺昆, 佟焱, 国际货币基金组织编写小组, (美) 查尔斯. 亚当斯等主编 , 国际货币基金组织编写小组撰写 , 朱隽等译, 亚当斯, 朱隽, 国际货币基金组织, (美)查尔斯·亚当斯等主编 , 国际货币基金组织编写小组撰写, 亚当斯, 朱隽, 国际货币基金组织编写小组",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 14211984,
+          "isbn": null
+        },
+        {
+          "id": 28303447,
+          "hash": "f6312a",
+          "title": "国际展会知识产权纠纷问题研究",
+          "author": "中国知识产权培训中心组织编写；刘华俊著",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 42090684,
+          "isbn": null
+        },
+        {
+          "id": 37376413,
+          "hash": "f15014",
+          "title": "中国特色国家安全战略研究",
+          "author": "中共中央党校战略研究所主编, Jianfei Liu, (guo ji guan xi), Zhong gong zhong yang dang xiao. Guo ji zhan lue yan jiu suo, 中共中央党校国际战略研究院组织编写 , 刘建飞主编, 刘建飞, 中共中央党校, 刘建飞主編 , 中共中央党校国际战略研究所组织编写, 劉建飛, 中共中央黨校",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 45987667,
+          "isbn": null
+        },
+        {
+          "id": 28435422,
+          "hash": "cf73fd",
+          "title": "全国碳市场百问百答（PDF原版书）",
+          "author": "国家应对气候变化战略研究和国际合作中心组织编写",
+          "year": 2022,
+          "extension": "pdf",
+          "filesize": 24502775,
+          "isbn": null
+        },
+        {
+          "id": 117139028,
+          "hash": "4a5600",
+          "title": "当代中国外交概论",
+          "author": "李宝俊著；中国人民大学国际政治系组织编写, Zhongguo ren min da xue guo ji zheng zhi xi zu zhi bian xie, Li Baojun zhu, 李寶俊, author, 李宝俊, (政治)",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 13375779,
+          "isbn": null
+        },
+        {
+          "id": 30389631,
+          "hash": "75f442",
+          "title": "国际资本市场 发展、前景和主要政策问题",
+          "author": "大卫·福克兹-兰道（David Folkers-Landau）等主编；国际货币基金组织编写小组撰写 余江岩等译, ( )查尔斯. 亚当斯(Charles Adams)等主编 , 刘争鸣等译, 亚当斯, Ams Ad, 刘争鸣, D. F. I Folkerts-Landau, lkers-Landauzzz Fo",
+          "year": 1998,
+          "extension": "pdf",
+          "filesize": 17461743,
+          "isbn": null
+        },
+        {
+          "id": 116785503,
+          "hash": "97e019",
+          "title": "国际资本市场 发展、前景和政策",
+          "author": "国际货币基金组织课题编写组编, 莫里斯・戈德斯坦, 戴维斯・福克兹・兰道主编, 戈德斯坦, 莫里斯, 兰道, 戴维斯・福克兹, 国际货币基金组织课题编写组 [编, 国际货币基金组织课题编写组",
+          "year": 1995,
+          "extension": "pdf",
+          "filesize": 8036038,
+          "isbn": null
+        },
+        {
+          "id": 33832775,
+          "hash": "ddadba",
+          "title": "非洲通史 第4卷 十二世纪至十六世纪的非洲",
+          "author": "（塞内加尔）尼 昂（Niane，D.T）主编；联合国教科文组织《非洲通史》国际科学委员会编写, (塞内加尔)尼昂(Niane, D.T)主编 , 联合国教科文组织《非洲通史》国际科学委员会编写, 尼昂, D. T Niane, 联合国教科文组织《非洲通史》国际科学委员会, 敎科文組織編寫[非洲通史]國際科學委員會 , [中國對外翻譯出版公司翻譯, Unesco, 中國對外翻譯出版公司",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 51401859,
+          "isbn": null
+        },
+        {
+          "id": 117616891,
+          "hash": "8cfcdd",
+          "title": "非洲通史 第六卷 十九世纪八十年代以前的非洲",
+          "author": "J.F.阿德·阿贾伊主编, ()J.F.阿德·阿贾伊主编 , 联合国教科文组织《非洲通史》国际科学委员会编写, 阿贾伊, 联合国教科文组织非洲通史国际科学委员会, J.F.阿德·阿贾伊主编；联合国教科文组织《非洲通史》国际科学委员会编写, (非洲)J.F.阿德·阿贾伊主编, 阿贾伊, J. F.阿德",
+          "year": 1998,
+          "extension": "pdf",
+          "filesize": 87639413,
+          "isbn": null
+        },
+        {
+          "id": 29985462,
+          "hash": "1dbf8b",
+          "title": "ISBD国际标准书目著录 2011年 统一版",
+          "author": "国际图联编目常设委员会组织编写；ISBD评估组推荐；顾犇翻译, ISBD评估组推荐 , 国际图联编目组常设委员会通过 , 顾犇翻译, 顾犇, International Federation of Library Associations and Institutions, ISBD评估组推荐 , 国际图联编目组常设委员会通过 , 顾犇翻译, 顾犇, ISBD评估组, 国际图联编目组常设委员会, Gu ben, 顾犇",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 6901762,
+          "isbn": null
+        },
+        {
+          "id": 116749037,
+          "hash": "bdc2bf",
+          "title": "中国商事调解理论与实务",
+          "author": "黄河主编；穆子砺副主编；中国国际贸易促进委员会，中国国际商会调解中心组织编写, 中国国际贸易促进委员会, 中国国际商会调解中心组织编写, 中国国际贸易促进委员会, 中国国际商会, 中囯囯际贸易促进委员会, 中囯囯际商会调解中心组织编写, 中囯囯际贸易促进委员会, 中囯囯际商会, 黄河主编, 黄河, 中国国际贸易促进委员会调解中心, 中国国际商会调解中心",
+          "year": 2002,
+          "extension": "pdf",
+          "filesize": 51480130,
+          "isbn": null
+        },
+        {
+          "id": 30218784,
+          "hash": "7f4bf2",
+          "title": "国际商务专业基础真题汇编及详解",
+          "author": "翔高教育经济学教学研究中心编, Shi you hua gong yi biao zi dong hua pei xun jiao cai bian xie zu, 《石油化工仪表自动化培训教材》编写组编, 石油化工仪表自动化培训教材编写组, 河南油田人力资源开发中心组织编录",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 165000230,
+          "isbn": null
+        },
+        {
+          "id": 117810940,
+          "hash": "90e0ae",
+          "title": "思想政治 国家和国际组织常识 选修3",
+          "author": "教育部普通高中思想政治课课程标准实验教材编写组编著程教材研究所，物理课程教材研究开发中心编著",
+          "year": 2005,
+          "extension": "pdf",
+          "filesize": 80002046,
+          "isbn": null
+        },
+        {
+          "id": 28562485,
+          "hash": "007d6f",
+          "title": "普通高中课程标准实验教科书思想政治 选修3 国家和国际组织常识",
+          "author": "教育部普通高中思想政治课课程标准实验教材编写组编著",
+          "year": 2009,
+          "extension": "pdf",
+          "filesize": 30377319,
+          "isbn": null
+        },
+        {
+          "id": 65328125,
+          "hash": "41c0ef",
+          "title": "中国商事调解理论与实务",
+          "author": "黄河主编, 中国国际贸易促进委员会, 中国国际商会调解中心组织编写, 中国国际贸易促进委员会, 中国国际商会, 中囯囯际贸易促进委员会, 中囯囯际商会调解中心组织编写, 中囯囯际贸易促进委员会, 中囯囯际商会, 黄河主编, 黄河, 中国国际贸易促进委员会调解中心, 中国国际商会调解中心",
+          "year": 2002,
+          "extension": "pdf",
+          "filesize": 8721628,
+          "isbn": null
+        },
+        {
+          "id": 35122315,
+          "hash": "3c6a3c",
+          "title": "国际共运史学百年",
+          "author": "李景治主编；北京市社会科学界联合会，北京市国际共运史学会组织编写, 北京市 社会 科学界 联合会, 北京市 国际 共运 史学会 组织 编写 , 主编 李 景治, 李 景治, 北京市 社会 科学界 联合会, 北京市 国际 共运 史学会, 北京市社會科學界聯合會, 北京市國際共運史學會組織編寫 , 主編李景治, 李景治, 北京市社會科學界聯合會, 北京市國際共運史學會, 李景治主编, 李景治, Jingzhi Li",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 9817710,
+          "isbn": null
+        },
+        {
+          "id": 117111226,
+          "hash": "a89b30",
+          "title": "国际制药一次性使用系统应用及技术指南",
+          "author": "中国食品药品国际交流中心组织编写, 孙京林,周新华主编, 孙京林, 周新华",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 33909895,
+          "isbn": null
+        },
+        {
+          "id": 30553038,
+          "hash": "2d67b5",
+          "title": "跨界·实验 2013国际金属艺术展作品集",
+          "author": "周尚仪，石京生主编；清华大学美术学院，中华世纪坛当代艺术馆组织编写, zhu bian Zhou Shangyi, Shi Jingsheng, Qing hua da xue mei shu xue yuan, Zhonghua shi ji tan dang dai yi shu guan zu zhi bian xie, Zhonghua shi ji tan shi jie yi shu guan, 周尚仪, 石京生主编, 周尚仪, 石京生, 北京国际当代金属艺术展",
+          "year": 2013,
+          "extension": "pdf",
+          "filesize": 51998403,
+          "isbn": null
+        },
+        {
+          "id": 30599954,
+          "hash": "04d4ea",
+          "title": "中国革命道德",
+          "author": "罗国杰总主编, 敎育部组织编写 , 本卷主编罗国杰, 王际欣 , 本卷副主编张琼, 乔发容, 赵豫林, 罗国杰, China, 敎育部组织编写 , 本卷主编沙健孙, 王福林 , 本卷副主编刘可风, 江畅, 沙健孙, China, 敎育部组织编写 , 本卷主编罗国杰 , 本卷副主编夏伟东, 罗国杰, 夏伟东, China, 敎育部组织编写 , 本卷主编龚书铎 , 本卷副主编耿向东, 龚书铎, 耿向东, China, 敎育部组织编写 , 本卷主编沙健孙, 陈占安, 沙健孙, 陈占安, China",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 18765689,
+          "isbn": null
+        },
+        {
+          "id": 31079473,
+          "hash": "c62a85",
+          "title": "中国革命道德：理论卷 上",
+          "author": "罗国杰总主编, 敎育部组织编写 , 本卷主编罗国杰, 王际欣 , 本卷副主编张琼, 乔发容, 赵豫林, 罗国杰, China, 敎育部组织编写 , 本卷主编沙健孙, 王福林 , 本卷副主编刘可风, 江畅, 沙健孙, China, 敎育部组织编写 , 本卷主编龚书铎 , 本卷副主编耿向东, 龚书铎, 耿向东, China, 敎育部组织编写 , 本卷主编罗国杰 , 本卷副主编夏伟东, 罗国杰, 夏伟东, China, 敎育部组织编写 , 本卷主编沙健孙, 陈占安, 沙健孙, 陈占安, China",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 25505461,
+          "isbn": null
+        },
+        {
+          "id": 38946143,
+          "hash": "a05e11",
+          "title": "中国革命道德：德行卷",
+          "author": "罗国杰总主编, 敎育部组织编写 , 本卷主编罗国杰, 王际欣 , 本卷副主编张琼, 乔发容, 赵豫林, 罗国杰, China, 敎育部组织编写 , 本卷主编沙健孙, 王福林 , 本卷副主编刘可风, 江畅, 沙健孙, China, 敎育部组织编写 , 本卷主编罗国杰 , 本卷副主编夏伟东, 罗国杰, 夏伟东, China, 敎育部组织编写 , 本卷主编龚书铎 , 本卷副主编耿向东, 龚书铎, 耿向东, China, 敎育部组织编写 , 本卷主编沙健孙, 陈占安, 沙健孙, 陈占安, China",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 14066767,
+          "isbn": null
+        },
+        {
+          "id": 116628315,
+          "hash": "004ea5",
+          "title": "中国革命道德：名言卷",
+          "author": "罗国杰总主编, 敎育部组织编写 , 本卷主编罗国杰, 王际欣 , 本卷副主编张琼, 乔发容, 赵豫林, 罗国杰, China, 敎育部组织编写 , 本卷主编沙健孙, 王福林 , 本卷副主编刘可风, 江畅, 沙健孙, China, 敎育部组织编写 , 本卷主编罗国杰 , 本卷副主编夏伟东, 罗国杰, 夏伟东, China, 敎育部组织编写 , 本卷主编龚书铎 , 本卷副主编耿向东, 龚书铎, 耿向东, China, 敎育部组织编写 , 本卷主编沙健孙, 陈占安, 沙健孙, 陈占安, China",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 9506262,
+          "isbn": null
+        },
+        {
+          "id": 116174145,
+          "hash": "057ab5",
+          "title": "中国革命道德：规范卷",
+          "author": "罗国杰总主编, 敎育部组织编写 , 本卷主编罗国杰, 王际欣 , 本卷副主编张琼, 乔发容, 赵豫林, 罗国杰, China, 敎育部组织编写 , 本卷主编沙健孙, 王福林 , 本卷副主编刘可风, 江畅, 沙健孙, China, 敎育部组织编写 , 本卷主编龚书铎 , 本卷副主编耿向东, 龚书铎, 耿向东, China, 敎育部组织编写 , 本卷主编罗国杰 , 本卷副主编夏伟东, 罗国杰, 夏伟东, China, 敎育部组织编写 , 本卷主编沙健孙, 陈占安, 沙健孙, 陈占安, China",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 18075483,
+          "isbn": null
+        },
+        {
+          "id": 31589120,
+          "hash": "e34409",
+          "title": "国际政治经济学概论",
+          "author": "宋新宁，陈岳著；中国人民大学国际政治系组织编写",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 15480349,
+          "isbn": null
+        },
+        {
+          "id": 36528484,
+          "hash": "3f4fe8",
+          "title": "国际政治学概论",
+          "author": "Pdg2Pic, 中国人民大学国际政治系组织编写；宋新宁，陈岳著",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 17480839,
+          "isbn": null
+        },
+        {
+          "id": 115435076,
+          "hash": "89ff9c",
+          "title": "国际物流管理认证教材",
+          "author": "中国继续工程教育协会，美国运输与物流协会组织编写, 中国继续工程教育协会, 美国运输与物流协会组织编写, 中国继续工程教育协会, 美国运输与物流协会",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 144827271,
+          "isbn": null
+        },
+        {
+          "id": 27840035,
+          "hash": "28bff2",
+          "title": "非洲通史 第7卷 殖民统治下的非洲 1880-1935年",
+          "author": "博 亨（Boahen，A.A.）主编；联合国教科文组织《非洲通史》国际科学委员会编写 联合国社会科学院亚洲非洲研究所译",
+          "year": 1991,
+          "extension": "pdf",
+          "filesize": 60217394,
+          "isbn": null
+        },
+        {
+          "id": 118011598,
+          "hash": "85c1bb",
+          "title": "国际高等教育发展与改革比较",
+          "author": "于富增主编；教育部人事司组织编写, 于富增主编 , 教育部人事司组织编写, 于富增, 教育部人事司组织编写, 教育部人事司, 敎育部人事司组织编写 , 主编于富增, 于富增, 中國",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 13816320,
+          "isbn": null
+        },
+        {
+          "id": 30395010,
+          "hash": "366c7d",
+          "title": "各国汇兑安排与汇兑限制",
+          "author": "国际货币基金组织编写；国家外汇管理局编译, 国际货币基金组织编 , 国家外汇管理局编译, 国际货币基金组织, 中国",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 34563144,
+          "isbn": null
+        },
+        {
+          "id": 116800210,
+          "hash": "4495f6",
+          "title": "1+X职业技能鉴定考核指导手册 物流师 国际货代 四级",
+          "author": "上海市职业培训研究发展中心组织编写, 人力资源和社会保障部教材办公室, 中国就业培训技术指导中心上海分中心, 上海市职业培训研究发展中心组织编写, 人力资源和社会保障部教材办公室, 中国就业培训技术指导中心上海分中心, 上海市职业培训研究发展中心",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 55428225,
+          "isbn": null
+        },
+        {
+          "id": 44472829,
+          "hash": "407188",
+          "title": "劳务派遣的发展与规制 来自国际经验和国内实践的调查研究",
+          "author": "郑东亮主编, 主编郑东亮 , 人力资源和社会保障部劳动科学研究所组织编写, 郑东亮, 中国, Dongliang Zheng, 郑东亮主编, 郑东亮",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 9487424,
+          "isbn": null
+        },
+        {
+          "id": 30008149,
+          "hash": "c83143",
+          "title": "国际集装箱海上运输与货运代理",
+          "author": "中国高等教育学会组织编写；黄伟军编著, Huang wei jun bian zhu, zhong guo gao deng jiao yu xue hui zu zhi bian xie, 黄伟军编著, 黄伟军",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 53720578,
+          "isbn": null
+        },
+        {
+          "id": 35265812,
+          "hash": "10e4cf",
+          "title": "物流师 国际货代 四级 实务操作篇",
+          "author": "上海市职业培训研究发展中心组织编写, 孙红菊主编, 孙红菊",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 25901202,
+          "isbn": null
+        },
+        {
+          "id": 28381355,
+          "hash": "9e7e77",
+          "title": "中小企业专利管理实务 初级",
+          "author": "国际知识产权局组织编写；国家中小微企业知识产权培训（南海）基地编",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 34403803,
+          "isbn": null
+        },
+        {
+          "id": 30922673,
+          "hash": "b5e4d4",
+          "title": "中国城镇供水技术发展手册",
+          "author": "洪觉民，陆坤明，何寿平主编；国际水协第五届世界水大会，建设部科技司组织编写, 建设部科学技术司组织编写 , 洪觉民, 陆坤明, 何寿平主编 , 刘志琪主審, 洪觉民, 陆坤明, 何寿平, 中国",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 25008495,
+          "isbn": null
+        },
+        {
+          "id": 116275963,
+          "hash": "867f98",
+          "title": "中华法案大辞典",
+          "author": "东方传统文化研究院华夏文化研究所组织编写, 东方传统文化研究院华夏文化研究所组织编写 , 主编郭成伟, 肖金泉, 郭成伟, 肖金泉, 东方传统文化研究院 (China), Dong fang chuan tong wen hua suo. Huaxiawen hua yan jiu suo, 东方传统文化研究院华夏文化研究所组织编写, 郭成伟, 肖金泉, 东方传统文化研究院华夏文化研究所, Chengwei Guo, Jinquan Xiao",
+          "year": 1992,
+          "extension": "pdf",
+          "filesize": 68714213,
+          "isbn": null
+        },
+        {
+          "id": 31475482,
+          "hash": "405c23",
+          "title": "华夏龙与世界 跨世纪中国的国际环境",
+          "author": "亓成章等著, 中央党校政法部组织编写 , 李良栋等著, 李良栋, 中共中央党校, 中央党校政法部组织编写 , 石泰峰等著, 石泰峰, 中共中央党校, 王仲田, 侯少文, 刘春",
+          "year": 1998,
+          "extension": "pdf",
+          "filesize": 8364667,
+          "isbn": null
+        },
+        {
+          "id": 29574058,
+          "hash": "47f611",
+          "title": "金融理财原理 下 2014年版=FUNDAMENTALS OF FINANCIAL PLANNINGD",
+          "author": "国际金融理财标准委员会（中国）指导；北京当代金融培训有限公司组织编写",
+          "year": 2014,
+          "extension": "pdf",
+          "filesize": 128595964,
+          "isbn": null
+        },
+        {
+          "id": 117127025,
+          "hash": "f6ffd1",
+          "title": "中国医疗器械科技创新与产业竞争力国际比较",
+          "author": "中国生物技术发展中心编写, Zhongguo sheng wu ji shu fa zhan zhong xin zu zhi bian xie, 中国生物技术发展中心组织编写, 中国生物技术发展中心",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 403914670,
+          "isbn": null
+        },
+        {
+          "id": 40974386,
+          "hash": "4a0faa",
+          "title": "国家知识产权战略实施工作手册",
+          "author": "国家知识产权战略实施工作部际联席会议办公室组织编写, 国家知识产权战略实施工作部际联席会议办公室组织编写, 国家知识产权战略实施工作部际联席会议办公室",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 26384928,
+          "isbn": null
+        },
+        {
+          "id": 117153315,
+          "hash": "4d47c9",
+          "title": "中华人民共和国船舶安全检查员培训教材 海船分册",
+          "author": "国际海事研究委员会港口国监督分委会组织编写, 国际海事研究委员会港口国监督分委会组织编写, 国际海事研究委员会",
+          "year": 2005,
+          "extension": "pdf",
+          "filesize": 34527268,
+          "isbn": null
+        },
+        {
+          "id": 128996039,
+          "hash": "9263f6",
+          "title": "普通高中教科书 思想政治 选择性必修1 当代国际政治与经济",
+          "author": "教育部组织编写",
+          "year": 2020,
+          "extension": "pdf",
+          "filesize": 9182806,
+          "isbn": null
+        },
+        {
+          "id": 116970322,
+          "hash": "12bfb1",
+          "title": "非洲通史 第5卷 十六世纪至十八世纪的非洲",
+          "author": "教科文组织编写《非洲通史》国际科学委员会 B. A. 奥戈特主编, B.A. 奥戈特主编 , 教科文组织编写非洲通史国际科学委员会 [编, Bethwell A Ogot, 联合国教科文组织, 中国对外翻译出版公司, 肯尼亚]B.A.奥戈特主编 , 联合国教科文组织<非洲通史>国际科学委员会编写, 奥戈特, 联合国教科文组织<非洲通史>国际科学委员会",
+          "year": 2001,
+          "extension": "pdf",
+          "filesize": 127315046,
+          "isbn": null
+        },
+        {
+          "id": 117974297,
+          "hash": "e1567f",
+          "title": "国际货币基金组织年报 2003",
+          "author": "国际货币基金组织著；国际货币基金组织语言局译, 国际货币基金组织著 , 国际货币基金组织语言局译, 国际货币基金组织, 国际货币基金组织语言局, 国际货币组织编 , 国际货币基金组织语言局译, 国际货币组织, 国际货币基金组织语言局, 国际货币基金组织对外关系部编辑处撰写, 国际货币基金组织",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 48956506,
+          "isbn": null
+        },
+        {
+          "id": 30599259,
+          "hash": "ce59fd",
+          "title": "中国金融证券专业律师",
+          "author": "本社, 北京法图国际信息咨询有限公司组织编写, 北京法图国际信息咨询有限公司, 《中国金融证券专业律师》编辑部 , 责任编辑刘萌萌, 刘萌萌",
+          "year": 2010,
+          "extension": "pdf",
+          "filesize": 56319770,
+          "isbn": null
+        },
+        {
+          "id": 117244071,
+          "hash": "5b2255",
+          "title": "中小企业职业安全卫生防护手册",
+          "author": "国际劳工组织编，中国疾病预防控制中心职业卫生与中毒控制所编译, 国际劳工组织组织编写 , 中国疾病预防控制中心, 职业卫生与中毒控制所组织编译, 职业卫生与中毒控制所组织, Zhong guo ji bing yu fang kong zhi zhong xin, Zhi ye wei sheng yu zhong du kong zhi suo zu zhi, 国际劳工组织, 中国疾病预防控制中心",
+          "year": 2008,
+          "extension": "pdf",
+          "filesize": 24890871,
+          "isbn": null
+        },
+        {
+          "id": 72537199,
+          "hash": "e92d3b",
+          "title": "一带一路倡议与中国航运互动发展",
+          "author": "真虹主编, 上海国际航运研究中心组织撰写 , 真虹主编, 真虹, editor, 上海国际航运研究中心",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 58654010,
+          "isbn": null
+        },
+        {
+          "id": 30127819,
+          "hash": "60c283",
+          "title": "中国历史地理",
+          "author": "Pdg2Pic, 教育部师范教育司组织编写，蓝勇主编；蓝勇，李小波，杨光华，吉成名，雍际春，严奇岩编著",
+          "year": 2002,
+          "extension": "pdf",
+          "filesize": 14200169,
+          "isbn": null
+        },
+        {
+          "id": 28993511,
+          "hash": "a77152",
+          "title": "中华人民共和国船舶安全检查员培训教材 内河船分册",
+          "author": "国际海事研究委员会港口国监督分委会组织编写",
+          "year": 2005,
+          "extension": "pdf",
+          "filesize": 15111168,
+          "isbn": null
+        },
+        {
+          "id": 116571402,
+          "hash": "5c8851",
+          "title": "非洲通史 第7卷 殖民统治下的非洲 1880-1935年",
+          "author": "博 亨（Boahen，A.A.）主编；联合国教科文组织《非洲通史》国际科学委员会编写 联合国社会科学院亚洲非洲研究所译, ()博亨(Boahen, A.A.)主编 , 联合国教科文组织[非洲通史]国际科学委员会编写 , 联合国社会科学院亚洲非洲研究所译, 博亨, Boahen, 联合国教科文组织<非洲通史>国际科学委员会, 中国社会科学院西亚非洲研究所, Bo heng., A A Boahen",
+          "year": 1991,
+          "extension": "pdf",
+          "filesize": 50801122,
+          "isbn": null
+        },
+        {
+          "id": 29618959,
+          "hash": "8f748a",
+          "title": "世界经济展望（1998年10月）",
+          "author": "国际货币基金组织工作人员编写；杨芳等译, 国际货币基金组织工作人员编写 , 翻译杨芳 [and others, International Monetary Fund, 国际货币基金组织工作人员编写 , 杨芳等译, 杨芳, 国际货币基金组织工作人员",
+          "year": 1999,
+          "extension": "pdf",
+          "filesize": 12367324,
+          "isbn": null
+        },
+        {
+          "id": 117259999,
+          "hash": "a59bd4",
+          "title": "2006年海事劳工公约 中英文对照",
+          "author": "人力资源社会保障部国际合作司，交通运输部国际合作司和海事局翻译, 国际劳工组织编写 , 人力资源社会保障部国际合作司, 交通运输部国际合作司, 海事局译, International Labour Office, 中国, China, 人力资源社会保障部国际合作司,交通运输部国际合作司,海事局翻译, 人力资源社会保障部国际合作司, 交通运输部国际合作司, 海事局, INTERNATIONAL LABOUR ORGANIZATION",
+          "year": 2017,
+          "extension": "pdf",
+          "filesize": 36330180,
+          "isbn": null
+        },
+        {
+          "id": 29162383,
+          "hash": "993bf7",
+          "title": "大学英语四六级写作考点冲浪",
+          "author": "全国大学英语四六级考试研究小组，戴尔国际英语学校，新东方学校英语主讲教师组织编写",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 9836424,
+          "isbn": null
+        },
+        {
+          "id": 30073080,
+          "hash": "e32479",
+          "title": "世界经济展望 金融危机案例分析与指标预示 1998年5月",
+          "author": "国际货币基金组织工作人员, 国际货币基金组织工作人员编写 , 王彧等译, 王彧, 国际货币基金组织工作人员",
+          "year": 1998,
+          "extension": "pdf",
+          "filesize": 11352081,
+          "isbn": null
+        },
+        {
+          "id": 27921286,
+          "hash": "b1e6fa",
+          "title": "日本概况",
+          "author": "对外贸易经济合作部国外经济合作司主编；中国国际技术智力合作公司组织编写",
+          "year": 1996,
+          "extension": "pdf",
+          "filesize": 9607435,
+          "isbn": null
+        },
+        {
+          "id": 116230485,
+          "hash": "74d050",
+          "title": "考研英语阅读理解考点冲浪",
+          "author": "考研英语命题研究小组，戴尔国际英语学校，新东方学校英语主讲教师组织编写, 考研英语命题研究小组, 戴尔国际英语学校, 新东方学校英语主讲教师组织编写, 张建成, 张艳华, 戴尔国际英语学校, 新东方学校英语主讲教师, 张建成, 张艳华主编 , 黄卓华 ... [等]编写, 张建成, 张艳华, 黄卓华, 江岩, 李俊, 李鹏",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 20075250,
+          "isbn": null
+        },
+        {
+          "id": 117039813,
+          "hash": "4dcc1c",
+          "title": "考研英语词汇考点冲浪",
+          "author": "考研英语命题研究小组，戴尔国际英语学校，新东方学校英语主讲教师组织编写, 考研英语命题研究小组, 戴尔国际英语学校, 新东方学校英语主讲教师组织编写, 张建成, 张艳华, 新东方学校英语主讲教师, 戴尔国际英语学校, 张建成, 张艳华主编 , 黄卓华等编写, 张建成, 张艳华, 黄卓华, 江岩, 李俊, 李鹏",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 58060387,
+          "isbn": null
+        },
+        {
+          "id": 42495793,
+          "hash": "ae4bc7",
+          "title": "大学英语四六级口语考点冲浪",
+          "author": "全国大学英语四六级考试研究小组，戴尔国际英语学校，新东方学校英语主讲教师组织编写, 全国大学英语四六级考试研究小组, 戴尔国际英语学校, 新东方学校英语主讲教师组织编写, 张建成, 舟捷, 戴尔国际英语学校, 新东方学校英语主讲教师, 张建成, 舟捷主编, 张建成, 舟捷",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 11398538,
+          "isbn": null
+        },
+        {
+          "id": 42160740,
+          "hash": "87b499",
+          "title": "大学英语六级词汇考点冲浪",
+          "author": "全国大学英语四六级考试研究小组，戴尔国际英语学校，新东方学校英语主讲教师组织编写, 全国大学英语四六级考试研究小组, 戴尔国际英语学校, 新东方学校英语主讲教师组织编写, 张建成, 戴尔国际英语学校, 新东方学校英语主讲教师, 张建成主编, 张建成",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 68084674,
+          "isbn": null
+        },
+        {
+          "id": 29975494,
+          "hash": "059607",
+          "title": "非洲通史 第2卷 非洲古代文明",
+          "author": "联合国教科文组编写《非洲通史》国际科学委员会主编；（ ）莫赫塔尔（G.Mokh）编辑,",
+          "year": 1984,
+          "extension": "pdf",
+          "filesize": 37212257,
+          "isbn": null
+        },
+        {
+          "id": 30049309,
+          "hash": "c4b2a4",
+          "title": "金融高端访谈",
+          "author": "林铁钢著, 十国集团中央银行支付结算体系委员会, 国际证监会组织技术委员会编写, 国际证监会, Guo ji zheng jian hui, 十国集团中央银行支付结算体系委员会",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 16900635,
+          "isbn": null
+        },
+        {
+          "id": 28472387,
+          "hash": "b9f734",
+          "title": "危化品特种作业实际操作仿真培训与考核指南",
+          "author": "中国化学品安全协会组织编写；吴重光著",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 27466519,
+          "isbn": null
+        },
+        {
+          "id": 117945482,
+          "hash": "cef78e",
+          "title": "人造水景设计营造与观赏",
+          "author": "金儒霖主编；国际水协第5届世界水大会筹备委员会建设部科技司组织编写, Jin ru lin., Zhang ao chun., Zou guang jie., Yin ying, 金儒霖主编 , 张敖春, 邹光洁, 殷英编著, 金儒霖, 张敖春, 邹光洁, 殷英",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 40783598,
+          "isbn": null
+        },
+        {
+          "id": 40123087,
+          "hash": "7b4473",
+          "title": "儿童全脑开发",
+          "author": "北京博文智星国际全脑教育机构组织编写, Bei jing bo wen zhi xing guo ji quan nao jiao yu ji gou zu zhi bian xie, 北京博文智星国际全脑教育机构组织编写, 北京博文智星国际全脑教育机构",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 33497158,
+          "isbn": null
+        },
+        {
+          "id": 44211813,
+          "hash": "8d68ff",
+          "title": "a",
+          "author": "沈阳药科大学国际食品药品政策与法律研究中心，辽宁省药品认证中心组织编写, 沈阳药科大学国际食品药品政策与法律研究中心,辽宁省药品认证中心联合翻译, 魏晶, 杨悦, 赵红菊, 马辉, 沈阳药科大学, 辽宁省药品认证中心",
+          "year": 2018,
+          "extension": "pdf",
+          "filesize": 14118257,
+          "isbn": null
+        },
+        {
+          "id": 60087373,
+          "hash": "90c672",
+          "title": "我的生活 我的健康 农村留守儿童流动儿童青春健康生活手册",
+          "author": "Adobe Acrobat Pro 9.0.0, 国家卫生计生委流动让人口司，国家卫生计生委南京人口国际培训中心，江苏省卫生计生委组织编写",
+          "year": 2015,
+          "extension": "pdf",
+          "filesize": 154805790,
+          "isbn": null
+        },
+        {
+          "id": 29021184,
+          "hash": "ca7eb6",
+          "title": "证券结算系统标准与方法",
+          "author": "十国集团中央银行支付结算体系委员会，国际证监会组织技术委员会编写",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 22492200,
+          "isbn": null
+        },
+        {
+          "id": 29034516,
+          "hash": "b2c03f",
+          "title": "人造水景设计、营造与观赏",
+          "author": "金儒霖主编；国际水协第5届世界水大会筹备委员会建设部科技司组织编写",
+          "year": 2006,
+          "extension": "pdf",
+          "filesize": 43068522,
+          "isbn": null
+        },
+        {
+          "id": 116734235,
+          "hash": "ca3d8f",
+          "title": "大学英语语法考点冲浪",
+          "author": "全国大学英语四六级考试研究小组，戴尔国际英语学校，新东方学校英语主讲教师组织编写, 张建成, 舟捷主编 , 黄卓华等编写, 张建成, 舟捷, 黄卓华, 江岩, 李俊, 李鹏",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 13482485,
+          "isbn": null
+        },
+        {
+          "id": 64777014,
+          "hash": "df78a1",
+          "title": "心理咨询与治疗基础",
+          "author": "BIO国际组织教材编写组",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 19655825,
+          "isbn": null
+        },
+        {
+          "id": 28788461,
+          "hash": "3ae0b0",
+          "title": "实用心理测评",
+          "author": "BIO国际组织教材编写组",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 15133063,
+          "isbn": null
+        },
+        {
+          "id": 28661458,
+          "hash": "9af777",
+          "title": "人力资源开发",
+          "author": "萧鸣政主编；北京大学人力资源与管理研究中心，国家外国专家局培训中心，美国国际公共管理与人类资源管理协会组织编写",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 19008178,
+          "isbn": null
+        },
+        {
+          "id": 39436440,
+          "hash": "90fab3",
+          "title": "人力资源开发",
+          "author": "萧鸣政主编；北京大学人力资源与管理研究中心，国家外国专家局培训中心，美国国际公共管理与人类资源管理协会组织编写",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 14975538,
+          "isbn": null
+        },
+        {
+          "id": 29471424,
+          "hash": "1bf7c8",
+          "title": "中小企业专利管理实务 初级",
+          "author": "国际知识产权局组织编写；国家中小微企业知识产权培训（南海）基地编",
+          "year": 2016,
+          "extension": "pdf",
+          "filesize": 34456875,
+          "isbn": null
+        },
+        {
+          "id": 47631297,
+          "hash": "faf769",
+          "title": "全国助理国际商务师资格考试应试指导 初级",
+          "author": "全国国际商务专业技术资格考试应试指导编审组，组织编写, 全国国际商务专业技术资格考试应试指导编审组组织编写, 全国国际商务专业技术资格考试应试指导编审组, 全国国际商务专业技朮资格考试应试指导编审组组织编写, 全国国际商务专业技朮资格考试应试指导编审组",
+          "year": 1994,
+          "extension": "pdf",
+          "filesize": 17968175,
+          "isbn": null
+        },
+        {
+          "id": 31440786,
+          "hash": "412d66",
+          "title": "全国国际商务师资格考试应试指导 中级",
+          "author": "全国国际商务专业技术资格考试应试指导编审组，组织编写, 全国国际商务专业技术资格考试应试指导编审组组织编写, 全国国际商务专业技术资格考试应试指导编审组, 全国国际商务专业技朮资格考试应试指导编审组组织编写, 全国国际商务专业技朮资格考试应试指导编审组",
+          "year": 1994,
+          "extension": "pdf",
+          "filesize": 25903850,
+          "isbn": null
+        },
+        {
+          "id": 117241390,
+          "hash": "393577",
+          "title": "2015年国家司法考试必读法律法规汇编 7 国际法·国际私法·国际经济法 教学版",
+          "author": "上律·指南针司法考试命题研究中心组织编写, Shang lü · zhi nan zhen jiao yu ke ji gong si. si fa kao shi ming ti yan jiu zhong xin, 上律·指南针司法考试命题研究中心组织编写, 上律·指南针教育科技公司",
+          "year": 2014,
+          "extension": "pdf",
+          "filesize": 41380462,
+          "isbn": null
+        },
+        {
+          "id": 53938777,
+          "hash": "c679e7",
+          "title": "2013年国家司法考试必读 法律法规汇编 7 国际法 国际私法 国际经济法 教学版",
+          "author": "上律·指南针司法考试命题研究中心组织编写, 指南针司法考试命题研究中心编著, 指南针司法考试研究中心, 黄文涛编著, 黄文涛, 杜洪波编著, 杜洪波, 吴伟央编著, 吴伟央",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 147881917,
+          "isbn": null
+        },
+        {
+          "id": 34622093,
+          "hash": "a80cd7",
+          "title": "国际行政科学评论 2012年 第2辑 总第7辑",
+          "author": "国际行政科学学会，中国人事科学研究院组织编写, 国际行政科学学会, 中国人事科学研究院编, 中国人事科学研究院, 中国人事科学研究院",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 52669189,
+          "isbn": null
+        },
+        {
+          "id": 67405820,
+          "hash": "df17cf",
+          "title": "国际劳务合作与海外就业",
+          "author": "宋晓梧主编；劳动部职业技能开发司，劳动部人事司组织编写, 劳动部职业技能开发司, 人事司组织编写 , 主编宋晓梧 , 副主编张庚辰, 马永堂 , 主审安鸿章, 宋晓梧, China, China, 劳动部职业技能开发司, 人事司组织编写 , 主编宋晓梧 , 副主编张庚辰, 马永堂 , 主审安鸿章, 宋晓梧, 中囯, 宋晓梧主编 , 劳动部职业技能开发司人事司组织编写, 宋晓梧, 劳动部职业技能开发司, 劳动部人事司",
+          "year": 1994,
+          "extension": "pdf",
+          "filesize": 9264736,
+          "isbn": null
+        },
+        {
+          "id": 31227592,
+          "hash": "4b9e4a",
+          "title": "国际文化产业典型案例选编",
+          "author": "王永章，李冬文主编, Yongzhang Wang, Dongwen Li, China. Wen hua bu. Wen hua chan ye si,, China. Dui wai wen hua lian luo ju, 文化部文化产业司, 文化部对外文化联络局组织编写 , 主编王永章, 李冬文, 王永章, 李冬文, 中国, 王永章, 李冬文主编, 王永章, 李冬文",
+          "year": 2008,
+          "extension": "pdf",
+          "filesize": 61633365,
+          "isbn": null
+        },
+        {
+          "id": 38545795,
+          "hash": "6dfb8b",
+          "title": "2004年国际贸易统计",
+          "author": "世界贸易组织编写组著；商务部世界贸易组织司译, 世界贸易组织 , [商务部世界贸易组织司译, World Trade Organization, 世界贸易组织[编写] , [商务部世界贸易组织司译, 世界贸易组织, 商务部世界贸易组织司",
+          "year": 2005,
+          "extension": "pdf",
+          "filesize": 91329784,
+          "isbn": null
+        },
+        {
+          "id": 44305818,
+          "hash": "6ad653",
+          "title": "10157039_《国际政治学概论》",
+          "author": "中国人民大学国际政治系组织编写；宋新宁，陈岳著, 陈岳著, 陈岳, 宋新宇",
+          "year": 2000,
+          "extension": "pdf",
+          "filesize": 13610251,
+          "isbn": null
+        },
+        {
+          "id": 55010930,
+          "hash": "bb1365",
+          "title": "2003年国际贸易统计",
+          "author": "世界贸易组织编写；中华人民共和国商务部世贸司审译, 世界贸易组织[编写] , 中华人民共和国商务部世贸司审译, 世界贸易组织, 商务部, 世界贸易组织, World Trade Organization",
+          "year": 2004,
+          "extension": "pdf",
+          "filesize": 85988399,
+          "isbn": null
+        },
+        {
+          "id": 117181801,
+          "hash": "d606b1",
+          "title": "国际储备和外币流动性 数据模板填写指南",
+          "author": "ANNE Y.KESTER著, Anne Y. Kester编, 凯斯特, Kester, Anne Y.",
+          "year": 2001,
+          "extension": "pdf",
+          "filesize": 35110940,
+          "isbn": null
+        },
+        {
+          "id": 116787369,
+          "hash": "923587",
+          "title": "2012年国家司法考试辅导用书 第1卷 社会主义法治理念法理学法制史 宪法经济法国际法国际私法国际经济法 司法制度和法律职业道德",
+          "author": "国家司法考试辅导用书编辑委员会组织编写",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 238998503,
+          "isbn": null
+        },
+        {
+          "id": 38484784,
+          "hash": "201c81",
+          "title": "名师教案 国际法、国际私法与国际经济法篇",
+          "author": "刑刚编著, Guo jia zhi shi chan quan ju ren shi si zu zhi bian xie, Dong Baolin bian zhu, 董葆霖编著 , 国家知识产权局人事司组织编写, 董葆霖",
+          "year": 2007,
+          "extension": "pdf",
+          "filesize": 22883145,
+          "isbn": null
+        },
+        {
+          "id": 116426138,
+          "hash": "b3dce1",
+          "title": "国内访学 探秘国际教育",
+          "author": "陈丽主编；吕蕾，胡蓉堃，王晓玲副主编；北京教育学院组织编写, 陈丽主编,北京教育学院组织编写, 陈丽, 北京教育学院",
+          "year": 2014,
+          "extension": "pdf",
+          "filesize": 34302800,
+          "isbn": null
+        },
+        {
+          "id": 28598344,
+          "hash": "b659b6",
+          "title": "2013年国家司法考试必读 历年真题分类解析 7 国际法国际私法国际经济法",
+          "author": "上律·指南针司法考试命题研究中心组织编写",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 43379339,
+          "isbn": null
+        },
+        {
+          "id": 30283426,
+          "hash": "937373",
+          "title": "2013年国家司法考试必读 历年真题分类解析 7 国际法·国际私法·国际经济法",
+          "author": "上律·指南针司法考试命题研究中心组织编写",
+          "year": 2012,
+          "extension": "pdf",
+          "filesize": 43412094,
+          "isbn": null
+        },
+        {
+          "id": 33497725,
+          "hash": "db1e66",
+          "title": "国际贸易货代师",
+          "author": "人力资源和社会保障部教材办公室，CAC教育机构产品研发中心组织编写, 李秀华, author",
+          "year": 2011,
+          "extension": "pdf",
+          "filesize": 101666682,
+          "isbn": null
+        }
+      ],
+      "elapsed_seconds": 3.55
+    }
+  ]
+}

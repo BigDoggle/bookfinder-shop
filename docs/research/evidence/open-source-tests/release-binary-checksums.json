@@ -1,0 +1,23 @@
+[
+  {
+    "repo": "jmrplens/libgen-mcp",
+    "tag": "v2.2.1",
+    "asset": "libgen-mcp-windows-amd64.exe",
+    "sha256": "1b744ae0d13a7ae5706c3309fc2acbf3de5b1fa04ee2f7d475b68c211595c2f1",
+    "github_digest_matches": true
+  },
+  {
+    "repo": "billmal071/bookdl",
+    "tag": "v0.8.0",
+    "asset": "bookdl-windows-amd64.exe",
+    "sha256": "03e89d4adb5ca64ec6beb1b8d5f603f8c3b642d49219a74e1e9aadccceb63aca",
+    "github_digest_matches": true
+  },
+  {
+    "repo": "JeremiahM37/librarr",
+    "tag": "v1.4.1",
+    "asset": "librarr_1.4.1_windows_amd64.zip",
+    "sha256": "fb451abeb4a528143b4a7519e81a9e05d62457f6f2b11f34029670fe507fa082",
+    "github_digest_matches": true
+  }
+]

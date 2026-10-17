@@ -1,0 +1,27 @@
+{
+  "checked_on": "2026-10-16",
+  "url": "https://zh.z-library.biz/eapi/book/search",
+  "query": "9787040592849",
+  "authenticated": false,
+  "download_attempted": false,
+  "http_status": 200,
+  "content_type": "application/json; charset=UTF-8",
+  "success": 1,
+  "error": null,
+  "top_level_keys": [
+    "books",
+    "exactBooksCount",
+    "pagination",
+    "success"
+  ],
+  "returned_count": 1,
+  "books": [
+    {
+      "id": 121352854,
+      "title": "化工原理(第四版)上册",
+      "author": "天津大学化工学院,柴诚敬,贾绍义",
+      "extension": "pdf",
+      "filesize": 156909516
+    }
+  ]
+}
