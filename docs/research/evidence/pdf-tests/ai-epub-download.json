@@ -1,0 +1,37 @@
+{
+  "book": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies",
+  "format": "epub",
+  "native_pdf": false,
+  "quota": {
+    "daily_limit": 10,
+    "downloads_used": 2,
+    "remaining": 8
+  },
+  "record_id": 29915700,
+  "http_status": 200,
+  "metadata": {
+    "title": [
+      "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies"
+    ],
+    "creator": [
+      "Cynthia H. Cwik",
+      "Cynthia H. Cwik"
+    ],
+    "publisher": [
+      "American Bar Association"
+    ],
+    "identifier": [
+      "978-1-63905-494-7"
+    ]
+  },
+  "spine_items": 37,
+  "spine_resource_bytes": 1259340,
+  "zip_integrity": true,
+  "bytes": 1365586,
+  "sha256": "a306be6f83ad6fb065e7a22c4ec7255f05bcd31c5fb3355515a59bc85c3a68c0",
+  "http_file_complete": true,
+  "book_complete": true,
+  "content_scope": "complete_epub_front_matter_ten_essays_and_sixteen_chapters",
+  "local_path": "E:\\project\\找书商铺\\output\\epub\\Artificial_Intelligence_Legal_Issues_Policy_and_Practical_Strategies.epub",
+  "checked_on": "2026-10-17"
+}

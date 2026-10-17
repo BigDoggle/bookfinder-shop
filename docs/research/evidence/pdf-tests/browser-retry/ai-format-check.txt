@@ -1,0 +1,243 @@
+Browser tab: 16, Title: "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies | Cynthia H. Cwik | download on Z-Library", URL: "https://zh.z-library.biz/book/VlqVZWvErL/artificial-intelligence-legal-issues-policy-and-practical-strategies.html".
+1 AXWebArea URL: zh.z-library.biz/book/VlqVZWv…, Artificial Intelligence: Legal Issues, Policy, and Practical Strategies | Cynthia H. Cwik | download on Z-Library
+	2 container
+		3 text 
+		4 text 
+		5 text 
+		6 text 
+		7 text 
+		8 text 
+		9 text 
+		10 link Description: Z-Library Home, Help: Z-Library 书, Value: zh.z-library.biz/
+		11 link Description: 我的图书馆, Value: zh.z-library.biz/profile
+		12 container
+			13 text  中文
+		14 link Description: 捐款, Value: zh.z-library.biz/how-to-donate
+		15 container
+			16 text 
+			17 container
+				18 text field (settable)
+				19 button 
+				20 button 
+		21 container
+			22 text   
+		23 link Description: 登录, Value: zh.z-library.biz/login
+		24 text 
+		25 link zh.z-library.biz/
+		26 heading Artificial Intelligence: Legal Issues, Policy, And…, Value: 2
+			27 text Artificial Intelligence: Legal Issues, Policy, And…
+		28 content list
+			29 container
+				30 link Description: Main, Help: 电子书库z-library.biz, Value: zh.z-library.biz/
+				31 text /
+			32 text Artificial Intelligence: Legal Issues,…
+		33 container Description: Artificial Intelligence: Legal Issues, Policy, and Practical Strategies, ID: 29915700
+			34 container Artificial Intelligence: Legal Issues, Policy, and Practical Strategies
+				35 container
+					36 text ARTIFICIAL INTELLIGENCE: LEGAL ISSUES, POLICY, AND PRACTICAL STRATEGIES Cynthia H. Cwik
+				37 image
+				38 text Mark as downloaded
+				39 text Downloaded
+		40 heading Artificial Intelligence: Legal Issues, Policy, and Practical Strategies, Value: 1
+			41 text Artificial Intelligence: Legal Issues, Policy, and Practical Strategies
+		42 link Description: Cynthia H. Cwik, Help: 找到作者的所有书籍, Value: zh.z-library.biz/author/Cynth…
+		43 container
+			44 link Description: 线上阅读, Value: reader.z-library.biz/read/a30…
+			45 container
+				46 text  添加到我的图书馆
+			47 container
+				48 link Description: EPUB, 1.30 MB, Value: zh.z-library.biz/dl/oWbG7Oe0mG
+				49 button  Toggle Dropdown, ID: btnCheckOtherFormats
+					241 text 
+					51 text Toggle Dropdown
+			52 pop up button (collapsed) 发送到    , Secondary Actions: Expand
+				53 text 发送到
+				54 container
+					55 text    
+		56 container
+			57 text 关于书籍 评论（0）
+		58 container
+			59 text 
+			60 text 0  /  5.0 
+			61 text 平装
+		62 container
+			63 text 内容类型:
+			64 text 书籍
+			65 text 年:
+			66 text 2024
+			67 text 出版社:
+			68 text American Bar Association
+			69 text 语言:
+			70 text 英语
+			71 text 文件:
+			72 text EPUB, 1.30 MB
+			73 text IPFS:
+			74 container
+				75 text CID  ,  CID Blake2b
+		76 heading 您可能会感兴趣, Value: 2
+			77 text 您可能会感兴趣
+		78 container
+			79 link Description: MASTERING GRC Switzer, Carole Stern; 已下载, Value: zh.z-library.biz/book/xrVLmax…
+			80 link Description: A MANUAL OF STYLE FOR CONTRACT DRAFTING Kenneth A. Adams 已下载, Value: zh.z-library.biz/book/Vlq0Bym…
+			81 link Value: zh.z-library.biz/book/pgn6PEx…, Description: DARK PATTERNS, DECEPTIVE DESIGN, AND THE LAW: AI’S HIDDEN INFLUENCE ON OUR DIGITAL EXPERIENCE Mark Leiser 已下载
+			82 link Value: zh.z-library.biz/book/ZKRVGEd…, Description: DOMESTIC ASSET PROTECTION TRUSTS : A PRACTICE AND RESOURCE MANUAL Bove, Alexander A., Jr., 1938- editor; American Bar Association. Section of Real Property, Trust, and Estate Law, sponsoring body 已下载
+			83 link Value: zh.z-library.biz/book/qgzV4Nq…, Description: THE CAMBRIDGE HANDBOOK OF GENERATIVE AI AND THE LAW (Editors) Mimi Zou; Cristina Poncibò; Martin Ebers; Ryan Calo 已下载
+			84 link Value: zh.z-library.biz/book/MljX9O5…, Description: ARTIFICIAL INTELLIGENCE AND LEGAL EVIDENCE: THE INDIAN POLICY AND PERSPECTIVE Sarfaraz Ahmed Khan, Lovely Dasgupta, Saptarshi Ghosh, Kripabandhu Ghosh 已下载
+			85 link Description: FINTECH LAW Prakash Prasad 已下载, Value: zh.z-library.biz/book/1gWoeja…
+			86 link Description: BACKFIRE: HOW SANCTIONS RESHAPE THE WORLD AGAINST U.S. INTERESTS Agathe Demarais 已下载, Value: zh.z-library.biz/book/pgnD6WQ…
+			87 link Value: zh.z-library.biz/book/Wl2PAzJ…, Description: ARTIFICIAL INTELLIGENCE ETHICS AND INTERNATIONAL LAW: PRACTICAL APPROACHES TO AI GOVERNANCE, 2ND Abhivardhan 已下载
+			88 link Description: KEY IDEAS IN TAX LAW Julian Ghosh KC; 已下载, Value: zh.z-library.biz/book/9KQDEoB…
+			89 link Description: THE TROUBLE WITH LAWYERS Deborah L. Rhode 已下载, Value: zh.z-library.biz/book/BbK3dzk…
+			90 link Description: ARTIFICIAL INTELLIGENCE AND HUMAN RIGHTS Alberto Quintavalla, Jeroen Temperman 已下载, Value: zh.z-library.biz/book/MljZbj7…
+			91 link Value: zh.z-library.biz/book/2Kvb9Vw…, Description: THE OXFORD HANDBOOK OF AI GOVERNANCE Justin B. Bullock, Yu-Che Chen, Johannes Himmelreich, Valerie M. Hudson, Anton Korinek, Matthew M. Young, Baobao Zhang, (eds.) 已下载
+			92 link Value: zh.z-library.biz/book/2KLnLRo…, Description: REWIRING DEMOCRACY: HOW AI WILL TRANSFORM OUR POLITICS, GOVERNMENT, AND CITIZENSHIP Bruce Schneier, Nathan E. Sanders 已下载
+			93 link Value: zh.z-library.biz/book/2g8kJy1…, Description: ACCOUNTING FOR M&A: USES AND ABUSES OF ACCOUNTING IN MONITORING AND PROMOTING MERGER Amir Amel-Zadeh, Geoff Meeks, (eds.) 已下载
+			94 link Value: zh.z-library.biz/book/xrV9LPX…, Description: REGULATING ARTIFICIAL INTELLIGENCE: BINARY ETHICS AND THE LAW Dominika Ewa Harasimiuk, Tomasz Braun 已下载
+			95 link Description: LAW 3.0: RULES, REGULATION, AND TECHNOLOGY Roger Brownsword 已下载, Value: zh.z-library.biz/book/kleeb4L…
+			96 link Value: zh.z-library.biz/book/1gWanwk…, Description: ARTIFICIAL INTELLIGENCE, INTELLECTUAL PROPERTY, CYBER RISK AND ROBOTICS: A NEW DIGITAL AGE Ruth Taplin 已下载
+			97 link Description: ESTATE AND BUSINESS SUCCESSION PLANNING Bernie O'Sullivan 已下载, Value: zh.z-library.biz/book/LpKm5oD…
+			98 link Value: zh.z-library.biz/book/Wl2ozBe…, Description: ARTIFICIAL INTELLIGENCE FOR LEGAL SYSTEM: JURISPRUDENCE IN THE DIGITAL AGE Smita Gupta, Namita Singh Malik, Ardyllis Alves Soares, B. Balamurugan, Sneha Dhillon 已下载
+			99 link Value: zh.z-library.biz/book/7gYYBMd…, Description: THE CAMBRIDGE HANDBOOK OF RESPONSIBLE ARTIFICIAL INTELLIGENCE: INTERDISCIPLINARY PERSPECTIVES Silja Voeneky, Philipp Kellmeyer, Oliver Mueller, Wolfram Burgard, (eds.) 已下载
+			100 link Value: zh.z-library.biz/book/AgbqqXG…, Description: THE CAMBRIDGE HANDBOOK OF THE LAW, ETHICS AND POLICY OF ARTIFICIAL INTELLIGENCE Nathalie A. Smuha (editor) 已下载
+			101 link Value: zh.z-library.biz/book/VgOE6Mw…, Description: THE CAMBRIDGE HANDBOOK OF AI AND CONSUMER LAW: COMPARATIVE PERSPECTIVES Larry A. DiMatteo, Cristina Poncibó, Geraint Howells 已下载
+			102 link Value: zh.z-library.biz/book/PKJjjv1…, Description: THE CAMBRIDGE HANDBOOK OF GENERATIVE AI AND THE LAW Mimi Zou, Cristina Poncibò, Martin Ebers, Ryan Calo, (editors) 已下载
+			103 link Description: MISINFORMATION MATTERS: ONLINE CONTENT AND QUALITY ANALYSIS Uyiosa Omoregie, Kirsti Ryall 已下载, Value: zh.z-library.biz/book/Zl9M41G…
+			104 link Description: THE ROUTLEDGE HANDBOOK OF THE POLITICAL ECONOMY OF SANCTIONS Ksenia Kirkham 已下载, Value: zh.z-library.biz/book/ZKRdDEL…
+			105 link Description: ROBOTICS, AI, AND CRIMINAL LAW: CRIMES AGAINST ROBOTS Kamil Mamak 已下载, Value: zh.z-library.biz/book/2g8W2nA…
+			106 link Value: zh.z-library.biz/book/6gkWaLx…, Description: AI AND LAW: HOW AUTOMATION IS CHANGING THE LAW Aurelia Tamo‐Larrieux, Clement Guitton, Simon Mayer 已下载
+			107 link Value: zh.z-library.biz/book/ZKRVEVm…, Description: ARTIFICIAL INTELLIGENCE FOR LEGAL SYSTEM: JURISPRUDENCE IN THE DIGITAL AGE Smita Gupta, Namita Singh Malik, Ardyllis Alves Soares, B. Balamurugan, Sneha Dhillon 已下载
+			108 link Value: zh.z-library.biz/book/VgOoDX5…, Description: ARTIFICIAL INTELLIGENCE AND INTERNATIONAL ARBITRATION LAW: REVOLUTION OR EVOLUTION Magdalena Łągiewska 已下载
+			109 link Description: THE INTRODUCTION OF ARTIFICIAL INTELLIGENCE INTO LEGAL SYSTEMS Michele Di Salvo 已下载, Value: zh.z-library.biz/book/pgn4a2Y…
+			110 link Description: THE CAMBRIDGE HANDBOOK OF PRIVATE LAW AND ARTIFICIAL INTELLIGENCE Ernest Lim, Phillip Morgan 已下载, Value: zh.z-library.biz/book/6gkZeMY…
+			111 link Value: zh.z-library.biz/book/xrVEy2x…, Description: CAMBRIDGE HANDBOOK OF LAWYERING IN THE DIGITAL AGE Larry A. DiMatteo, André Janssen, Pietro Ortolani, Francisco De Elizalde, Michel Cannarsa 已下载
+			112 link Value: zh.z-library.biz/book/6r6P21e…, Description: AI FOR LAWYERS: HOW ARTIFICIAL INTELLIGENCE IS ADDING VALUE, AMPLIFYING EXPERTISE, AND TRANSFORMING CAREERS Noah Waisberg; Dr. Alexander Hudek 已下载
+			113 link Description: AI FOR LAWYERS Noah Waisberg, Alexander Hudek 已下载, Value: zh.z-library.biz/book/qgzJdzo…
+			114 link Value: zh.z-library.biz/book/Zl9E0Bd…, Description: INTERNET OF THINGS AND THE LAW: LEGAL STRATEGIES FOR CONSUMER-CENTRIC SMART TECHNOLOGIES Guido Noto La Diega 已下载
+			115 link Value: zh.z-library.biz/book/7lZo934…, Description: THE CAMBRIDGE HANDBOOK OF ARTIFICIAL INTELLIGENCE: GLOBAL PERSPECTIVES ON LAW AND ETHICS Larry A. DiMatteo, Cristina Poncibò, Michel Cannarsa 已下载
+			116 link Description: THE ROUTLEDGE HANDBOOK OF WHITE-COLLAR AND CORPORATE CRIME IN EUROPE Joep Beckers 已下载, Value: zh.z-library.biz/book/6gkWaZk…
+			117 link Value: zh.z-library.biz/book/elXqyke…, Description: THE M&A FAILURE TRAP: WHY MOST MERGERS AND ACQUISITIONS FAIL AND HOW THE FEW SUCCEED Baruch Lev & FENG GU 已下载
+			118 link Value: zh.z-library.biz/book/1gWzPvJ…, Description: AI IN LEGAL TECH: HOW GENERATIVE AI IS TRANSFORMING LEGAL TECHNOLOGY AND THE PRACTICE OF LAW Cat Casey 已下载
+			119 link Description: ARTIFICIAL INTELLIGENCE AND THE LEGAL PROFESSION Michael Legg and Felicity Bell 已下载, Value: zh.z-library.biz/book/VK77xz4…
+			120 link Description: AI, DATA AND PRIVATE LAW: TRANSLATING THEORY INTO PRACTICE Gary Chan Kok Yew, Man Yip 已下载, Value: zh.z-library.biz/book/ZlEEz1L…
+		121 container
+			122 text 加载更多 
+			123 image
+		124 heading 关联书单, Value: 2
+			125 text 关联书单
+		126 container
+			127 container
+				128 link Value: zh.z-library.biz/booklist/174…, Description: AFFECTIVE SPACES: THE CULTURAL POLITICS OF EMOTION IN CHINA Shih-Diing Liu, Wei Shi 已下载 REDIRECTING RADICAL DEMOCRACY Sofia Anceau Helander 已下载 DEMONS OF THE MIND (PSYCHIATRY AND CINEMA IN THE LONG 1960S) Tim Snelson, William MacAuley, David Allen Kirby 已下载 GOODBYE GLOBALIZATION: THE RETURN OF A DIVIDED WORLD Elisabeth Braw 已下载 BATTLEGROUND: 10 CONFLICTS THAT EXPLAIN THE NEW MIDDLE EAST Christopher Phillips 已下载 What We Can't Burn: Friendship and Friction in the Fight for Our Energy Future
+				129 link Value: zh.z-library.biz/booklist/219…, Description: AI ARTISTRY: A BEGINNER'S GUIDE TO GENERATIVE AI Chris Elliott 已下载 AI ART PROMPTS: 500+ MIDJOURNEY, DALL-E & STABLE DIFFUSION PROMPTS FOR BEGINNERS (2025) | ULTIMATE PROMPT ENGINEERING GUIDE FOR STUNNING ART, ANIME, FANTASY & CYBERPUNK Cipher Hayes 已下载 AI AND THE FUTURE ECONOMY: UNIVERSAL INCOME FOR A PROSPEROUS SOCIETY Understanding AI Publications 已下载 AI AND MACHINE LEARNING MADE EASY: UNDERSTANDING THE BASICS Brad Young 已下载 AI AND BLOCKCHAIN: THE NEW FRONTIER OF BUSINESS BennCartier Consulting 已下载 AI Agents Unleashed: The Next Big Thing
+				130 link Value: zh.z-library.biz/booklist/121…, Description: CHATBOT AND THE NEW FUTURE OF CONTENT CREATIONS : A GUIDE FOR YOUR MARKETING SOLUTION USING CHAT GPT Dwayne Anderson 已下载 CHATGPT AI IN EDUCATION: WHAT IT IS AND HOW TO USE IT IN THE CLASSROOM Brent Anders 已下载 UNLEASHING THE POWER OF CHATGPT-4: STRATEGIES FOR BUILDING A PERSONAL INCOME STREAM Neural Novelist 已下载 EXPLORING CHATGPT UNLOCKING THE POTENTIAL OF AI LANGUAGE GENERATION CHEUNG HOK WING 已下载 MID JOURNEY - 28 PROMPTS Marco Aurélio Thompson 已下载 80 Ways to Use ChatGPT in the Classroom: Using AI to Enhance Teaching and Learning
+				131 link Value: zh.z-library.biz/booklist/174…, Description: SOFTWARE LAW AND ITS APPLICATION Robert Gomulkiewicz; 已下载 THE FINTECH ENTREPRENEUR'S GUIDE: CREATE SUCCESSFUL TECH STARTUPS WITH A ROBUST TECH STACK, SECURITY Ashok Mittal 已下载 THE FINTECH NATION: EXCELLENCE UNLOCKED IN SINGAPORE Mittal, Varun, Koh, Lillian 已下载 FINTECH: FINANCE, TECHNOLOGY AND REGULATION Ross P. Buckley, Douglas W. Arner, Dirk A. Zetzsche 已下载 INVENTING MOBILITY FOR ALL: MASTERING MOBILITY-AS-A-SERVICE WITH SELF-DRIVING VEHICLES Andreas Herrmann, Johann Jungwirth 已下载 Constitutional Law in Malaysia and Singapore
+				132 link Value: zh.z-library.biz/booklist/184…, Description: STRATEGY RULES: FIVE TIMELESS LESSONS FROM BILL GATES, ANDY GROVE, AND STEVE JOBS David B. Yoffie, Michael A. Cusumano 已下载 THE INTEL TRINITY: HOW ROBERT NOYCE, GORDON MOORE, AND ANDY GROVE BUILT THE WORLD'S MOST IMPORTANT COMPANY Michael S. Malone 已下载 ELON MUSK: TESLA, SPACEX, AND THE QUEST FOR A FANTASTIC FUTURE Ashlee Vance 已下载 THE EVERYTHING STORE: JEFF BEZOS AND THE AGE OF AMAZON Brad Stone 已下载 GETTING STARTED WITH THE INTERNET OF THINGS: CONNECTING SENSORS AND MICROCONTROLLERS TO THE CLOUD Cuno Pfister 已下载 Inside the Machine: An Illustrated Introduction to Microprocessors and Computer Architecture
+				133 link Value: zh.z-library.biz/booklist/258…, Description: INTELLIGENCE ARTIFICIELLE & DATA Collectif 已下载 INTELLIGENCE ARTIFICIELLE, VERS UNE DOMINATION PROGRAMMÉE Jean-Gabriel Ganascia 已下载 INTELLIGENCE ARTIFICIELLE UNE APPROCHE LUDIQUE Tristan Cazenave 已下载 INTELLIGENCE ARTIFICIELLE - RÉSOLUTION DE PROBLÈMES PAR L'HOMME ET LA MACHINE Jean-Louis Laurière 已下载 L'INTELLIGENCE ARTIFICIELLE POUR LES DÉVELOPPEURS - CONCEPTS ET IMPLÉMENTATIONS EN C# Virginie MATHIVET 已下载 Manuel d'intelligence artificielle
+				134 link Value: zh.z-library.biz/booklist/116…, Description: A THOUSAND BRAINS: NEW THEORY OF INTELLIGENCE Jeff Hawkins 已下载 A THOUSAND BRAINS: A NEW THEORY OF INTELLIGENCE Jeff Hawkins 已下载 LIFE 3.0: BEING HUMAN IN THE AGE OF ARTIFICIAL INTELLIGENCE Max Tegmark 已下载 LIFE 3.0: BEING HUMAN IN THE AGE OF ARTIFICIAL INTELLIGENCE Max Tegmark 已下载 LIFE 3.0: BEING HUMAN IN THE AGE OF ARTIFICIAL INTELLIGENCE Max Tegmark 已下载 Superintelligence
+				135 link Value: zh.z-library.biz/booklist/204…, Description: AZURE ADMINISTRATOR MASTERY Rob Botwright 已下载 GOOGLE WORKSPACE FOR DUMMIES Paul McFedries 已下载 CLOUD SECURITY HANDBOOK: FIND OUT HOW TO EFFECTIVELY SECURE CLOUD ENVIRONMENTS USING AWS, AZURE, AND GCP Eyal Estrin 已下载 CLOUD AUDITING BEST PRACTICES: PERFORM SECURITY AND IT AUDITS ACROSS AWS, AZURE, AND GCP BY BUILDING EFFECTIVE CLOUD AUDITING PLANS Shinesa Cambric, Michael Ratemo 已下载 AWS SECURITY HANDBOOK: THE TOOLS AND MANAGEMENT PRACTICES REQUIRED TO BUILD SECURE APPS AND INFRASTRUCTURE ON AWS. Press, Akram 已下载 GCP Essentials: Hands-On Introduction to Google Cloud: Practical Skills and Use Cases for Success on Google Cloud
+				136 link Value: zh.z-library.biz/booklist/293…, Description: N8N BOOK FOR BEGINNERS: A BEGINNER’S HANDBOOK TO BUILD AI AGENTS AND AGENTIC WORKFLOWS AUTOMATE YOUR DIGITAL LIFE AND ENHANCE PRODUCTIVITY 10X Arsath Natheem S 已下载 DESIGN THINKING FOR TECH: SOLVING PROBLEMS AND REALIZING VALUE IN 24 HOURS George Anderson 已下载 AI AND LEGAL EDUCATION: ETHICAL AND SUSTAINABLE APPROACHES Anil Balan 已下载 AI AND THE FUTURE OF EDUCATION: TEACHING IN THE AGE OF ARTIFICIAL INTELLIGENCE Priten Shah 已下载 TEACHING WITH AI: A PRACTICAL GUIDE TO A NEW ERA OF HUMAN LEARNING José Antonio Bowen, C. Edward Watson 已下载 AI Prompt Engineering Handbook: Crafting Effective Prompts for Large Language Models
+				137 link Value: zh.z-library.biz/booklist/350…, Description: SOFT SKILLS FOR THE EFFECTIVE LAWYER Randall Kiser 已下载 THE END OF LAWYERS? RETHINKING THE NATURE OF LEGAL SERVICES RICHARD SUSSKIND 已下载 THE LEGALTECH BOOK: THE LEGAL TECHNOLOGY HANDBOOK FOR INVESTORS, ENTREPRENEURS AND FINTECH VISIONARIES Sophia Adams Bhatti, Akber Datoo, Drago Indjic 已下载 MATHEMATICAL FOUNDATIONS OF ARTIFICIAL INTELLIGENCE: BASICS OF MANIFOLD THEORY Momiao Xiong 已下载 ARTIFICIAL INTELLIGENCE FOR LEGAL SYSTEM: JURISPRUDENCE IN THE DIGITAL AGE Smita Gupta, Namita Singh Malik, Ardyllis Alves Soares, B. Balamurugan, Sneha Dhillon 已下载 Artificial Intelligence and the Rule of Law: The Age of Legal Tech and Digital Governance in a Fractured Digital World
+				138 link Value: zh.z-library.biz/booklist/348…, Description: DOMESTIC ASSET PROTECTION TRUSTS : A PRACTICE AND RESOURCE MANUAL Bove, Alexander A., Jr., 1938- editor; American Bar Association. Section of Real Property, Trust, and Estate Law, sponsoring body 已下载 THE TECH CONTRACTS HANDBOOK, 3RD EDITION Tollen, David W. 已下载 ARTIFICIAL INTELLIGENCE: LEGAL ISSUES, POLICY, AND PRACTICAL STRATEGIES Cynthia H. Cwik 已下载 MASTERING GRC Switzer, Carole Stern; 已下载 UNLOCKING THE FUTURE: LEVERAGING TECHNOLOGY FOR PERSONAL AND PROFESSIONAL SUCCESS Jeffrey Allen, Ashley Hallene 已下载
+				139 link Value: zh.z-library.biz/booklist/325…, Description: ARTIFICIAL INTELLIGENCE: LEGAL ISSUES, POLICY, AND PRACTICAL STRATEGIES Cynthia H. Cwik 已下载 UNLOCKING THE FUTURE: LEVERAGING TECHNOLOGY FOR PERSONAL AND PROFESSIONAL SUCCESS Jeffrey Allen, Ashley Hallene 已下载 TECHNOLOGY
+				140 link Value: zh.z-library.biz/booklist/292…, Description: AI FOR HUMANITARIANISM: FOSTERING SOCIAL CHANGE THROUGH EMERGING TECHNOLOGIES Adeyemi Abel Ajibesin, Narasimha Rao Vajjhala 已下载 AI FOR CREATIVES: UNLOCKING EXPRESSIVE DIGITAL POTENTIAL Vivian Ching, Dinesh Mothi 已下载 COFOUNDER.AI Clarence Wooten 已下载 UNDERSTANDING MACHINE LEARNING: FROM THEORY TO ALGORITHMS Shai Shalev-Shwartz, Shai Ben-David 已下载 SUPERAGENCY: WHAT COULD POSSIBLE GO RIGHT WITH OUR AI FUTURE Reid Hoffman, Greg Beato 已下载 Machine Learning: A Probabilistic Perspective
+			141 text  
+		142 heading 关键词, Value: 2
+			143 text 关键词
+		144 container
+			145 link Description: generative, Value: zh.z-library.biz/terms/genera…
+			146 link Description: systems, Value: zh.z-library.biz/terms/systems
+			147 link Description: technology, Value: zh.z-library.biz/terms/techno…
+			148 link Description: tools, Value: zh.z-library.biz/terms/tools
+			149 link Description: intelligence, Value: zh.z-library.biz/terms/intell…
+			150 link Description: artificial, Value: zh.z-library.biz/terms/artifi…
+			151 link Description: lawyers, Value: zh.z-library.biz/terms/lawyers
+			152 link Description: risk, Value: zh.z-library.biz/terms/risk
+			153 link Description: security, Value: zh.z-library.biz/terms/securi…
+			154 link Description: privacy, Value: zh.z-library.biz/terms/privacy
+			155 link Description: risks, Value: zh.z-library.biz/terms/risks
+			156 link Description: models, Value: zh.z-library.biz/terms/models
+			157 link Description: client, Value: zh.z-library.biz/terms/client
+			158 link Description: content, Value: zh.z-library.biz/terms/content
+			159 link Description: cybersecurity, Value: zh.z-library.biz/terms/cybers…
+			160 link Description: cases, Value: zh.z-library.biz/terms/cases
+			161 link Description: technologies, Value: zh.z-library.biz/terms/techno…
+			162 link Description: lawyer, Value: zh.z-library.biz/terms/lawyer
+			163 link Description: national, Value: zh.z-library.biz/terms/nation…
+			164 link Description: genai, Value: zh.z-library.biz/terms/genai
+			165 link Description: impact, Value: zh.z-library.biz/terms/impact
+			166 link Description: governance, Value: zh.z-library.biz/terms/govern…
+			167 link Description: specific, Value: zh.z-library.biz/terms/specif…
+			168 link Description: humans, Value: zh.z-library.biz/terms/humans
+			169 link Description: principles, Value: zh.z-library.biz/terms/princi…
+			170 link Description: clients, Value: zh.z-library.biz/terms/clients
+			171 link Description: companies, Value: zh.z-library.biz/terms/compan…
+			172 link Description: guidance, Value: zh.z-library.biz/terms/guidan…
+			173 link Description: decision, Value: zh.z-library.biz/terms/decisi…
+			174 link Description: capabilities, Value: zh.z-library.biz/terms/capabi…
+			175 link Description: iot, Value: zh.z-library.biz/terms/iot
+			176 link Description: profession, Value: zh.z-library.biz/terms/profes…
+			177 link Description: firms, Value: zh.z-library.biz/terms/firms
+			178 link Description: policy, Value: zh.z-library.biz/terms/policy
+			179 link Description: predictive, Value: zh.z-library.biz/terms/predic…
+			180 link Description: likely, Value: zh.z-library.biz/terms/likely
+			181 link Description: responsible, Value: zh.z-library.biz/terms/respon…
+			182 link Description: significant, Value: zh.z-library.biz/terms/signif…
+			183 link Description: tasks, Value: zh.z-library.biz/terms/tasks
+			184 link Description: challenges, Value: zh.z-library.biz/terms/challe…
+			185 link Description: chatgpt, Value: zh.z-library.biz/terms/chatgpt
+			186 link Description: ensure, Value: zh.z-library.biz/terms/ensure
+			187 link Description: ethics, Value: zh.z-library.biz/terms/ethics
+			188 link Description: organizations, Value: zh.z-library.biz/terms/organi…
+			189 link Description: related, Value: zh.z-library.biz/terms/related
+			190 link Description: benefits, Value: zh.z-library.biz/terms/benefi…
+			191 link Description: consider, Value: zh.z-library.biz/terms/consid…
+			192 link Description: counsel, Value: zh.z-library.biz/terms/counsel
+			193 link Description: decisions, Value: zh.z-library.biz/terms/decisi…
+			194 link Description: ftc, Value: zh.z-library.biz/terms/ftc
+			195 link Description: standards, Value: zh.z-library.biz/terms/standa…
+			196 link Description: ability, Value: zh.z-library.biz/terms/ability
+			197 link Description: attorney, Value: zh.z-library.biz/terms/attorn…
+			198 link Description: attorneys, Value: zh.z-library.biz/terms/attorn…
+			199 link Description: courts, Value: zh.z-library.biz/terms/courts
+			200 link Description: ethical, Value: zh.z-library.biz/terms/ethical
+			201 link Description: output, Value: zh.z-library.biz/terms/output
+			202 link Description: autonomous, Value: zh.z-library.biz/terms/autono…
+			203 link Description: critical, Value: zh.z-library.biz/terms/critic…
+			204 link Description: framework, Value: zh.z-library.biz/terms/framew…
+		205 container footer
+			206 container
+				207 text “
+				208 text To build up a library is to create a life. It’s never just a random collection of books.
+				209 text ”
+				210 text —  Carlos María Domínguez
+			211 content list
+				212 link Description:  官方途径, Value: x.com/Z_Lib_official
+				213 link Description: , Value: zh.z-library.biz/
+				214 link Description: , Value: mastodon.social/@Z_Lib_offici…
+			215 container
+				216 link zh.z-library.biz/z-access
+				217 link zh.z-library.biz/z-access
+			218 text Z-LIBRARY
+			219 content list
+				220 link Description: 博客, Value: zh.z-library.biz/blog
+				221 link Description: Z-Access, Value: zh.library-access.sk/
+				222 link Description: 我们的任务, Help: Z-Library mission, Value: zh.z-library.biz/mission
+				223 link Description: 分享您的故事, Value: zh.z-library.biz/testimonials
+				224 link Description: 支持我们, Value: change.org/zlibrary2023
+				225 link Description: 机构支持, Help: Institutions Support, Value: zh.z-library.biz/request-help
+				226 link Description: 支持作者, Help: Support for authors, Value: zh.z-library.biz/promotion/bo…
+				227 link Description: LibTalks, Value: …
+			228 text 帮助
+			229 content list
+				230 link Description: DMCA, Value: …
+				231 link Description: Terms, Value: …
+				232 link Description: FAQ, Value: …
+			233 image Z-Library
+			234 link Description: Z-Library, Help: Z-Library project main page, Value: …
+			235 text  Since 2009
+			236 link Description: support@z-lib.fm, Value: …
+			237 container
+				238 text  中文
+		239 image
+		240 text 
+
+The focused UI element is 49 button  Toggle Dropdown, ID: btnCheckOtherFormats

@@ -1,0 +1,293 @@
+Browser tab: 16, Title: "Research Handbook on Intellectual Property Licensing：在 Z-Library 上搜索", URL: "https://zh.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing".
+1 AXWebArea Research Handbook on Intellectual Property Licensing：在 Z-Library 上搜索, URL: zh.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+	2 container
+		3 link Description: Z-Library Home, Help: Z-Library 书, Value: zh.z-library.biz/
+		4 link Description: 我的图书馆, Value: zh.z-library.biz/profile#tags
+		5 container
+			6 link Description: English, Value: z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			7 link Description: Русский, Value: ru.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			8 link Description: Español, Value: es.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			9 link Description: Italiano, Value: it.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			10 link Description: Ελληνικά, Value: el.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			11 link Description: اللغة العربية, Value: ar.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			12 link Description: Bahasa Indonesia, Value: id.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			13 link Description: Bahasa Malaysia, Value: ms.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			14 link Description: हिन्दी, Value: hi.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			15 link Description: Deutsch, Value: de.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			16 link Description: Français, Value: fr.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			17 link Description: Português, Value: pt.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			18 link Description: Українська, Value: uk.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			19 link Description: Polski, Value: pl.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			20 link Description: 中文, Value: zh.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			21 link Description: 繁體中文, Value: tw.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			22 link Description: 日本語, Value: ja.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			23 link Description: Tiếng Việt, Value: vi.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			24 link Description: Azərbaycan Dili, Value: az.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			25 link Description: Հայոց լեզու, Value: hy.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			26 link Description: ภาษาไทย, Value: th.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			27 link Description: Türk Dili, Value: tr.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			28 link Description: ქართველი, Value: ka.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			29 link Description: বাংলা, Value: bn.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			30 link Description: پښتو, Value: ps.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			31 link Description: తెలుగు, Value: te.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			32 link Description: اردو, Value: ur.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			33 link Description: 한국어, Value: ko.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			34 link Description: Srpski, Value: sr.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+			35 link Description: Български, Value: bg.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+		36 link Description: 捐款, Value: zh.z-library.biz/how-to-donate
+		37 container
+			38 text 
+			39 container
+				40 text field (settable)
+				41 button
+				42 button
+		43 container
+			44 text   
+		45 link Description: 登录, Value: zh.z-library.biz/login?redirectUrl=https%253A%252F%252Fzh.z-library.biz%252Fs%252FResearch%252520Handbook%252520on%252520Intellectual%252520Property%252520Licensing
+		46 text 
+		47 container searchFormWithLogo
+			48 link Description: Z-Library, Value: zh.z-library.biz/, ID: logoText
+			49 text 您通往知识和文化的门户。 每个人都可以使用。
+			50 container searchForm
+				51 content list searchModeTabs
+					52 tab (selectable, settable, boolean) 通用搜索, Help: Z-Library search, Value: 0
+					53 tab (selectable, settable, boolean) 全文检索, Help: Z-Library fulltext search, Value: 0
+				54 container
+					55 text field (settable) Value: Research Handbook on Intellectual Property Licensing, ID: searchFieldx
+					56 button 搜索
+				57 text 搜索设置
+		58 container
+			59 link Description: 书籍 (36) , Value: zh.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing?content_type=book
+			60 link Description: 文章, Value: zh.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing?content_type=article
+		61 container
+			62 text 最受欢迎 最佳吻合 最近添加 按名称 (A-Z) 按名称 (Z-A) 按年份 文件大小↓ 文件大小↑
+		63 container
+			64 text 列表 表格
+		65 container searchResultBox
+			66 container
+				67 text 这些书与您的搜索查询不完全匹配，但它们非常相似。
+				68 text 你想使用Z-Alerts  订阅这个请求  吗？
+			69 container 115543653
+				70 image
+				71 text Research handbook on cross-border enforcement of intellectual property
+				72 text edited by Paul Torremans; edited by Paul Torremans; Professor of Intellectual Property Law; School of Law; University of Nottingham; UK; Paul L. C Torremans; Edward Elgar Publishing
+			73 container 127508401
+				74 image
+				75 text Intellectual property management in health and agricultural innovation : a handbook of best practices
+				76 text Krattiger; Anatole F; Centre for Management of Intellectual Property in Health Research and Development; Public Intellectual Property Resource for Agriculture
+			77 container 127508344
+				78 image
+				79 text Intellectual property management in health and agricultural innovation : a handbook of best practices
+				80 text Krattiger; Anatole F; Centre for Management of Intellectual Property in Health Research and Development; Public Intellectual Property Resource for Agriculture
+			81 container 1179671
+				82 image
+				83 text Research Handbook on the Protection of Intellectual Property Under WTO Rules: Intellectual Property in the WTO Volume I
+				84 text Carlos M. Correa
+			85 container 1217313
+				86 image
+				87 text Research Handbook on the Interpretation and Enforcement of Intellectual Property Under WTO Rules: Intellectual Property in the WTO Volume II
+				88 text Carlos M. Correa
+			89 container 117796879
+				90 image
+				91 text RESEARCH HANDBOOK ON THE INTERPRETATION AND ENFORCEMENT OF INTELLECTUAL PROPERTY UNDER WTO RULES:INTELLECTUAL PROPERTY IN THE WTO VOLUME II
+				92 text CARLOS M.CORREA; edited by Carlos M. Correa; Carlos María Correa
+			93 container 962908
+				94 image
+				95 text Trademark Law and Theory - A Handbook of Contemporary Research (Research Handbooks in Intellectual Property)
+				96 text Graeme B. Dinwoodie; Mark D. Janis
+			97 container 1234948
+				98 image
+				99 text Copyright Law: A Handbook of Contemporary Research (Research Handbooks in Intellectual Property)
+				100 text Paul Torremans
+			101 container 1167864
+				102 image
+				103 text Patent Law and Theory: A Handbook of Contemporary Research (Research Handbooks in Intellectual Property)
+				104 text Toshiko Takenaka
+			105 container 656085
+				106 image
+				107 text Research Handbook on Intellectual Property Law and Competition Law
+				108 text Josef Drexl
+			109 container 5338129
+				110 image
+				111 text Handbook of Research on Managing Intellectual Property in Digital Libraries
+				112 text Adeyinka Tella; ‎ Tom Kwanya
+			113 container 1240034
+				114 image
+				115 text Research Handbook on Intellectual Property and Competition Law
+				116 text Josef Drexl
+			117 container 2069356
+				118 image
+				119 text Research handbook on the protection of intellectual property under WTO rules
+				120 text Carlos Maria Correa
+			121 container 58604970
+				122 image
+				123 text Research handbook on intellectual property and climate change
+				124 text edited by Joshua D. Sarnoff; Joshua D Sarnoff; Edward Elgar Publishing
+			125 container 28121231
+				126 image
+				127 text Research handbook on intellectual property and climate change
+				128 text edited by Joshua D. Sarnoff
+			129 container 124548806
+				130 image
+				131 text Research handbook on human rights and intellectual property
+				132 text Geiger; Christophe; editor
+			133 container 31133519
+				134 image
+				135 text RESEARCH HANDBOOK ON THE PROTECTION OF INTELLECTUAL PROPERTY UNDER QTO%RULES VOLUME I
+				136 text CARLOS M.CORREA; edited by Carlos M. Correa; Carlos María Correa
+			137 container 124554455
+				138 image
+				139 text Research handbook on intellectual property and creative industries
+				140 text Brown; Abbe E. L. (Abbe Elizabeth Lockhart); editor; Waelde; Charlotte; editor
+			141 container 127845350
+				142 image
+				143 text Research handbook on cross-border enforcement of intellectual property
+				144 text Torremans; Paul; editor
+			145 container 124496262
+				146 image
+				147 text Research handbook on the interpretation and enforcement of intellectual property under WTO rules
+				148 text Correa; Carlos María
+			149 container 127845143
+				150 image
+				151 text Research handbook on human rights and intellectual property
+				152 text Geiger; Christophe; editor
+			153 container 124546716
+				154 image
+				155 text Research handbook on the protection of intellectual property under WTO rules
+				156 text Correa; Carlos María
+			157 container 2515989
+				158 image
+				159 text International Intellectual Property: A Handbook of Contemporary Research
+				160 text Daniel J. Gervais
+			161 container 40926818
+				162 image
+				163 text CRIMINAL ENFORCEMENT OF INTELLECTUAL PROPERTY A HANDBOOK OF CONTEMPORARY RESEARCH
+				164 text CHRISTOPHE GEIGER; edited by Christophe Geiger; Christopher Geiger
+			165 container 127845268
+				166 image
+				167 text International intellectual property : a handbook of contemporary research
+				168 text Gervais; Daniel J.; 1963- editor
+			169 container 5817877
+				170 image
+				171 text The tech contracts handbook: cloud computing agreements, software licenses, and other IT contracts for lawyers and businesspeople
+				172 text American Bar Association. Section of Intellectual Property Law; Tollen; David W
+			173 container 5817878
+				174 image
+				175 text The Tech Contracts Handbook: Cloud Computing Agreements, Software Licenses, and Other IT Contracts for Lawyers and Businesspeople
+				176 text American Bar Association. Section of Intellectual Property Law; Tollen; David W
+			177 container 21738152
+				178 image
+				179 text Research Handbook on Intellectual Property and Creative Industries
+				180 text Abbe E. L. Brown; Charlotte Waelde; Professor of Intellectual Property Law Charlotte Waelde
+			181 container 19251801
+				182 image
+				183 text Research Handbook on Intellectual Property and Investment Law (Research Handbooks in Intellectual Property series)
+				184 text Christophe Geiger (editor)
+			185 container 19251801
+				186 image
+				187 text Research Handbook on Intellectual Property and Investment Law (Research Handbooks in Intellectual Property series)
+				188 text Christophe Geiger (editor)
+			189 container 24920155
+				190 image
+				191 text Research Handbook on Intellectual Property and Artificial Intelligence
+				192 text Ryan Abbott
+			193 container 24920155
+				194 image
+				195 text Research Handbook on Intellectual Property and Artificial Intelligence
+				196 text Ryan Abbott
+			197 container 5582960
+				198 image
+				199 text Research Handbook on the Economics of Intellectual Property Law: Vol 1: Theory and Vol 2: Analytical Methods
+				200 text Ben Depoorter; Peter Menell; David Schwartz
+			201 container 5582960
+				202 image
+				203 text Research Handbook on the Economics of Intellectual Property Law: Vol 1: Theory and Vol 2: Analytical Methods
+				204 text Ben Depoorter; Peter Menell; David Schwartz
+			205 container 21738148
+				206 image
+				207 text Research Handbook on Intellectual Property and Digital Technologies
+				208 text Tanya Aplin
+			209 container 21738034
+				210 image
+				211 text Research Handbook on the World Intellectual Property Organization: The First 50 Years and Beyond
+				212 text Sam Ricketson
+			213 container 21738141
+				214 image
+				215 text Research Handbook on Intellectual Property and Technology Transfer
+				216 text Jacob H. Rooksby
+			217 container 21738141
+				218 image
+				219 text Research Handbook on Intellectual Property and Technology Transfer
+				220 text Jacob H. Rooksby
+			221 container 21738146
+				222 image
+				223 text Research Handbook on Intellectual Property and Employment Law
+				224 text N. Bruun; M. L. Mansala
+			225 container 25144337
+				226 image
+				227 text Research Handbook on Intellectual Property and Cultural Heritage
+				228 text Irini Stamatoudi (editor)
+		229 container footer
+			230 container
+				231 text “
+				232 text To build up a library is to create a life. It’s never just a random collection of books.
+				233 text ”
+				234 text —  Carlos María Domínguez
+			235 content list
+				236 link Description:  官方途径, Help: Z-Library on Twitter, Value: x.com/Z_Lib_official
+				237 link Description: , Help: Z-Library on Telegram (Personal Bot), Value: zh.z-library.biz/
+				238 link Description: , Help: Z-Library on Mastodon, Value: mastodon.social/@Z_Lib_official
+			239 container
+				240 link zh.z-library.biz/z-access#desktop_app_tab
+				241 link zh.z-library.biz/z-access#useful_link_tab
+			242 content list
+				243 link zh.z-library.biz/blog
+				244 link zh.library-access.sk/
+				245 link zh.z-library.biz/mission
+				246 link zh.z-library.biz/testimonials
+				247 link change.org/zlibrary2023
+				248 link zh.z-library.biz/request-help
+				249 link zh.z-library.biz/promotion/books
+				250 link lib-talk.io/
+			251 content list
+				252 link zh.z-library.biz/dmca
+				253 link zh.z-library.biz/tos
+				254 link zh.z-library.biz/faq
+			255 image Z-Library
+			256 link Description: Z-Library, Value: z-library.sk/
+			257 text  Since 2009
+			258 link Description: support@z-lib.fm, Value: mailto:%20support@z-lib.fm
+			259 container
+				260 link z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+				261 link ru.z-library.biz/s/Research%20Handbook%20on%20Intellectual%20Property%20Licensing
+				262 link …
+				263 link …
+				264 link …
+				265 link …
+				266 link …
+				267 link …
+				268 link …
+				269 link …
+				270 link …
+				271 link …
+				272 link …
+				273 link …
+				274 link …
+				275 link …
+				276 link …
+				277 link …
+				278 link …
+				279 link …
+				280 link …
+				281 link …
+				282 link …
+				283 link …
+				284 link …
+				285 link …
+				286 link …
+				287 link …
+				288 link …
+				289 link …
+		290 image
+
+The focused UI element is 55 text field (settable) Value: Research Handbook on Intellectual Property Licensing, ID: searchFieldx

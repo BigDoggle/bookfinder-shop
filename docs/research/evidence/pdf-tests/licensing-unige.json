@@ -1,0 +1,29 @@
+{
+  "requested_url": "https://access.archive-ouverte.unige.ch/access/metadata/0221ab6d-230b-425f-8a6c-9d229ad14161/download",
+  "http_file_complete": true,
+  "book_complete": false,
+  "http_status": 200,
+  "final_url": "https://access.archive-ouverte.unige.ch/access/metadata/0221ab6d-230b-425f-8a6c-9d229ad14161/download",
+  "content_type": "application/pdf",
+  "declared_length": "1847182",
+  "bytes": 1847182,
+  "pages": 18,
+  "encrypted": false,
+  "pdf_metadata": {
+    "/CreationDate": "D:20261016024950+02'00'",
+    "/Producer": "openhtmltopdf.com",
+    "/Creator": "Adobe InDesign 19.3 (Windows)",
+    "/ModDate": "D:20251016083243+02'00'"
+  },
+  "sha256": "0be7b5d40c2f9e4699ea175dc9d3c66082e211b890a60d2acf8c1599c6fab91f",
+  "checked_page_text_lengths": {
+    "1": 523,
+    "2": 0,
+    "18": 2815
+  },
+  "local_path": "E:\\project\\找书商铺\\tmp\\pdfs\\licensing-unige-candidate.pdf",
+  "content_scope": "extract_front_matter_only",
+  "manual_review": "首页明确标为 Extract；18 页主要为封面、目录和前言，末页印刷页码 xvii。机构记录整书为 524 页，Main files 中 6.8 MB 整书需要登录；公开的 Secondary files 为摘录。",
+  "landing_page": "https://archive-ouverte.unige.ch/unige:188335",
+  "elapsed_seconds": 5.297
+}

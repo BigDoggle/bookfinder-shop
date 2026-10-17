@@ -1,0 +1,26 @@
+{
+  "checked_on": "2026-10-16",
+  "anonymous_browser_page_shows_login_link": true,
+  "network_events": [
+    {
+      "method": "Network.requestWillBeSent",
+      "request_host": "zh.z-library.biz",
+      "request_path": "/dl/Km9LrgJlWa"
+    },
+    {
+      "method": "Network.requestWillBeSent",
+      "request_host": "dln1.ncdn.ec",
+      "request_path": "/books-files/_collection/userbooks/e29fb362d92c187ebeba47fda97b9828bc9afa288b27cf2456828bd8a7fd4405/redirection",
+      "redirect_status": 302
+    },
+    {
+      "method": "Network.loadingFailed",
+      "error": "net::ERR_BLOCKED_BY_CLIENT",
+      "blocked_reason": "inspector"
+    }
+  ],
+  "chrome_error": "此页面已被 Chrome 屏蔽 / ERR_BLOCKED_BY_CLIENT",
+  "download_media_result": "timeout_after_45_seconds",
+  "complete_pdf_obtained": false,
+  "final_chrome_page_restored_to_book_detail": true
+}

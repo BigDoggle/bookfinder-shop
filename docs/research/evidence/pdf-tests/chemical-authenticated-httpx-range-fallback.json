@@ -1,0 +1,57 @@
+{
+  "checked_on": "2026-10-16",
+  "state": "failed",
+  "authenticated": true,
+  "books": [
+    {
+      "volume": "上册",
+      "isbn": "9787040592849",
+      "record_id": 121352854,
+      "title": "化工原理(第四版)上册",
+      "declared_bytes": 156909516,
+      "download_attempted": true,
+      "http_file_complete": false,
+      "book_complete": null,
+      "transport_observations": [
+        {
+          "http_status": 416,
+          "host": "dln1.ncdn.ec",
+          "content_type": "application/octet-stream",
+          "accept_ranges": null,
+          "content_range": null,
+          "content_length": "28",
+          "range_requested": true
+        },
+        {
+          "http_status": 200,
+          "host": "dln1.ncdn.ec",
+          "content_type": "application/pdf",
+          "accept_ranges": null,
+          "content_range": null,
+          "content_length": "156909516",
+          "range_requested": false
+        },
+        {
+          "http_status": 200,
+          "host": "dln1.ncdn.ec",
+          "content_type": "application/pdf",
+          "accept_ranges": null,
+          "content_range": null,
+          "content_length": "156909516",
+          "range_requested": false
+        }
+      ],
+      "received_bytes": 8912896
+    }
+  ],
+  "credential_storage": "windows_current_user_dpapi",
+  "origin": "https://zh.z-library.biz",
+  "phase": "stopped",
+  "message": "服务器未接受断点请求，未将重复内容追加到文件。",
+  "quota_before": {
+    "daily_limit": 10,
+    "downloads_used": 1,
+    "remaining": 9
+  },
+  "error_category": "range_not_supported"
+}

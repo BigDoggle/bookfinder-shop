@@ -1,0 +1,16 @@
+{
+  "checked_on": "2026-10-16",
+  "title": "自动目标识别评估方法及应用（第二版）",
+  "is_user_target": false,
+  "requested_url": "https://cnoabook.com/elib/back/api/common/oabook/pdfDownload?id=8cf0ec47aa2a42768552c65983047a12",
+  "http_file_complete": false,
+  "book_complete": null,
+  "prior_header_probe": {
+    "http_status": 200,
+    "declared_length": 122994950,
+    "pdf_signature": "%PDF-1.7"
+  },
+  "download_test": "interrupted_due_to_slow_transfer",
+  "partial_bytes_observed": 3670016,
+  "note": "该字节数是中途观察值，不是最终下载长度；完整文件未取得、未解析，不能计为成功样本。"
+}

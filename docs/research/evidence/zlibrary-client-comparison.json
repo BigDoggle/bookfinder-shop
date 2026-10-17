@@ -1,0 +1,217 @@
+{
+  "checked_on": "2026-10-16",
+  "host": "zh.z-library.biz",
+  "authenticated": false,
+  "candidates": {
+    "bipinkrish": {
+      "mode": "unmodified_client_no_credentials",
+      "result": null,
+      "diagnostic": "Not logged in",
+      "exit_code": 0,
+      "elapsed_seconds": 0.64
+    },
+    "sertraline": {
+      "error_type": "NoProfileError",
+      "error": "You have to log in into your singlelogin.me account to access zlibrary. Use login() before performing the search.",
+      "exit_code": 0,
+      "elapsed_seconds": 1.06
+    },
+    "advik": {
+      "mode": "live_read_only",
+      "default_init_error": {
+        "type": "CacheLibNotFound",
+        "message": "'diskcache' library not found but use_cache=True. Install it (`pip install diskcache`) or set use_cache=False."
+      },
+      "error_type": "SearchError",
+      "error": "Network error during search: HTTP error 503 for /s/: 503 Server Error: Service Unavailable for url: https://zh.z-library.biz/s/?q=9787040592849&extensions%5B%5D=PDF",
+      "exit_code": 0,
+      "elapsed_seconds": 1.84
+    },
+    "mcp_eapi": {
+      "mode": "live_read_only",
+      "authenticated": false,
+      "download_attempted": false,
+      "rows": [
+        {
+          "case": "chemical_upper",
+          "query": "9787040592849",
+          "success": 1,
+          "count": 1,
+          "books": [
+            {
+              "id": 121352854,
+              "title": "化工原理(第四版)上册",
+              "author": "天津大学化工学院,柴诚敬,贾绍义",
+              "extension": "pdf",
+              "filesize": 156909516,
+              "pages": 0,
+              "year": 0
+            }
+          ],
+          "detail": {
+            "success": 1,
+            "keys": [
+              "_isUserSavedBook",
+              "active",
+              "author",
+              "content_type",
+              "cover",
+              "deleted",
+              "description",
+              "dl",
+              "edition",
+              "extension",
+              "filesize",
+              "filesizeString",
+              "hash",
+              "href",
+              "id",
+              "identifier",
+              "interestScore",
+              "kindleAvailable",
+              "language",
+              "md5",
+              "pages",
+              "publisher",
+              "qualityScore",
+              "readOnlineAvailable",
+              "readOnlineUrl",
+              "sendToEmailAvailable",
+              "series",
+              "sha256",
+              "terms_hash",
+              "title",
+              "volume",
+              "year"
+            ],
+            "book": {
+              "id": 121352854,
+              "title": "化工原理(第四版)上册",
+              "author": "天津大学化工学院,柴诚敬,贾绍义",
+              "extension": "pdf",
+              "filesize": 156909516,
+              "pages": 0,
+              "year": 0
+            },
+            "flags": {
+              "active": 1,
+              "deleted": 0
+            }
+          },
+          "elapsed_seconds": 3.88
+        },
+        {
+          "case": "chemical_lower",
+          "query": "9787040604245",
+          "success": 1,
+          "count": 1,
+          "books": [
+            {
+              "id": 121352855,
+              "title": "化工原理(第4版) 下册",
+              "author": "天津大学化工学院,柴诚敬,贾绍义",
+              "extension": "pdf",
+              "filesize": 72212956,
+              "pages": 393,
+              "year": 0
+            }
+          ],
+          "detail": {
+            "success": 1,
+            "keys": [
+              "_isUserSavedBook",
+              "active",
+              "author",
+              "content_type",
+              "cover",
+              "deleted",
+              "description",
+              "dl",
+              "edition",
+              "extension",
+              "filesize",
+              "filesizeString",
+              "hash",
+              "href",
+              "id",
+              "identifier",
+              "interestScore",
+              "kindleAvailable",
+              "language",
+              "md5",
+              "pages",
+              "publisher",
+              "qualityScore",
+              "readOnlineAvailable",
+              "readOnlineUrl",
+              "sendToEmailAvailable",
+              "series",
+              "sha256",
+              "terms_hash",
+              "title",
+              "volume",
+              "year"
+            ],
+            "book": {
+              "id": 121352855,
+              "title": "化工原理(第4版) 下册",
+              "author": "天津大学化工学院,柴诚敬,贾绍义",
+              "extension": "pdf",
+              "filesize": 72212956,
+              "pages": 393,
+              "year": 0
+            },
+            "flags": {
+              "active": 1,
+              "deleted": 0
+            }
+          },
+          "elapsed_seconds": 2.12
+        },
+        {
+          "case": "ai_law",
+          "query": "9781639054930",
+          "success": 1,
+          "count": 0,
+          "books": [],
+          "elapsed_seconds": 0.55
+        },
+        {
+          "case": "licensing_second",
+          "query": "9781839108747",
+          "success": 1,
+          "count": 0,
+          "books": [],
+          "elapsed_seconds": 0.5
+        },
+        {
+          "case": "legal_reasoning",
+          "query": "9781789903164",
+          "success": 1,
+          "count": 0,
+          "books": [],
+          "elapsed_seconds": 0.55
+        },
+        {
+          "case": "empty_control",
+          "query": "booksource-no-such-title-7f75e9f0",
+          "success": 1,
+          "count": 0,
+          "books": [],
+          "elapsed_seconds": 0.55
+        }
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 14.84
+    },
+    "mcp_download_fixture": {
+      "mode": "offline_synthetic_response",
+      "returned_success": true,
+      "saved_bytes": 54,
+      "pdf_header": false,
+      "incorrectly_accepts_html_as_pdf": true,
+      "exit_code": 0,
+      "elapsed_seconds": 0.56
+    }
+  }
+}

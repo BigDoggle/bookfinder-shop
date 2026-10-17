@@ -1,0 +1,96 @@
+{
+  "checked_on": "2026-10-16",
+  "state": "failed",
+  "authenticated": true,
+  "books": [
+    {
+      "volume": "上册",
+      "isbn": "9787040592849",
+      "record_id": 121352854,
+      "title": "化工原理(第四版)上册",
+      "declared_bytes": 156909516,
+      "download_attempted": true,
+      "http_file_complete": true,
+      "book_complete": null,
+      "file_link_host": "dln1.ncdn.ec",
+      "transport_observations": [
+        {
+          "transport": "requests",
+          "attempt": 1,
+          "http_status": 200,
+          "host": "dln1.ncdn.ec",
+          "content_length": "156909516",
+          "content_encoding": null,
+          "content_type": "application/pdf"
+        }
+      ],
+      "received_bytes": 156909516,
+      "pages": 440,
+      "checked_page_text_lengths": {
+        "1": 0,
+        "2": 0,
+        "440": 538
+      },
+      "content_scope": "pending_cover_edition_and_contents_review",
+      "bytes": 156909516,
+      "sha256": "e29fb362d92c187ebeba47fda97b9828bc9afa288b27cf2456828bd8a7fd4405",
+      "local_path": "E:\\project\\找书商铺\\output\\pdf\\化工原理_第四版_上册.pdf",
+      "transport": "requests",
+      "full_transfer_attempts": 1
+    },
+    {
+      "volume": "下册",
+      "isbn": "9787040604245",
+      "record_id": 121352855,
+      "title": "化工原理(第4版) 下册",
+      "declared_bytes": 72212956,
+      "download_attempted": true,
+      "http_file_complete": false,
+      "book_complete": null,
+      "file_link_host": "dln1.ncdn.ec",
+      "transport_observations": [
+        {
+          "transport": "requests",
+          "attempt": 1,
+          "http_status": 200,
+          "host": "dln1.ncdn.ec",
+          "content_length": "72212956",
+          "content_encoding": null,
+          "content_type": "application/pdf"
+        },
+        {
+          "transport": "requests",
+          "attempt": 1,
+          "network_error": "ChunkedEncodingError",
+          "received_bytes": 72089600,
+          "partial_has_pdf_eof": false
+        },
+        {
+          "transport": "requests",
+          "attempt": 2,
+          "http_status": 410,
+          "host": "dln1.ncdn.ec",
+          "content_length": null,
+          "content_encoding": null,
+          "content_type": "text/html"
+        }
+      ],
+      "received_bytes": 72089600
+    }
+  ],
+  "credential_storage": "windows_current_user_dpapi",
+  "origin": "https://zh.z-library.biz",
+  "phase": "stopped",
+  "message": "文件请求返回 HTTP 410。",
+  "quota_before": {
+    "daily_limit": 10,
+    "downloads_used": 1,
+    "remaining": 9
+  },
+  "quota_between_books": {
+    "daily_limit": 10,
+    "downloads_used": 1,
+    "remaining": 9
+  },
+  "error_category": "file_http_410"
+}

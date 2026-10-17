@@ -1,0 +1,35 @@
+{
+  "checked_on": "2026-10-16",
+  "book": "化工原理（第四版）上册",
+  "isbn": "9787040592849",
+  "browser": "existing Chrome anonymous session",
+  "request": {
+    "method": "GET",
+    "path": "/dl/Km9LrgJlWa",
+    "credentials": "same-origin",
+    "redirect": "manual",
+    "cookie_exported": false
+  },
+  "response": {
+    "status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "outcome": "daily_quota_exhausted",
+    "title": "Downloading 化工原理(第四版)上册 | Z-Library",
+    "message": "每日限额已用完",
+    "automaticRetryRecommended": false,
+    "fileComplete": false,
+    "site_reported_window_hours": 24,
+    "site_reported_anonymous_download_limit": 5
+  },
+  "existing_ticket_expires_utc": "2026-10-16T11:17:25.000Z",
+  "download_complete": false,
+  "new_download_ticket_obtained": false,
+  "validation": {
+    "real_response_replayed": true,
+    "invalid_parameter_check": {
+      "rejected": true,
+      "error": "invalid_download_id"
+    }
+  },
+  "note": "公开页面按其识别的 IP 计限额；未更换身份、IP、Cookie 或入口绕过限额。"
+}

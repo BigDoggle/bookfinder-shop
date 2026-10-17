@@ -1,0 +1,85 @@
+Browser tab: 16, Title: "Advanced Introduction to Legal Reasoning | Larry Alexander, Emily Sherwin | download on Z-Library", URL: "https://zh.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html".
+1 AXWebArea Advanced Introduction to Legal Reasoning | Larry Alexander, Emily Sherwin | download on Z-Library, URL: zh.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+	2 container
+		3 link Description: Z-Library Home, Help: Z-Library 书, Value: zh.z-library.biz/
+		4 link Description: 我的图书馆, Value: zh.z-library.biz/profile#tags
+		5 link Description: English, Value: z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		6 link Description: Русский, Value: ru.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		7 link Description: Español, Value: es.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		8 link Description: Italiano, Value: it.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		9 link Description: Ελληνικά, Value: el.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		10 link Description: اللغة العربية, Value: ar.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		11 link Description: Bahasa Indonesia, Value: id.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		12 link Description: Bahasa Malaysia, Value: ms.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		13 link Description: हिन्दी, Value: hi.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		14 link Description: Deutsch, Value: de.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		15 link Description: Français, Value: fr.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		16 link Description: Português, Value: pt.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		17 link Description: Українська, Value: uk.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		18 link Description: Polski, Value: pl.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		19 link Description: 中文, Value: zh.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		20 link Description: 繁體中文, Value: tw.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		21 link Description: 日本語, Value: ja.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		22 link Description: Tiếng Việt, Value: vi.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		23 link Description: Azərbaycan Dili, Value: az.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		24 link Description: Հայոց լեզու, Value: hy.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		25 link Description: ภาษาไทย, Value: th.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		26 link Description: Türk Dili, Value: tr.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		27 link Description: ქართველი, Value: ka.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		28 link Description: বাংলা, Value: bn.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		29 link Description: پښتو, Value: ps.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		30 link Description: తెలుగు, Value: te.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		31 link Description: اردو, Value: ur.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		32 link Description: 한국어, Value: ko.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		33 link Description: Srpski, Value: sr.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		34 link Description: Български, Value: bg.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html
+		35 link Description: 捐款, Value: zh.z-library.biz/how-to-donate
+		36 text 
+		37 text field (settable)
+		38 container
+			39 text   
+		40 link Description: 登录, Value: zh.z-library.biz/login?redirectUrl=https%253A%252F%252Fzh.z-library.biz%252Fbook%252FnKBvwJ2pKb%252Fadvanced-introduction-to-legal-reasoning.html
+		41 text 
+	42 container
+		43 link zh.z-library.biz/
+		44 heading Advanced Introduction To Legal Reasoning, Value: 2
+			45 text Advanced Introduction To Legal Reasoning
+		46 content list
+			47 container
+				48 link Description: Main, Help: 电子书库z-library.biz, Value: zh.z-library.biz/
+				49 text /
+			50 container
+				51 link Description: Jurisprudence & Law - Legal Theory & Philosophy, Value: zh.z-library.biz/category/363/Jurisprudence--Law-Legal-Theory--Philosophy
+				52 text /
+			53 text Advanced Introduction to Legal…
+		54 container Description: Advanced Introduction to Legal Reasoning, ID: 18735049
+			55 container Advanced Introduction to Legal Reasoning
+				56 container
+					57 text ADVANCED INTRODUCTION TO LEGAL REASONING Larry Alexander, Emily Sherwin
+				58 image
+				59 text Mark as downloaded
+				60 text Downloaded
+		61 heading Advanced Introduction to Legal Reasoning, Value: 1
+			62 text Advanced Introduction to Legal Reasoning
+		63 link Description: Larry Alexander, Help: 找到作者的所有书籍, Value: zh.z-library.biz/author/Larry%20Alexander
+		64 text ,
+		65 link Description: Emily Sherwin, Help: 找到作者的所有书籍, Value: zh.z-library.biz/author/Emily%20Sherwin
+		66 container
+			67 text   因版权方投诉，本书无法下载
+		68 container
+			69 text “
+			70 text Beware of he who would deny you access to information, for in his heart he dreams himself your master
+			71 text ”
+			72 text —  Pravin Lal
+		73 container
+			74 text  添加到我的图书馆
+		75 link Description:  无法下载, Value: zh.z-library.biz/#, ID: dbx_18735049
+		76 text 关于书籍 评论（0）
+		77 container
+			78 text  0  /  5.0
+		79 text Elgar Advanced Introductions are stimulating and thoughtful introductions to major fields in the social sciences, business and law, expertly written by the world’s leading scholars. Designed to be accessible yet rigorous, they offer concise and lucid surveys of the substantive and policy issues associated with discrete subject areas. This insightful and highly readable Advanced Introduction provides a succinct, yet comprehensive, overview of legal reasoning, covering both reasoning from canonical texts and legal decision-making in the absence of rules. Overall, it argues that there are only two methods by which judges decide legal disputes: deductive reasoning from rules and unconstrained moral, practical, and empirical reasoning.
+		80 container
+			81 text 种类:
+			82 link Description: Jurisprudence & Law - Legal Theory & Philosophy, Value: zh.z-library.biz/category/363/Jurisprudence--Law-Legal-Theory--Philosophy
+
+The focused UI element is 1 AXWebArea Advanced Introduction to Legal Reasoning | Larry Alexander, Emily Sherwin | download on Z-Library, URL: zh.z-library.biz/book/nKBvwJ2pKb/advanced-introduction-to-legal-reasoning.html

@@ -1,0 +1,155 @@
+{
+  "checked_on": "2026-10-17",
+  "state": "complete",
+  "authenticated": true,
+  "books": [
+    {
+      "volume": "上册",
+      "isbn": "9787040592849",
+      "record_id": 121352854,
+      "title": "化工原理(第四版)上册",
+      "declared_bytes": 156909516,
+      "download_attempted": false,
+      "http_file_complete": true,
+      "book_complete": true,
+      "file_link_host": "dln1.ncdn.ec",
+      "transport_observations": [
+        {
+          "transport": "requests",
+          "attempt": 1,
+          "http_status": 200,
+          "host": "dln1.ncdn.ec",
+          "content_length": "156909516",
+          "content_encoding": null,
+          "content_type": "application/pdf"
+        }
+      ],
+      "received_bytes": 156909516,
+      "pages": 440,
+      "checked_page_text_lengths": {
+        "1": 0,
+        "2": 0,
+        "440": 538
+      },
+      "content_scope": "full_book_identity_and_structure_sampled",
+      "bytes": 156909516,
+      "sha256": "e29fb362d92c187ebeba47fda97b9828bc9afa288b27cf2456828bd8a7fd4405",
+      "local_path": "E:\\project\\找书商铺\\output\\pdf\\化工原理_第四版_上册.pdf",
+      "transport": "requests",
+      "full_transfer_attempts": 1,
+      "reused_existing": true,
+      "content_review": {
+        "method": "rendered_page_visual_review",
+        "reviewed_on": "2026-10-17",
+        "matched_title": true,
+        "matched_authors": true,
+        "matched_edition": true,
+        "matched_isbn": true,
+        "source_format": "scanned_pdf",
+        "scope": "封面、版权页、目录与书末抽查；未逐页与纸书对照",
+        "cover_pdf_page": 1,
+        "copyright_pdf_page": 3,
+        "isbn": "9787040592849",
+        "edition": "第四版",
+        "edition_date": "2022-12",
+        "printing_date": "2023-02",
+        "contents_review_pages": [
+          12,
+          15
+        ],
+        "ending_review_pages": [
+          431,
+          433,
+          434
+        ],
+        "scan_back_cover_page": 434,
+        "appended_text_contents_pages": [
+          435,
+          436,
+          437,
+          438,
+          439,
+          440
+        ]
+      }
+    },
+    {
+      "volume": "下册",
+      "isbn": "9787040604245",
+      "record_id": 121352855,
+      "title": "化工原理(第4版) 下册",
+      "declared_bytes": 72212956,
+      "download_attempted": true,
+      "http_file_complete": true,
+      "book_complete": true,
+      "file_link_host": "dln1.ncdn.ec",
+      "transport_observations": [
+        {
+          "transport": "requests",
+          "attempt": 1,
+          "http_status": 200,
+          "host": "dln1.ncdn.ec",
+          "content_length": "72212956",
+          "content_encoding": null,
+          "content_type": "application/pdf"
+        }
+      ],
+      "received_bytes": 72212956,
+      "pages": 393,
+      "checked_page_text_lengths": {
+        "1": 0,
+        "2": 0,
+        "393": 0
+      },
+      "content_scope": "full_book_identity_and_structure_sampled",
+      "bytes": 72212956,
+      "sha256": "da6f4e53698e607847e592c94b7fa4f1c2844766b704d7eab98cebfc6abbab18",
+      "local_path": "E:\\project\\找书商铺\\output\\pdf\\化工原理_第四版_下册.pdf",
+      "transport": "requests",
+      "full_transfer_attempts": 1,
+      "content_review": {
+        "method": "rendered_page_visual_review",
+        "reviewed_on": "2026-10-17",
+        "matched_title": true,
+        "matched_authors": true,
+        "matched_edition": true,
+        "matched_isbn": true,
+        "source_format": "scanned_pdf",
+        "scope": "封面、版权页、目录与书末抽查；未逐页与纸书对照",
+        "cover_pdf_page": 1,
+        "copyright_pdf_page": 3,
+        "isbn": "9787040604245",
+        "edition": "第四版",
+        "edition_date": "2023-07",
+        "printing_date": "2023-07",
+        "contents_review_pages": [
+          12,
+          15,
+          16
+        ],
+        "ending_review_pages": [
+          390,
+          391,
+          393
+        ],
+        "last_printed_reference_page": 374,
+        "scan_back_cover_page": 393
+      }
+    }
+  ],
+  "credential_storage": "windows_current_user_dpapi",
+  "origin": "https://zh.z-library.biz",
+  "phase": "content_checked",
+  "message": "上下册已完成文件、身份、版次和整书结构抽查。",
+  "quota_before": {
+    "daily_limit": 10,
+    "downloads_used": 2,
+    "remaining": 8
+  },
+  "quota_between_books": {
+    "daily_limit": 10,
+    "downloads_used": 2,
+    "remaining": 8
+  },
+  "verified_full_pdf_files": 2
+}

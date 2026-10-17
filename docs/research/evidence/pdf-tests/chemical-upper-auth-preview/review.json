@@ -1,0 +1,72 @@
+{
+  "file": "E:\\project\\找书商铺\\output\\pdf\\化工原理_第四版_上册.pdf",
+  "pages": 440,
+  "sample_text_characters": 0,
+  "text_signals": {
+    "title": null,
+    "fourth_edition": null,
+    "isbn_digits": null
+  },
+  "previews": [
+    {
+      "page": 1,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0001.png"
+    },
+    {
+      "page": 2,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0002.png"
+    },
+    {
+      "page": 3,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0003.png"
+    },
+    {
+      "page": 4,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0004.png"
+    },
+    {
+      "page": 6,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0006.png"
+    },
+    {
+      "page": 7,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0007.png"
+    },
+    {
+      "page": 12,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0012.png"
+    },
+    {
+      "page": 13,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0013.png"
+    },
+    {
+      "page": 14,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0014.png"
+    },
+    {
+      "page": 15,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0015.png"
+    },
+    {
+      "page": 431,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0431.png"
+    },
+    {
+      "page": 432,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0432.png"
+    },
+    {
+      "page": 433,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0433.png"
+    },
+    {
+      "page": 434,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0434.png"
+    },
+    {
+      "page": 440,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-upper-auth-preview\\page-0440.png"
+    }
+  ]
+}

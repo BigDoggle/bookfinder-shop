@@ -1,0 +1,27 @@
+{
+  "checks": [
+    {
+      "url": "https://zh.z-library.biz/dl/Km9LrgJlWa",
+      "follow_redirects": false,
+      "status": 503,
+      "response_url": "https://zh.z-library.biz/dl/Km9LrgJlWa",
+      "content_type": "text/html;charset=utf-8",
+      "server": "cloudflare",
+      "retry_after": null,
+      "via": null,
+      "error_body_preview": "<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'><title>Checking your browser ...</title></head><body><script>window.onload=async function(){const cE2=()=>{try{const a='_cookie_'+Date['now'](),b=true;document['cookie']=a+'='+b+'; path=/';const c=document['cookie']['split']('; '),d=c['some'](f=>f['startsWith'](a+'='));return(document['cookie']=a+'=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'),d}catch(f){return![];}};if(!cE2()){if(!window.location.search.includes('no_cookie=true')){window.location.search+=(window.location.search?'&':'?')+'no_cookie=true';}else{document.body.innerHTML='<h1>Cookies are required to access this content.</h1><p>Please enable cookies in your browser settings and try again.</p>';}}else{!function(){function t(t){t?(f[0]=f[16]=f[1]=f[2]=f[3]=f[4]=f[5]=f[6]=f[7]=f[8]=f[9]=f[10]=f[11]=f[12]=f[13]=f[14]=f[15]=0,this.blocks=f):this.blocks=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],this.h0=1732584193,t"
+    },
+    {
+      "url": "https://zh.z-library.biz/dl/z4QR9O3LVK",
+      "follow_redirects": false,
+      "status": 503,
+      "response_url": "https://zh.z-library.biz/dl/z4QR9O3LVK",
+      "content_type": "text/html;charset=utf-8",
+      "server": "cloudflare",
+      "retry_after": null,
+      "via": null,
+      "error_body_preview": "<!DOCTYPE html><html><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'><title>Checking your browser ...</title></head><body><script>window.onload=async function(){const cE2=()=>{try{const a='_cookie_'+Date['now'](),b=true;document['cookie']=a+'='+b+'; path=/';const c=document['cookie']['split']('; '),d=c['some'](f=>f['startsWith'](a+'='));return(document['cookie']=a+'=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'),d}catch(f){return![];}};if(!cE2()){if(!window.location.search.includes('no_cookie=true')){window.location.search+=(window.location.search?'&':'?')+'no_cookie=true';}else{document.body.innerHTML='<h1>Cookies are required to access this content.</h1><p>Please enable cookies in your browser settings and try again.</p>';}}else{!function(){function t(t){t?(f[0]=f[16]=f[1]=f[2]=f[3]=f[4]=f[5]=f[6]=f[7]=f[8]=f[9]=f[10]=f[11]=f[12]=f[13]=f[14]=f[15]=0,this.blocks=f):this.blocks=[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],this.h0=1732584193,t"
+    }
+  ],
+  "proxy_schemes_present": []
+}

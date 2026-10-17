@@ -1,0 +1,36 @@
+{
+  "checked_on": "2026-10-17",
+  "path_base": "project_root",
+  "files": [
+    {
+      "path": "var/artifacts/epub/Artificial_Intelligence_Legal_Issues_Policy_and_Practical_Strategies.epub",
+      "bytes": 1365586,
+      "sha256": "a306be6f83ad6fb065e7a22c4ec7255f05bcd31c5fb3355515a59bc85c3a68c0",
+      "format": "epub"
+    },
+    {
+      "path": "var/artifacts/pdf/Advanced_Introduction_to_Legal_Reasoning.pdf",
+      "bytes": 1819045,
+      "sha256": "e3cdcafb332d1d873a9dd04705ab554b12c2dac3ffb9eb3f438f374673fc3a2a",
+      "format": "pdf"
+    },
+    {
+      "path": "var/artifacts/pdf/化工原理_第四版_上册.pdf",
+      "bytes": 156909516,
+      "sha256": "e29fb362d92c187ebeba47fda97b9828bc9afa288b27cf2456828bd8a7fd4405",
+      "format": "pdf"
+    },
+    {
+      "path": "var/artifacts/pdf/化工原理_第四版_下册.pdf",
+      "bytes": 72212956,
+      "sha256": "da6f4e53698e607847e592c94b7fa4f1c2844766b704d7eab98cebfc6abbab18",
+      "format": "pdf"
+    },
+    {
+      "path": "var/artifacts/pdf/国际组织_第二版.pdf",
+      "bytes": 54991846,
+      "sha256": "c19657590613ee9dd6c1807c8b22b8eff3a9756fa36123f6e55f579f24a31e21",
+      "format": "pdf"
+    }
+  ]
+}

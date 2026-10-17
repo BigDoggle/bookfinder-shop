@@ -1,0 +1,7 @@
+{
+  "requested_url": "https://www.americanbar.org/content/dam/aba-cms-dotorg/products/inv/book/443758393/5450086aPreface.pdf",
+  "http_file_complete": false,
+  "book_complete": null,
+  "error": "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1010)>",
+  "elapsed_seconds": 0.359
+}

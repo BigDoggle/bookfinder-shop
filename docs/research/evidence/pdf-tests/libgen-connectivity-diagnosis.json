@@ -1,0 +1,32 @@
+[
+  {
+    "host": "libgen.li",
+    "dns_addresses": [
+      "198.18.0.234",
+      "2001:2::db"
+    ],
+    "tcp_443": true,
+    "connection_error": "SSLCertVerificationError",
+    "root_error": "ReadTimeout"
+  },
+  {
+    "host": "libgen.la",
+    "dns_addresses": [
+      "198.18.0.235",
+      "2001:2::dc"
+    ],
+    "tcp_443": true,
+    "tls_version": "TLSv1.2",
+    "root_error": "ReadTimeout"
+  },
+  {
+    "host": "libgen.vg",
+    "dns_addresses": [
+      "198.18.0.255",
+      "2001:2::f0"
+    ],
+    "tcp_443": true,
+    "connection_error": "SSLEOFError",
+    "root_error": "SSLError"
+  }
+]

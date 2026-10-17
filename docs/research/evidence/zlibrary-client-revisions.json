@@ -1,0 +1,27 @@
+[
+  {
+    "Name": "advik",
+    "Revision": "e511d0fbf5cd11961820d2fadc94acdf89a53c14",
+    "LastCommit": "2025-04-01",
+    "License": "MIT License (LICENSE.txt)"
+  },
+  {
+    "Name": "bipinkrish",
+    "Revision": "6f9f14a1b6bdd92e276207486b1e0b0277d58fa6",
+    "LastCommit": "2024-10-18",
+    "License": "MIT License "
+  },
+  {
+    "Name": "mcp",
+    "Revision": "8c679c5e024e857178c4e7cb66803daf6c3591c8",
+    "LastCommit": "2026-10-14",
+    "License": "MIT License ",
+    "VendoredZlibraryLicense": "GPL-3.0 (zlibrary/LICENSE)"
+  },
+  {
+    "Name": "sertraline",
+    "Revision": "c9acd4125e167fb5d3f82d9104387db06c53d64f",
+    "LastCommit": "2025-04-12",
+    "License": "                    GNU GENERAL PUBLIC LICENSE                        Version 3, 29 June 2007"
+  }
+]

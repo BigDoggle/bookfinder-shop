@@ -1,0 +1,68 @@
+{
+  "file": "E:\\project\\找书商铺\\output\\pdf\\化工原理_第四版_下册.pdf",
+  "pages": 393,
+  "sample_text_characters": 0,
+  "text_signals": {
+    "title": null,
+    "fourth_edition": null,
+    "isbn_digits": null
+  },
+  "previews": [
+    {
+      "page": 1,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0001.png"
+    },
+    {
+      "page": 2,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0002.png"
+    },
+    {
+      "page": 3,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0003.png"
+    },
+    {
+      "page": 4,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0004.png"
+    },
+    {
+      "page": 6,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0006.png"
+    },
+    {
+      "page": 7,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0007.png"
+    },
+    {
+      "page": 12,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0012.png"
+    },
+    {
+      "page": 15,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0015.png"
+    },
+    {
+      "page": 16,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0016.png"
+    },
+    {
+      "page": 18,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0018.png"
+    },
+    {
+      "page": 390,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0390.png"
+    },
+    {
+      "page": 391,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0391.png"
+    },
+    {
+      "page": 392,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0392.png"
+    },
+    {
+      "page": 393,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\chemical-lower-auth-preview\\page-0393.png"
+    }
+  ]
+}

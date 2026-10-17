@@ -1,0 +1,16 @@
+{
+  "checked_on": "2026-10-16",
+  "source_url": "https://raw.githubusercontent.com/searxng/searxng/master/searx/engines/zlibrary.py",
+  "source_sha256": "98593ac9ac256c595c95cafedfb3946260707db241eefdc3371cdb1f0d1ea5ed",
+  "test_scope": "unmodified request function + live HTTP; not full SearXNG service",
+  "generated": {
+    "searxng_locale": "all",
+    "pageno": 1,
+    "url": "https://zh.z-library.biz/s/9787040592849/?page=1&yearFrom=&yearTo=&languages[]=&extensions[]=PDF",
+    "verify": false
+  },
+  "actual_tls_verification": true,
+  "download_attempted": false,
+  "http_status": 503,
+  "browser_verification": true
+}

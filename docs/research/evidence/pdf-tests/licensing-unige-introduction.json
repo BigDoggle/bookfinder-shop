@@ -1,0 +1,29 @@
+{
+  "requested_url": "https://access.archive-ouverte.unige.ch/access/metadata/53fa9525-b22f-4aef-be05-577360b3be4c/download",
+  "http_file_complete": true,
+  "book_complete": false,
+  "http_status": 200,
+  "final_url": "https://access.archive-ouverte.unige.ch/access/metadata/53fa9525-b22f-4aef-be05-577360b3be4c/download",
+  "content_type": "application/pdf",
+  "declared_length": "199223",
+  "bytes": 199223,
+  "pages": 5,
+  "encrypted": false,
+  "pdf_metadata": {
+    "/CreationDate": "D:20261016183216+02'00'",
+    "/Producer": "openhtmltopdf.com",
+    "/Creator": "Adobe InDesign 19.3 (Windows)",
+    "/ModDate": "D:20250925085938+02'00'",
+    "/Trapped": "/False"
+  },
+  "sha256": "e1eaf01d46e9dee171ae0715c0d24ad93e2c73e3a01d98656a33194ff3812c1c",
+  "checked_page_text_lengths": {
+    "1": 971,
+    "2": 3281,
+    "5": 3387
+  },
+  "local_path": "E:\\project\\找书商铺\\tmp\\pdfs\\licensing-unige-introduction.pdf",
+  "content_scope": "introduction_only_with_repository_cover",
+  "elapsed_seconds": 4.516,
+  "checked_on": "2026-10-17"
+}

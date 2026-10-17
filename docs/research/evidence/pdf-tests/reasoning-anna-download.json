@@ -1,0 +1,45 @@
+{
+  "book": "Advanced Introduction to Legal Reasoning",
+  "source": "Anna's Archive / Slow Partner Server #1",
+  "detail_page": "https://annas-archive.gl/md5/ca720410bb83c58f930a30e6e0947963",
+  "file_host": "wbsg8v.xyz",
+  "observations": [
+    {
+      "transport": "requests",
+      "attempt": 1,
+      "http_status": 200,
+      "host": "wbsg8v.xyz",
+      "content_length": "1819045",
+      "content_encoding": null,
+      "content_type": "application/octet-stream"
+    }
+  ],
+  "pages": 196,
+  "checked_page_text_lengths": {
+    "1": 0,
+    "2": 146,
+    "196": 848
+  },
+  "http_file_complete": true,
+  "book_complete": true,
+  "content_scope": "complete_book_with_front_matter_eight_chapters_bibliography_index_and_series_advertisements",
+  "bytes": 1819045,
+  "sha256": "e3cdcafb332d1d873a9dd04705ab554b12c2dac3ffb9eb3f438f374673fc3a2a",
+  "local_path": "E:\\project\\找书商铺\\output\\pdf\\Advanced_Introduction_to_Legal_Reasoning.pdf",
+  "transport": "requests",
+  "full_transfer_attempts": 1,
+  "md5": "ca720410bb83c58f930a30e6e0947963",
+  "visual_review": {
+    "cover_matches_user_image": true,
+    "copyright_year": 2021,
+    "ebook_isbn": "9781789903157",
+    "index_last_printed_page": 184,
+    "index_last_pdf_page": 193,
+    "series_advertisement_pages": [
+      194,
+      195,
+      196
+    ]
+  },
+  "checked_on": "2026-10-17"
+}

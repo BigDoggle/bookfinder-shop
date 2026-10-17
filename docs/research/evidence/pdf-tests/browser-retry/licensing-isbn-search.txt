@@ -1,0 +1,68 @@
+Browser tab: 16, Title: "9781839108747：在 Z-Library 上搜索", URL: "https://zh.z-library.biz/s/9781839108747?".
+1 AXWebArea 9781839108747：在 Z-Library 上搜索, URL: zh.z-library.biz/s/9781839108747?
+	2 container
+		3 link Description: Z-Library Home, Help: Z-Library 书, Value: zh.z-library.biz/
+		4 link Description: 我的图书馆, Value: zh.z-library.biz/profile#tags
+		5 link Description: 捐款, Value: zh.z-library.biz/how-to-donate
+		6 container
+			7 text 
+			8 container
+				9 text field (settable)
+				10 button 
+				11 button 
+		12 container
+			13 text   
+		14 link Description: 登录, Value: zh.z-library.biz/login?redirectUrl=https%253A%252F%252Fzh.z-library.biz%252Fs%252F9781839108747%253F
+		15 text 
+		16 container searchFormWithLogo
+			17 link Description: Z-Library, Value: zh.z-library.biz/, ID: logoText
+			18 text 您通往知识和文化的门户。 每个人都可以使用。
+			19 container searchForm
+				20 content list searchModeTabs
+					21 tab (selectable, settable, boolean) 通用搜索, Help: Z-Library search, Value: 0
+					22 tab (selectable, settable, boolean) 全文检索, Help: Z-Library fulltext search, Value: 0
+				23 container
+					24 text field (settable) Value: 9781839108747, ID: searchFieldx
+					25 button 搜索
+				26 text 搜索设置
+		27 container
+			28 link zh.z-library.biz/s/9781839108747?content_type=book
+			29 link zh.z-library.biz/s/9781839108747?content_type=article
+		30 container
+			31 text 按照您的查询，没有找到任何信息. 你想 在这个请求上创建Z-Alert 吗？
+		32 container footer
+			33 container
+				34 text “
+				35 text To build up a library is to create a life. It’s never just a random collection of books.
+				36 text ”
+				37 text —  Carlos María Domínguez
+			38 content list
+				39 link Description:  官方途径, Help: Z-Library on Twitter, Value: x.com/Z_Lib_official
+				40 link Description: , Help: Z-Library on Telegram (Personal Bot), Value: zh.z-library.biz/
+				41 link Description: , Help: Z-Library on Mastodon, Value: mastodon.social/@Z_Lib_official
+			42 container
+				43 link zh.z-library.biz/z-access#desktop_app_tab
+				44 link zh.z-library.biz/z-access#useful_link_tab
+			45 text Z-LIBRARY
+			46 content list
+				47 link Description: 博客, Value: zh.z-library.biz/blog
+				48 link Description: Z-Access, Value: zh.library-access.sk/
+				49 link Description: 我们的任务, Help: Z-Library mission, Value: zh.z-library.biz/mission
+				50 link Description: 分享您的故事, Value: zh.z-library.biz/testimonials
+				51 link Description: 支持我们, Value: change.org/zlibrary2023
+				52 link Description: 机构支持, Help: Institutions Support, Value: zh.z-library.biz/request-help
+				53 link Description: 支持作者, Help: Support for authors, Value: zh.z-library.biz/promotion/books
+				54 link Description: LibTalks, Value: lib-talk.io/
+			55 text 帮助
+			56 content list
+				57 link Description: DMCA, Value: zh.z-library.biz/dmca
+				58 link Description: Terms, Value: zh.z-library.biz/tos
+				59 link Description: FAQ, Value: zh.z-library.biz/faq
+			60 image Z-Library
+			61 link Description: Z-Library, Help: Z-Library project main page, Value: z-library.sk/
+			62 text  Since 2009
+			63 link Description: support@z-lib.fm, Value: mailto:%20support@z-lib.fm
+		64 image
+		65 text 
+
+The focused UI element is 24 text field (settable) Value: 9781839108747, ID: searchFieldx

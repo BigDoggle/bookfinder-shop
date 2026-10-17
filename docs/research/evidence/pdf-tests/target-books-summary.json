@@ -1,0 +1,44 @@
+{
+  "checked_on": "2026-10-16",
+  "success_criterion": "正确图书及版本的完整 PDF，已实际下载且能够解析；目录、前言、章节、在线阅读和书目页面均不计成功。",
+  "verified_complete_target_books": 0,
+  "targets": [
+    {
+      "title": "化工原理（第四版），天津大学，柴诚敬、贾绍义",
+      "isbns": ["9787040592849", "9787040604245"],
+      "status": "no_verified_complete_pdf",
+      "finding": "已匹配上、下册出版社书目信息。ISBN PDF 检索出现其他作者教材、其他版次和化工设计文件，均不符合目标。",
+      "sources": [
+        "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=630508ca938b7cc2960ef139",
+        "https://xuanshu.hep.com.cn/front/book/findBookDetails?bookId=64553725938b7cc2960efd27"
+      ]
+    },
+    {
+      "title": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies",
+      "isbn": "9781639054930",
+      "editors": ["Cynthia H. Cwik", "Christopher A. Suarez", "Lucy L. Thomson"],
+      "status": "no_verified_complete_pdf",
+      "finding": "出版社页面标为 358 页，2024 年出版；公开 PDF 链接为目录、编者介绍、前言和序言，未见公开整书下载。前言下载探针因证书校验失败中止，未关闭证书校验。",
+      "source": "https://www.americanbar.org/books/inv/book/443758527/"
+    },
+    {
+      "title": "Research Handbook on Intellectual Property Licensing",
+      "edition": "Second edition",
+      "isbn": "9781839108730",
+      "doi": "10.4337/9781839108747",
+      "status": "public_extract_only_full_book_requires_login",
+      "finding": "机构记录整书 524 页、2025 年出版。公开摘录 PDF 已下载：18 页。记录中 6.8 MB 整书需要登录。",
+      "source": "https://archive-ouverte.unige.ch/unige:188335",
+      "download_record": "licensing-unige.json"
+    },
+    {
+      "title": "Advanced Introduction to Legal Reasoning",
+      "authors": ["Larry Alexander", "Emily Sherwin"],
+      "isbn": "9781789903164",
+      "status": "no_verified_complete_pdf",
+      "finding": "作者所属机构页面只有书目和 Buy this Book，Files 栏没有公开附件。出版社商店页面遇到自动程序安全验证，未继续。",
+      "source": "https://digital.sandiego.edu/law_fac_books/98/"
+    }
+  ],
+  "limitations": "本轮未找到不等于互联网上不存在。未登录机构账号、未破解或绕过付费墙和安全验证；未验证的镜像不能作为已可用来源。"
+}

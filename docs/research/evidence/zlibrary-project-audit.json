@@ -1,0 +1,53 @@
+{
+  "checked_on": "2026-10-16",
+  "repositories": [
+    {
+      "status": 403,
+      "content_type": "application/json; charset=utf-8",
+      "error": "HTTP error",
+      "repository": "baroxyton/zlibrary-eapi-documentation"
+    },
+    {
+      "status": 403,
+      "content_type": "application/json; charset=utf-8",
+      "error": "HTTP error",
+      "repository": "bipinkrish/Zlibrary-API"
+    },
+    {
+      "status": 403,
+      "content_type": "application/json; charset=utf-8",
+      "error": "HTTP error",
+      "repository": "sertraline/zlibrary"
+    },
+    {
+      "status": 403,
+      "content_type": "application/json; charset=utf-8",
+      "error": "HTTP error",
+      "repository": "rookslog/zlibrary-mcp"
+    },
+    {
+      "status": 403,
+      "content_type": "application/json; charset=utf-8",
+      "error": "HTTP error",
+      "repository": "Advik-B/z-library"
+    }
+  ],
+  "read_only_info_probe": {
+    "status": 200,
+    "content_type": "application/json; charset=UTF-8",
+    "top_level_keys": [
+      "articles",
+      "banner",
+      "books",
+      "extensions",
+      "languages",
+      "plans",
+      "service",
+      "success"
+    ],
+    "success_field": 1,
+    "error_field": null
+  },
+  "mcp_source_paths": [],
+  "mcp_tree_error": "HTTP error"
+}

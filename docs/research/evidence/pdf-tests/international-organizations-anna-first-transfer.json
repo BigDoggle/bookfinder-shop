@@ -1,0 +1,19 @@
+{
+  "source": "Anna免费慢速服务器1",
+  "checked_at": "2026-10-17T04:57:57.035827+00:00",
+  "file_host": "wbsg8v.xyz",
+  "http_file_complete": false,
+  "book_complete": null,
+  "received_bytes": 27721728,
+  "http_status": 200,
+  "content_type": "application/octet-stream",
+  "declared_length": "54991846",
+  "transfer_headers": {
+    "Server": "nginx",
+    "Accept-Ranges": "bytes"
+  },
+  "elapsed_seconds": 601.92,
+  "error": "total_time_budget_exceeded",
+  "partial_retained": true,
+  "partial_path": "E:\\project\\找书商铺\\tmp\\pdfs\\国际组织_第二版_安娜渠道核验.pdf.partial"
+}

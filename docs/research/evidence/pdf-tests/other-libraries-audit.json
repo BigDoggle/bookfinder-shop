@@ -1,0 +1,207 @@
+{
+  "checked_at": "2026-10-16T16:23:31.348116+00:00",
+  "books": [
+    {
+      "key": "ai",
+      "title": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies",
+      "isbn": "9781639054947"
+    },
+    {
+      "key": "licensing",
+      "title": "Research Handbook on Intellectual Property Licensing",
+      "isbn": "9781839108747"
+    },
+    {
+      "key": "reasoning",
+      "title": "Advanced Introduction to Legal Reasoning",
+      "isbn": "9781789903157"
+    }
+  ],
+  "searches": [
+    {
+      "source": "annas-archive.pk",
+      "book": "ai",
+      "query": "9781639054947",
+      "endpoint": "https://annas-archive.pk/search",
+      "http_status": 403,
+      "bytes": 902,
+      "final_host": "annas-archive.pk",
+      "content_type": "text/html; charset=UTF-8",
+      "response_file": "tmp\\other-libraries\\annas-archive.pk-ai-1.html",
+      "page_title": "DDoS-Guard",
+      "status": "browser_verification_required",
+      "candidates": [],
+      "candidate_count_on_page": 0
+    },
+    {
+      "source": "annas-archive.pk",
+      "book": "licensing",
+      "query": "9781839108747",
+      "endpoint": "https://annas-archive.pk/search",
+      "http_status": 403,
+      "bytes": 902,
+      "final_host": "annas-archive.pk",
+      "content_type": "text/html; charset=UTF-8",
+      "response_file": "tmp\\other-libraries\\annas-archive.pk-licensing-1.html",
+      "page_title": "DDoS-Guard",
+      "status": "browser_verification_required",
+      "candidates": [],
+      "candidate_count_on_page": 0
+    },
+    {
+      "source": "annas-archive.gl",
+      "book": "licensing",
+      "query": "9781839108747",
+      "endpoint": "https://annas-archive.gl/search",
+      "http_status": 403,
+      "bytes": 902,
+      "final_host": "annas-archive.gl",
+      "content_type": "text/html; charset=UTF-8",
+      "response_file": "tmp\\other-libraries\\annas-archive.gl-licensing-1.html",
+      "page_title": "DDoS-Guard",
+      "status": "browser_verification_required",
+      "candidates": [],
+      "candidate_count_on_page": 0
+    },
+    {
+      "source": "annas-archive.pk",
+      "book": "reasoning",
+      "query": "9781789903157",
+      "endpoint": "https://annas-archive.pk/search",
+      "http_status": 403,
+      "bytes": 902,
+      "final_host": "annas-archive.pk",
+      "content_type": "text/html; charset=UTF-8",
+      "response_file": "tmp\\other-libraries\\annas-archive.pk-reasoning-1.html",
+      "page_title": "DDoS-Guard",
+      "status": "browser_verification_required",
+      "candidates": [],
+      "candidate_count_on_page": 0
+    },
+    {
+      "source": "annas-archive.gl",
+      "book": "reasoning",
+      "query": "9781789903157",
+      "endpoint": "https://annas-archive.gl/search",
+      "http_status": 403,
+      "bytes": 902,
+      "final_host": "annas-archive.gl",
+      "content_type": "text/html; charset=UTF-8",
+      "response_file": "tmp\\other-libraries\\annas-archive.gl-reasoning-1.html",
+      "page_title": "DDoS-Guard",
+      "status": "browser_verification_required",
+      "candidates": [],
+      "candidate_count_on_page": 0
+    },
+    {
+      "source": "annas-archive.gl",
+      "book": "ai",
+      "query": "9781639054947",
+      "endpoint": "https://annas-archive.gl/search",
+      "http_status": 403,
+      "bytes": 902,
+      "final_host": "annas-archive.gl",
+      "content_type": "text/html; charset=UTF-8",
+      "response_file": "tmp\\other-libraries\\annas-archive.gl-ai-1.html",
+      "page_title": "DDoS-Guard",
+      "status": "browser_verification_required",
+      "candidates": [],
+      "candidate_count_on_page": 0
+    },
+    {
+      "source": "libgen.li",
+      "book": "ai",
+      "query": "9781639054947",
+      "endpoint": "https://libgen.li/index.php",
+      "status": "transport_error",
+      "error_type": "ReadTimeout"
+    },
+    {
+      "source": "libgen.li",
+      "book": "licensing",
+      "query": "9781839108747",
+      "endpoint": "https://libgen.li/index.php",
+      "status": "transport_error",
+      "error_type": "ReadTimeout"
+    },
+    {
+      "source": "libgen.li",
+      "book": "reasoning",
+      "query": "9781789903157",
+      "endpoint": "https://libgen.li/index.php",
+      "status": "transport_error",
+      "error_type": "ReadTimeout"
+    },
+    {
+      "source": "archive.org",
+      "book": "ai",
+      "query": "title:\"Artificial Intelligence: Legal Issues, Policy, and Practical Strategies\"",
+      "endpoint": "https://archive.org/advancedsearch.php",
+      "http_status": 200,
+      "bytes": 392,
+      "final_host": "archive.org",
+      "content_type": "application/json",
+      "response_file": "tmp\\other-libraries\\archive.org-ai-1.html",
+      "status": "catalog_response",
+      "count": 0,
+      "candidates": []
+    },
+    {
+      "source": "archive.org",
+      "book": "licensing",
+      "query": "title:\"Research Handbook on Intellectual Property Licensing\"",
+      "endpoint": "https://archive.org/advancedsearch.php",
+      "http_status": 200,
+      "bytes": 353,
+      "final_host": "archive.org",
+      "content_type": "application/json",
+      "response_file": "tmp\\other-libraries\\archive.org-licensing-1.html",
+      "status": "catalog_response",
+      "count": 0,
+      "candidates": []
+    },
+    {
+      "source": "libgen.la",
+      "book": "ai",
+      "query": "9781639054947",
+      "endpoint": "https://libgen.la/index.php",
+      "status": "transport_error",
+      "error_type": "ReadTimeout"
+    },
+    {
+      "source": "libgen.la",
+      "book": "licensing",
+      "query": "9781839108747",
+      "endpoint": "https://libgen.la/index.php",
+      "status": "transport_error",
+      "error_type": "ReadTimeout"
+    },
+    {
+      "source": "archive.org",
+      "book": "reasoning",
+      "query": "title:\"Advanced Introduction to Legal Reasoning\"",
+      "endpoint": "https://archive.org/advancedsearch.php",
+      "http_status": 200,
+      "bytes": 328,
+      "final_host": "archive.org",
+      "content_type": "application/json",
+      "response_file": "tmp\\other-libraries\\archive.org-reasoning-1.html",
+      "status": "catalog_response",
+      "count": 0,
+      "candidates": []
+    },
+    {
+      "source": "libgen.la",
+      "book": "reasoning",
+      "query": "9781789903157",
+      "endpoint": "https://libgen.la/index.php",
+      "status": "transport_error",
+      "error_type": "ReadTimeout"
+    }
+  ],
+  "verified_complete_pdfs": [
+    "reasoning-anna-download.json"
+  ],
+  "criterion": "下载、解析并核对正确版本整书后才计为成功",
+  "scope_note": "独立 HTTP 搜索结果与后续浏览器链路分开记录；整书成功来自后续实际下载，不表示前面的 HTTP 搜索成功。"
+}

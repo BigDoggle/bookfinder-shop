@@ -1,0 +1,102 @@
+{
+  "checked_on": "2026-10-17",
+  "results": [
+    {
+      "exact_title_candidates": [
+        {
+          "detail_path": "/md5/ca720410bb83c58f930a30e6e0947963",
+          "md5": "ca720410bb83c58f930a30e6e0947963",
+          "title": "Advanced Introduction to Legal Reasoning (Elgar Advanced Introductions series)"
+        }
+      ],
+      "expected_title": "Advanced Introduction to Legal Reasoning",
+      "explicit_no_results": false,
+      "http_status": 200,
+      "page_title": "9781789903157 - Search - Anna’s Archive",
+      "query": "9781789903157",
+      "similar_candidate_count": 0,
+      "similar_title_examples": [],
+      "verification_page": false
+    },
+    {
+      "exact_title_candidates": [
+        {
+          "detail_path": "/md5/d26e36bc3ccde297619a071f766897a9",
+          "md5": "d26e36bc3ccde297619a071f766897a9",
+          "title": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies"
+        }
+      ],
+      "expected_title": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies",
+      "explicit_no_results": false,
+      "http_status": 200,
+      "page_title": "Artificial Intelligence Legal Issues Policy Practical Strategies - Search - Anna’s Archive",
+      "query": "Artificial Intelligence Legal Issues Policy Practical Strategies",
+      "similar_candidate_count": 48,
+      "similar_title_examples": [
+        {
+          "detail_path": "/md5/3a91ee37f3957dd8c15d42f9579b4ec6",
+          "md5": "3a91ee37f3957dd8c15d42f9579b4ec6",
+          "title": "Teaching with AI: Practical Strategies to Integrate AI in the Classroom"
+        },
+        {
+          "detail_path": "/md5/a5b095f01a8bb8907ca0bd0af508509f",
+          "md5": "a5b095f01a8bb8907ca0bd0af508509f",
+          "title": "Practical AI Strategies Engaging With Generative AI In Education"
+        },
+        {
+          "detail_path": "/md5/1de66f1413b6a0d9bb4381eaed405ddb",
+          "md5": "1de66f1413b6a0d9bb4381eaed405ddb",
+          "title": "The Machine Learning Solutions Architect Handbook: Practical strategies and best practices on the ML lifecycle, system design, MLOps, and generative AI"
+        },
+        {
+          "detail_path": "/md5/331379d5bbfcef0d124834c2b87796ff",
+          "md5": "331379d5bbfcef0d124834c2b87796ff",
+          "title": "How to Make Money Online with Artificial Intelligence: Practical strategies for beginners who want to leverage AI to generate extra income."
+        },
+        {
+          "detail_path": "/md5/c7373caedc79507cf20c07f5ca2e7bfe",
+          "md5": "c7373caedc79507cf20c07f5ca2e7bfe",
+          "title": "Emerging Technologies: Research and Practical Applications;Artificial Intelligence and Society 5.0: Issues, Opportunities, and Challenges"
+        }
+      ],
+      "verification_page": false
+    },
+    {
+      "exact_title_candidates": [],
+      "expected_title": "Research Handbook on Intellectual Property Licensing",
+      "explicit_no_results": true,
+      "http_status": 200,
+      "page_title": "Research Handbook on Intellectual Property Licensing - Search - Anna’s Archive",
+      "query": "Research Handbook on Intellectual Property Licensing",
+      "similar_candidate_count": 50,
+      "similar_title_examples": [
+        {
+          "detail_path": "/md5/e84ed517a984e029d753f9876abdad54",
+          "md5": "e84ed517a984e029d753f9876abdad54",
+          "title": "Research Handbook on Intellectual Property Rights and Arbitration (Research Handbooks in Intellectual Property series)"
+        },
+        {
+          "detail_path": "/md5/0fcdd44cfa7cf390e894275d55cc09e2",
+          "md5": "0fcdd44cfa7cf390e894275d55cc09e2",
+          "title": "Research Handbook on Intellectual Property Rights and Inclusivity (Research Handbooks in Intellectual Property series)"
+        },
+        {
+          "detail_path": "/md5/d560136f4078319a1f2bd6a3be419349",
+          "md5": "d560136f4078319a1f2bd6a3be419349",
+          "title": "Research handbook on intellectual property and climate change"
+        },
+        {
+          "detail_path": "/md5/416b19130c97d734639de2b304527084",
+          "md5": "416b19130c97d734639de2b304527084",
+          "title": "Research Handbook on Intellectual Property Law and Competition Law"
+        },
+        {
+          "detail_path": "/md5/abd02a91542782a3986ba34684f5c63f",
+          "md5": "abd02a91542782a3986ba34684f5c63f",
+          "title": "Research Handbook on Intellectual Property and Investment Law (Research Handbooks in Intellectual Property series)"
+        }
+      ],
+      "verification_page": false
+    }
+  ]
+}

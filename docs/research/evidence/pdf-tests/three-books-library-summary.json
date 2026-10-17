@@ -1,0 +1,68 @@
+{
+  "checked_on": "2026-10-17",
+  "criterion": "正确图书和版本的完整 PDF，实际传输、解析、内容范围核对；EPUB与章节单列",
+  "verified_complete_native_pdfs": 1,
+  "verified_complete_epubs": 1,
+  "targets": [
+    {
+      "title": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies",
+      "ebook_isbn": "9781639054947",
+      "status": "complete_epub_downloaded_native_pdf_not_obtained",
+      "book_complete": true,
+      "native_pdf": false,
+      "file": "E:\\project\\找书商铺\\output\\epub\\Artificial_Intelligence_Legal_Issues_Policy_and_Practical_Strategies.epub",
+      "bytes": 1365586,
+      "sha256": "a306be6f83ad6fb065e7a22c4ec7255f05bcd31c5fb3355515a59bc85c3a68c0",
+      "evidence": [
+        "ai-epub-download.json",
+        "english-book-content-review.json",
+        "three-books-zlibrary-catalog.json",
+        "anna-browser-interface-search.json"
+      ]
+    },
+    {
+      "title": "Research Handbook on Intellectual Property Licensing",
+      "edition": "Second Edition",
+      "year": 2025,
+      "ebook_isbn": "9781839108747",
+      "status": "no_verified_complete_book",
+      "book_complete": false,
+      "native_pdf": false,
+      "causes": [
+        "no_exact_target_in_tested_ZLibrary_and_Anna_queries",
+        "UNIGE_full_book_requires_institution_login",
+        "Elgaronline_browser_requires_manual_verification",
+        "LibGen_search_unreachable_in_current_environment",
+        "Internet_Archive_exact_title_query_no_match"
+      ],
+      "downloaded_public_candidate": {
+        "pages": 5,
+        "scope": "introduction_only",
+        "evidence": "licensing-unige-introduction.json"
+      }
+    },
+    {
+      "title": "Advanced Introduction to Legal Reasoning",
+      "year": 2021,
+      "ebook_isbn": "9781789903157",
+      "status": "verified_complete_pdf",
+      "book_complete": true,
+      "native_pdf": true,
+      "file": "E:\\project\\找书商铺\\output\\pdf\\Advanced_Introduction_to_Legal_Reasoning.pdf",
+      "pages": 196,
+      "bytes": 1819045,
+      "sha256": "e3cdcafb332d1d873a9dd04705ab554b12c2dac3ffb9eb3f438f374673fc3a2a",
+      "evidence": [
+        "reasoning-anna-download.json",
+        "english-book-content-review.json",
+        "anna-browser-interface-search.json"
+      ]
+    }
+  ],
+  "limitations": [
+    "未穷尽互联网上所有站点；未取得不等于不存在。",
+    "未测试安娜书库会员快速 API；免费慢速链路只验证 .gl 一个匿名会话和一份完整 PDF。",
+    "LibGen 与 Nexus 连接失败不作为藏书缺失证据。",
+    "未绕过付费墙、人工验证、明确的文件限制或导出浏览器 Cookie。"
+  ]
+}

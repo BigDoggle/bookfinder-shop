@@ -1,0 +1,29 @@
+{
+  "requested_url": "https://farid.berkeley.edu/downloads/publications/aba24.pdf",
+  "http_file_complete": true,
+  "book_complete": false,
+  "http_status": 200,
+  "final_url": "https://hfarid.org/downloads/publications/aba24.pdf",
+  "content_type": "application/pdf",
+  "declared_length": "1492094",
+  "bytes": 1492094,
+  "pages": 26,
+  "encrypted": false,
+  "pdf_metadata": {
+    "/Author": "Cynthia H. Cwik",
+    "/CreationDate": "D:20240910111007-05'00'",
+    "/ModDate": "D:20240910112750-05'00'",
+    "/Producer": "ConvertAPI",
+    "/Title": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies"
+  },
+  "sha256": "3193ea30d1c5a450e1a391e66ba5b892131ec5e2aa1658424925df81e5f53361",
+  "checked_page_text_lengths": {
+    "1": 318,
+    "2": 1746,
+    "26": 3050
+  },
+  "local_path": "E:\\project\\找书商铺\\tmp\\pdfs\\ai-berkeley-chapter1.pdf",
+  "content_scope": "chapter_1_only",
+  "manual_review": "26 页文件包含封面、版权信息和 Hany Farid 撰写的第一章 Artificial Intelligence: A Primer for Legal Practitioners；不是 358 页整书。",
+  "elapsed_seconds": 14.078
+}

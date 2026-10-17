@@ -1,0 +1,93 @@
+[
+  {
+    "exact_title_candidates": [
+      {
+        "detail_path": "/md5/2d53febd653edd1181194b589490d699",
+        "md5": "2d53febd653edd1181194b589490d699",
+        "title": "国际组织(第二版)"
+      }
+    ],
+    "expected_title": "国际组织",
+    "explicit_no_results": false,
+    "http_status": 200,
+    "page_title": "国际组织 第二版 - Search - Anna’s Archive",
+    "query": "国际组织 第二版",
+    "similar_candidate_count": 49,
+    "similar_title_examples": [
+      {
+        "detail_path": "/md5/fde602614bea492aca138c369b158eed",
+        "md5": "fde602614bea492aca138c369b158eed",
+        "title": "ICAO Annex19_国际民用航空公约 附件 19-安全管理_第二版,2016年7月"
+      },
+      {
+        "detail_path": "/md5/47d6c3af12c95df1e9cbcea28c936bc6",
+        "md5": "47d6c3af12c95df1e9cbcea28c936bc6",
+        "title": "世界贸易组织及其多边贸易规则  第2版"
+      },
+      {
+        "detail_path": "/md5/288be40853f3f463fce1a4c5847cf5e7",
+        "md5": "288be40853f3f463fce1a4c5847cf5e7",
+        "title": "疾病和有关健康问题的国际统计分类：第十次修订本，第3卷，字母顺序索引  第2版"
+      },
+      {
+        "detail_path": "/md5/cbfb0f693e5e932e3918443b18344f5d",
+        "md5": "cbfb0f693e5e932e3918443b18344f5d",
+        "title": "国际海事组织 IMO第二十届大会部分决议"
+      },
+      {
+        "detail_path": "/md5/250b9bd34db71d4c293d68a967cd5ad0",
+        "md5": "250b9bd34db71d4c293d68a967cd5ad0",
+        "title": "国际海事组织  1974  SOLAS公约第二届缔约国大会和第六十三届海安全及第十八届大会通过的部分决议和通函"
+      }
+    ],
+    "verification_page": false
+  },
+  {
+    "exact_title_candidates": [
+      {
+        "detail_path": "/md5/2d53febd653edd1181194b589490d699",
+        "md5": "2d53febd653edd1181194b589490d699",
+        "title": "国际组织(第二版)"
+      },
+      {
+        "detail_path": "/md5/77fca5edb484e26fab831112b833c225",
+        "md5": "77fca5edb484e26fab831112b833c225",
+        "title": "国际组织"
+      }
+    ],
+    "expected_title": "国际组织",
+    "explicit_no_results": false,
+    "http_status": 200,
+    "page_title": "国际组织 郑启荣 - Search - Anna’s Archive",
+    "query": "国际组织 郑启荣",
+    "similar_candidate_count": 46,
+    "similar_title_examples": [
+      {
+        "detail_path": "/md5/3645285bf009ade72bb4a45d2f69833a",
+        "md5": "3645285bf009ade72bb4a45d2f69833a",
+        "title": "WDM丢失网络若干问题的研究"
+      },
+      {
+        "detail_path": "/md5/e33f53c7f07814c7a1a6c54c322d45b5",
+        "md5": "e33f53c7f07814c7a1a6c54c322d45b5",
+        "title": "秩序重构的组织社会学分析  以上海文广新闻传媒集团局部运行方式为案例的研究"
+      },
+      {
+        "detail_path": "/md5/74c2de4cc3a5abbaa009c38c03c1d9ee",
+        "md5": "74c2de4cc3a5abbaa009c38c03c1d9ee",
+        "title": "Guo Ji Jing Ji Zu Zhi Ci Dian Guo Ji Jing Ji Zu Zhi Ci Dian 国际经济组织词典"
+      },
+      {
+        "detail_path": "/md5/7a4239882e6f8ca39917309500fde524",
+        "md5": "7a4239882e6f8ca39917309500fde524",
+        "title": "国际比较与我国对策-中国社会主义市场经济的劳动就业和社会保障"
+      },
+      {
+        "detail_path": "/md5/344188b07d09b7d2cd4750a82c22f89d",
+        "md5": "344188b07d09b7d2cd4750a82c22f89d",
+        "title": "全国优秀教育教学论文集  上卷  第二分册"
+      }
+    ],
+    "verification_page": false
+  }
+]

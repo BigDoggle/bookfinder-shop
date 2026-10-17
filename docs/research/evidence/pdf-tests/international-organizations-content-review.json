@@ -1,0 +1,54 @@
+{
+  "reviewed_at": "2026-10-17T05:23:05.660821+00:00",
+  "local_path": "E:\\project\\找书商铺\\output\\pdf\\待核验\\国际组织_第二版_缺尾页.pdf",
+  "pdf_pages": 285,
+  "bytes": 54991846,
+  "md5": "2d53febd653edd1181194b589490d699",
+  "sha256": "c19657590613ee9dd6c1807c8b22b8eff3a9756fa36123f6e55f579f24a31e21",
+  "http_file_complete": true,
+  "book_complete": false,
+  "format": "pdf",
+  "scan_has_text_layer": false,
+  "cover_and_title_page_match": true,
+  "copyright_isbn": "9787040500974",
+  "copyright_edition": "2018年8月第2版",
+  "last_observed_printed_page": 276,
+  "toc_trailing_sections": [
+    {
+      "title": "人名译名对照表",
+      "printed_page": 277
+    },
+    {
+      "title": "后记",
+      "printed_page": 278
+    },
+    {
+      "title": "第二版后记",
+      "printed_page": 279
+    }
+  ],
+  "content_scope": "accepted_for_reading_nonessential_end_matter_ignored",
+  "evidence_pages": [
+    1,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    140,
+    280,
+    281,
+    282,
+    283,
+    284,
+    285
+  ],
+  "visual_evidence_folder": "research/pdf-tests/international-organizations-preview",
+  "anna_catalog_md5_matches": true,
+  "acceptance_status": "accepted",
+  "usable_for_reading": true,
+  "acceptance_basis": "user_review_2026-10-17",
+  "notify_missing_nonessential_end_matter": false
+}

@@ -1,0 +1,78 @@
+{
+  "file": "E:\\project\\找书商铺\\output\\pdf\\待核验\\国际组织_第二版_缺尾页.pdf",
+  "pages": 285,
+  "sample_text_characters": 0,
+  "expected_title": "国际组织",
+  "expected_edition": "第二版",
+  "text_signals": {
+    "title": null,
+    "edition": null,
+    "isbn_digits": null
+  },
+  "previews": [
+    {
+      "page": 1,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0001.png"
+    },
+    {
+      "page": 2,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0002.png"
+    },
+    {
+      "page": 3,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0003.png"
+    },
+    {
+      "page": 4,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0004.png"
+    },
+    {
+      "page": 5,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0005.png"
+    },
+    {
+      "page": 6,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0006.png"
+    },
+    {
+      "page": 7,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0007.png"
+    },
+    {
+      "page": 8,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0008.png"
+    },
+    {
+      "page": 9,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0009.png"
+    },
+    {
+      "page": 140,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0140.png"
+    },
+    {
+      "page": 280,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0280.png"
+    },
+    {
+      "page": 281,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0281.png"
+    },
+    {
+      "page": 282,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0282.png"
+    },
+    {
+      "page": 283,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0283.png"
+    },
+    {
+      "page": 284,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0284.png"
+    },
+    {
+      "page": 285,
+      "path": "E:\\project\\找书商铺\\research\\pdf-tests\\international-organizations-preview\\page-0285.png"
+    }
+  ]
+}

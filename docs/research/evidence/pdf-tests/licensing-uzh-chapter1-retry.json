@@ -1,0 +1,29 @@
+{
+  "requested_url": "https://www.ius.uzh.ch/dam/jcr%3Ac8c54e20-d3e9-4743-87bf-2689a048726b/Heinemann-Meier-chapter1.pdf",
+  "http_file_complete": true,
+  "book_complete": false,
+  "http_status": 200,
+  "final_url": "https://www.ius.uzh.ch/dam/jcr%3Ac8c54e20-d3e9-4743-87bf-2689a048726b/Heinemann-Meier-chapter1.pdf",
+  "content_type": "application/pdf;charset=UTF-8",
+  "declared_length": "564599",
+  "bytes": 564599,
+  "pages": 26,
+  "encrypted": false,
+  "pdf_metadata": {
+    "/CreationDate": "D:20250717102607Z",
+    "/Creator": "Adobe InDesign 19.3 (Windows)",
+    "/ModDate": "D:20251123093306+01'00'",
+    "/Producer": "Adobe PDF Library 17.0",
+    "/Trapped": "/False"
+  },
+  "sha256": "9a252722120e9f8caa45561a52b9415329b12ca7fb6713c605edab6416a2b834",
+  "checked_page_text_lengths": {
+    "1": 3499,
+    "2": 3737,
+    "26": 1015
+  },
+  "local_path": "E:\\project\\找书商铺\\tmp\\pdfs\\licensing-uzh-chapter1.pdf",
+  "content_scope": "chapter_1_only",
+  "manual_review": "26 页文件为 Andreas Heinemann 和 Giulia Mara Meier 撰写的第一章 Intellectual property licensing and competition law，包含第二版电子 ISBN 9781839108747；不是整书。",
+  "elapsed_seconds": 9.219
+}

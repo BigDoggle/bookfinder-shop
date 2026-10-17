@@ -1,0 +1,27 @@
+{
+  "checked_on": "2026-10-16",
+  "state": "failed",
+  "authenticated": true,
+  "books": [
+    {
+      "volume": "上册",
+      "isbn": "9787040592849",
+      "record_id": 121352854,
+      "title": "化工原理(第四版)上册",
+      "declared_bytes": 156909516,
+      "download_attempted": true,
+      "http_file_complete": false,
+      "book_complete": null,
+      "received_bytes": 49283072
+    }
+  ],
+  "origin": "https://zh.z-library.biz",
+  "phase": "stopped",
+  "message": "网络请求失败（RemoteProtocolError），未回显请求地址或凭据。",
+  "quota_before": {
+    "daily_limit": 10,
+    "downloads_used": 0,
+    "remaining": 10
+  },
+  "error_category": "RemoteProtocolError"
+}

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=75,<82"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bookfinder-shop"
+version = "0.1.0"
+description = "Book finding and fulfillment service"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+# 仅用于复现保留的实验；正式适配器落地时再声明运行依赖。
+experiments = [
+    "httpx==0.28.1",
+    "requests==2.34.2",
+    "pypdf==6.10.0",
+    "pypdfium2==5.14.0",
+    "Pillow==12.3.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

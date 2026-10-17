@@ -1,0 +1,82 @@
+{
+  "checked_on": "2026-10-16",
+  "verified_complete_target_books": 0,
+  "verified_downloaded_chapters_added": 2,
+  "user_supplied_source": {
+    "base_url": "https://zh.z-library.biz/",
+    "homepage_accessible": true,
+    "search_accessible": true,
+    "official_identity_independently_verified": false,
+    "login_used": false
+  },
+  "targets": [
+    {
+      "title": "化工原理（第四版）上册",
+      "isbn": "9787040592849",
+      "matched_author_publisher_edition": true,
+      "declared_format": "PDF",
+      "declared_size_mb": 149.64,
+      "status": "download_failed_http_503",
+      "download_attempts": 2,
+      "http_file_complete": false,
+      "book_complete": null,
+      "records": ["chemical-upper-fourth-retry.json", "chemical-upper-fourth-retry-2.json"]
+    },
+    {
+      "title": "化工原理（第四版）下册",
+      "isbn": "9787040604245",
+      "matched_author_publisher_edition": true,
+      "declared_format": "PDF",
+      "declared_size_mb": 68.87,
+      "status": "download_failed_http_503",
+      "http_file_complete": false,
+      "book_complete": null,
+      "record": "chemical-lower-fourth-retry.json"
+    },
+    {
+      "title": "Artificial Intelligence: Legal Issues, Policy, and Practical Strategies",
+      "candidate_publisher": "American Bar Association",
+      "candidate_year": 2024,
+      "declared_format": "EPUB",
+      "declared_size_mb": 1.30,
+      "status": "epub_candidate_only_no_verified_full_pdf",
+      "additional_source": "Berkeley/作者个人主页",
+      "additional_file_scope": "chapter_1_only",
+      "record": "ai-berkeley-chapter1-retry.json"
+    },
+    {
+      "title": "Research Handbook on Intellectual Property Licensing",
+      "edition": "Second edition",
+      "ebook_isbn": "9781839108747",
+      "status": "no_exact_match_on_user_source",
+      "title_search": "36 个相似结果，页面明确提示不完全匹配",
+      "ebook_isbn_search": "没有找到任何信息",
+      "other_sources": [
+        {"source": "UNIGE", "scope": "public_extract_only_full_book_requires_login"},
+        {"source": "UZH", "scope": "chapter_1_only", "record": "licensing-uzh-chapter1-retry.json"},
+        {"source": "Texas A&M", "scope": "metadata_and_doi_link_no_public_full_file_obtained"}
+      ]
+    },
+    {
+      "title": "Advanced Introduction to Legal Reasoning",
+      "authors": ["Larry Alexander", "Emily Sherwin"],
+      "candidate_year": 2021,
+      "declared_format": "PDF",
+      "declared_size_mb": 1.73,
+      "status": "download_disabled_copyright_complaint",
+      "exact_message": "因版权方投诉，本书无法下载",
+      "restriction_bypassed": false
+    }
+  ],
+  "other_connectivity_checks": [
+    {"source": "https://z-lib.pub/", "result": "browser_human_verification_not_completed"},
+    {"source": "https://z-lib.sk/", "result": "web_tool_open_failed"},
+    {"source": "https://annas-archive.org/", "result": "browser_ERR_CONNECTION_CLOSED"}
+  ],
+  "limits": [
+    "后续专项排查已确认：普通 HTTP 的 503 是站内入口的 JavaScript/Cookie 浏览器验证页；匿名浏览器得到 302 后又遇到客户端 inspector 阻断。详见 chemical-download-first-hop-diagnosis.json 与 chemical-download-browser-diagnosis.json。",
+    "搜索页声明的格式、大小和完整性不等于文件已验证。",
+    "Internet Archive 和 OAPEN 补充检索使用搜索引擎的站点限定查询，并非全量库内查询。",
+    "首轮 target-books-summary.json 保留历史结果，最新结论见本文件。"
+  ]
+}
