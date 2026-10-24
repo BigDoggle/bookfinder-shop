@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from azure_api import AzureError  # noqa: E402
+from configure_actions import federated_subject  # noqa: E402
 from publish_azure import MARKER, execution_result, publish  # noqa: E402
 
 COMMIT = "a" * 40
@@ -27,6 +28,19 @@ def result(state="Succeeded", code=0, proof=PROOF):
 
 
 class ActionsTests(unittest.TestCase):
+    def test_subject_uses_actual_immutable_or_classic_prefix(self):
+        for prefix in ["repo:owner@123/project@456", "repo:owner/project"]:
+            with self.subTest(prefix=prefix):
+                self.assertEqual(
+                    federated_subject({"use_default": True, "sub_claim_prefix": prefix}, "main"),
+                    prefix + ":ref:refs/heads/main",
+                )
+
+    def test_unknown_oidc_settings_are_not_guessed(self):
+        for settings in [{"use_default": False}, {"use_default": True}]:
+            with self.assertRaises(ValueError):
+                federated_subject(settings, "main")
+
     def test_provisioning_success_is_not_execution_success(self):
         self.assertIsNone(
             execution_result(
