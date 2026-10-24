@@ -8,9 +8,21 @@ version = "0.1.0"
 description = "Book finding and fulfillment service"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx>=0.28.1,<0.29",
+    "pydantic>=2.11,<3",
+    "psycopg[binary,pool]>=3.2,<4",
+    "mcp>=1.20,<2",
+    "portalocker>=3.2,<4",
+    "requests>=2.34.2,<3",
+    "pypdf>=6.10,<7",
+]
+
+[project.scripts]
+bookfinder = "bookfinder_shop.cli:main"
 
 [project.optional-dependencies]
+dev = ["ruff>=0.12,<1"]
 # 仅用于复现保留的实验；正式适配器落地时再声明运行依赖。
 experiments = [
     "httpx==0.28.1",
@@ -22,3 +34,13 @@ experiments = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+bookfinder_shop = ["books/migrations/*.sql"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

@@ -1,0 +1,34 @@
+{
+  "checked_at": "2026-10-24",
+  "scope": "发布包构建、锁定依赖安装、隔离目录中的控制器故障测试、只读候选预检及临时systemd健康检查；未切换正式worker，未运行独立PostgreSQL集成测试。",
+  "artifact": {
+    "release_id": "validation-b",
+    "sha256": "30af26a4e007ca1ab43f102524dadc1d4408698119922d648c14c0b2ef7cef33",
+    "source_sha256": "2aabad3e9185acc0bbef7518c1da375fa80337cf442a92a05344fba0d9b0e175",
+    "uncommitted_worktree": true
+  },
+  "windows_tests": {
+    "total": 65,
+    "passed": 30,
+    "skipped": 35,
+    "reason": "Linux发布控制器与SIGTERM测试，以及独立PostgreSQL测试跳过"
+  },
+  "linux_python": "3.12.3",
+  "linux_tests": {
+    "total": 65,
+    "passed": 39,
+    "skipped": 26,
+    "reason": "没有独立测试数据库，不使用生产数据库运行清理型测试"
+  },
+  "retained_download_boundary_tests": 17,
+  "linux_deployment_fault_tests": 8,
+  "locked_install": "passed",
+  "candidate_preflight": "passed",
+  "systemd_unit_verify": "passed",
+  "real_systemd_stable_health": "passed",
+  "stopped_heartbeat_rejected": true,
+  "production_pid_unchanged": true,
+  "temporary_directory_removed": true,
+  "production_release_switch": false,
+  "github_actions_configured": false
+}
