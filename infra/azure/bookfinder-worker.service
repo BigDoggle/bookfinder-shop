@@ -1,0 +1,26 @@
+[Unit]
+Description=Bookfinder download worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=bookfinder
+Group=bookfinder
+WorkingDirectory=@ROOT@/current
+EnvironmentFile=@CONFIG@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@ROOT@/current/venv/bin/bookfinder worker --storage-root @DATA@/files --runtime-dir @DATA@/runtime --release-file @ROOT@/current/release.json
+Restart=on-failure
+RestartSec=5
+# 先让当前任务结束；超过上限时由已有检查点与租约协议恢复。
+TimeoutStopSec=900
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=@DATA@
+
+[Install]
+WantedBy=multi-user.target
