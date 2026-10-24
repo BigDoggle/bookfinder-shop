@@ -47,7 +47,22 @@ def github_request(token, method, path, body=None):
         raise RuntimeError(f"GitHub 配置请求失败：HTTP {exc.code}") from None
 
 
+def federated_subject(settings, branch):
+    # 新仓库的默认前缀包含不可变 ID；读取真实设置，不能按仓库名猜测。
+    if settings.get("use_default") is not True:
+        raise ValueError("仓库使用自定义 OIDC 模板，需要先明确其主体规则")
+    prefix = settings.get("sub_claim_prefix")
+    if not isinstance(prefix, str) or not prefix.startswith("repo:"):
+        raise ValueError("GitHub 未返回可验证的 OIDC 主体前缀")
+    return prefix + ":ref:refs/heads/" + branch
+
+
 def configure(args):
+    token = github_token()
+    settings = github_request(
+        token, "GET", f"/repos/{args.repository}/actions/oidc/customization/sub"
+    )
+    subject = federated_subject(settings, args.branch)
     api = AzureAPI(args.subscription)
     group = f"/subscriptions/{args.subscription}/resourceGroups/{args.group}"
     vm = group + "/providers/Microsoft.Compute/virtualMachines/" + args.vm
@@ -79,7 +94,6 @@ def configure(args):
             },
         )
     properties = resource["properties"]
-    subject = f"repo:{args.repository}:ref:refs/heads/{args.branch}"
     federated = {
         "properties": {
             "issuer": "https://token.actions.githubusercontent.com",
@@ -147,7 +161,6 @@ def configure(args):
         "AZURE_VM_NAME": args.vm,
         "AZURE_LOCATION": args.location,
     }
-    token = github_token()
     existing = github_request(token, "GET", f"/repos/{args.repository}/actions/variables")
     names = {item["name"] for item in existing["variables"]}
     for name, value in variables.items():
