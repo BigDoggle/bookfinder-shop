@@ -106,6 +106,8 @@ sudo python3 /path/to/deploy.py recover
 
 发布会重新复用检查与构建流程；只有该阶段成功，发布阶段才获准请求 OIDC 令牌。Azure 身份仅信任该仓库 main 分支，无长期客户端密码；GitHub 私有仓库不必依赖环境审批功能。所有正式操作共用一个并发组，不自动取消已经运行的发布。
 
+OIDC 主体前缀从 GitHub 的仓库设置读取。新仓库的默认主体可能含账号和仓库的不可变 ID，不能根据显示名称拼接旧格式；自定义模板或无法读取的设置会停止配置，不猜测、更不关闭不可变主体保护。说明见 [GitHub OIDC 文档](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims)。
+
 首次配置由管理员在本地执行，沿用已登录 Azure CLI 与 Git 的 GitHub 凭据。传入 `--subscription`、`--repository`、`--group`、`--vm`、`--location`；非默认 Azure CLI 路径可通过 `AZURE_CLI` 指定。配置创建用户分配托管身份与联邦凭据，只把自定义角色分配到指定 VM，不授予 GitHub 订阅 Owner/Contributor，也不赋予数据库或网络管理权限。管理员角色定义的可分配范围和实际 VM 角色分配不是同一件事。
 
 仓库使用六个非秘密变量：`AZURE_CLIENT_ID`、`AZURE_TENANT_ID`、`AZURE_SUBSCRIPTION_ID`、`AZURE_RESOURCE_GROUP`、`AZURE_VM_NAME`、`AZURE_LOCATION`。书库密码、数据库密码和 SSH 私钥都不进入 GitHub。
