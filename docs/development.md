@@ -153,7 +153,7 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 ### 远程访问与测试
 
-远程运行需设置 `BOOKFINDER_CONSOLE_TOKEN`，再用 `--host` 显式监听指定地址，并通过 HTTPS 反向代理访问。页面“访问设置”填写的是控制台令牌，不是 DeepSeek Key；令牌只在浏览器当前会话保存，不放 URL。此控制台是单运营者入口，不是已经实现多租户登录的店铺系统。
+远程运行需设置 `BOOKFINDER_CONSOLE_TOKEN`。当前正式服务通过 Caddy 提供 HTTPS 入口，应用保持回环监听；实际入口及证书配置见[Azure 运行说明](../infra/azure/README.md)。其他环境需要直接监听指定地址时，再使用 `--host` 并配置 HTTPS 反向代理。页面“访问设置”填写的是工作台口令，不是 DeepSeek Key。登录成功后默认保持 30 天，再次打开页面并通过状态校验时续期 30 天；后台轮询不续期。固定口令不保存至 localStorage 或 sessionStorage，旧版已有会话口令会自动换取签名 Cookie 后清除。Cookie 为 HttpOnly、SameSite=Strict，HTTPS 下带 Secure，过期由服务端核验。更换服务器口令会使已签发登录失效，“退出登录”清除当前浏览器登录。此控制台是单运营者入口，不是买家多租户登录系统。
 
 本机完整测试使用一次性独立数据库，名字固定以 `bookfinder_test_agent_` 开头：
 

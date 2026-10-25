@@ -26,6 +26,6 @@
       <div class="inspector-footer">运行日志写入服务端 events.jsonl<br>不展示 API Key、账号凭据或模型推理</div>
     </aside>
   </div>
-  <dialog id="access-dialog"><form id="access-form"><h2>调试台访问设置</h2><p>远程访问时填写控制台令牌。<br>这里不填写 DeepSeek API Key。</p><label for="console-token">控制台访问令牌</label><input id="console-token" type="password" autocomplete="off"><div class="dialog-actions"><button id="close-dialog" type="button" class="quiet">取消</button><button type="submit">连接</button></div></form></dialog>
+  <dialog id="access-dialog"><form id="access-form"><h2>调试台访问设置</h2><p>填写工作台口令后，默认保持登录 30 天。<br>再次访问自动续期；这里不填写 DeepSeek API Key。</p><label for="console-token">控制台访问令牌</label><input id="console-token" type="password" autocomplete="off"><div class="dialog-actions"><button id="logout" type="button" class="quiet">退出登录</button><button id="close-dialog" type="button" class="quiet">取消</button><button type="submit">连接</button></div></form></dialog>
   <dialog id="history-dialog"><h2>历史会话</h2><div id="history-list" class="history-list"></div><div class="dialog-actions"><button id="close-history" class="quiet">关闭</button></div></dialog>
 </body></html>

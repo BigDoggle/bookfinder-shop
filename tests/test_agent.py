@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 from deepagents.backends import StateBackend
@@ -22,6 +22,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import PrivateAttr
 from test_repository import PostgresTestCase
 
+from bookfinder_shop.agent.auth import COOKIE_NAME, SESSION_SECONDS, issue_session, valid_session
 from bookfinder_shop.agent.harness import ALLOWED, DurableSummary, RunContext, build_harness
 from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.service import AgentService
@@ -70,6 +71,17 @@ def tool_call(name, args, call_id="call-1"):
 
 
 class LogTests(unittest.TestCase):
+    def test_console_session_expiration_tampering_and_key_rotation(self):
+        value = issue_session("test-console-secret", now=1000)
+        self.assertTrue(valid_session(value, "test-console-secret", now=1000))
+        self.assertTrue(valid_session(value, "test-console-secret", now=1000 + SESSION_SECONDS - 1))
+        self.assertFalse(valid_session(value, "test-console-secret", now=1000 + SESSION_SECONDS))
+        self.assertFalse(valid_session(value, "rotated-console-secret", now=1000))
+        self.assertFalse(valid_session(value + "tampered", "test-console-secret", now=1000))
+        self.assertNotIn("test-console-secret", value)
+        for invalid in ("bad", "1.nonce.签名", "x.nonce.signature"):
+            self.assertFalse(valid_session(invalid, "test-console-secret", now=0))
+
     def test_tool_runtime_context_has_no_secret_configuration(self):
         from dataclasses import asdict
 
@@ -381,6 +393,52 @@ class AgentDatabaseTests(PostgresTestCase):
                 403,
             )
             self.assertIn("找书工作台", client.get("/").text)
+
+    def test_console_cookie_survives_client_restart_renews_and_logs_out(self):
+        settings = replace(
+            self.settings, log_root=Path(self.temp.name), console_token="console-test"
+        )
+
+        def factory(config, repo, books, telemetry, saver):
+            return build_harness(
+                config, repo, books, telemetry, saver, model=model(AIMessage(content="好的"))
+            )
+
+        app = create_app(settings, graph_factory=factory, books_override=self.books)
+        options = {
+            "backend_options": {"loop_factory": asyncio.SelectorEventLoop},
+            "base_url": "https://testserver",
+        }
+        with TestClient(app, **options) as client:
+            self.assertEqual(client.post("/api/auth/session").status_code, 401)
+            with patch("bookfinder_shop.agent.auth.time.time", return_value=1000):
+                response = client.post(
+                    "/api/auth/session", headers={"Authorization": "Bearer console-test"}
+                )
+            self.assertEqual(response.status_code, 200)
+            header = response.headers["set-cookie"]
+            for flag in ("HttpOnly", "Secure", "SameSite=strict", "Max-Age=2592000"):
+                self.assertIn(flag, header)
+            self.assertNotIn("console-test", header)
+            saved = client.cookies.get(COOKIE_NAME)
+
+        # 新建浏览器客户端，只恢复持久 Cookie，不带固定口令仍能访问。
+        with TestClient(app, **options) as client:
+            client.cookies.set(COOKIE_NAME, saved, domain="testserver.local", path="/")
+            with patch("bookfinder_shop.agent.auth.time.time", return_value=2000):
+                response = client.get("/api/status")
+            self.assertEqual(response.status_code, 200)
+            renewed = client.cookies.get(COOKIE_NAME)
+            self.assertTrue(valid_session(renewed, "console-test", now=1000 + SESSION_SECONDS))
+            with patch("bookfinder_shop.agent.auth.time.time", return_value=2001):
+                self.assertEqual(
+                    client.post(
+                        "/api/conversations", headers={"Origin": "https://other.invalid"}
+                    ).status_code,
+                    403,
+                )
+                self.assertEqual(client.delete("/api/auth/session").status_code, 200)
+            self.assertEqual(client.get("/api/status").status_code, 401)
 
     def test_paused_conversation_does_not_commit_reply(self):
         seq = self.repo.receive(self.cid, "one", "找书")["seq"]
