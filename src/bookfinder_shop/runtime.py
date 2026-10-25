@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -90,6 +91,11 @@ class WorkerRuntime:
 
 def check_runtime(storage_root: Path, release_file: Path, worker_pid: int | None = None):
     metadata = json.loads(release_file.read_text("utf-8"))
+    if "agent" in metadata.get("components", []):
+        # 预检只验证必要配置；模型联网调用由发布后的限量验收单独执行。
+        from .agent.settings import Settings
+
+        Settings.from_env()
     ZLibraryCredentials(
         origin=os.environ["ZLIBRARY_ORIGIN"],
         email=os.environ["ZLIBRARY_EMAIL"],
@@ -125,7 +131,18 @@ def check_runtime(storage_root: Path, release_file: Path, worker_pid: int | None
             or (value["state"] == "idle" and value["last_poll_at"] is None)
         ):
             raise ValueError("worker 心跳与当前发布不符")
+        if "agent" in metadata.get("components", []):
+            check_agent_http(worker_pid, metadata["release_id"])
     return {"status": "ok", "release_id": metadata["release_id"], "pid": worker_pid}
+
+
+def check_agent_http(pid, release_id):
+    # 不使用代理环境访问回环地址，避免健康探针意外走公网代理。
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open("http://127.0.0.1:8765/healthz", timeout=5) as response:
+        value = json.loads(response.read(4096))
+    if value != {"status": "ok", "pid": pid, "release_id": release_id}:
+        raise ValueError("Agent HTTP 服务与当前发布不符")
 
 
 def main():

@@ -408,7 +408,7 @@ def main():
 
                     account = pwd.getpwnam("bookfinder")
                     args.data.mkdir(parents=True, exist_ok=True)
-                    for name in ("files", "runtime"):
+                    for name in ("files", "runtime", "logs"):
                         folder = args.data / name
                         if folder.is_symlink():
                             raise DeploymentError("业务目录不能是符号链接")

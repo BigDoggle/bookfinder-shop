@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 from typing import Protocol
@@ -31,6 +32,18 @@ class StdioMCPCaller:
         self.timeout_seconds = timeout_seconds
 
     async def call(self, name: str, arguments: dict) -> dict:
+        if sys.platform == "win32" and not isinstance(
+            asyncio.get_running_loop(), asyncio.ProactorEventLoop
+        ):
+            # Web 的异步 PostgreSQL 使用 Selector，MCP 子进程在独立 Proactor 中执行。
+            return await asyncio.to_thread(self._windows_call, name, arguments)
+        return await self._call(name, arguments)
+
+    def _windows_call(self, name, arguments):
+        with asyncio.Runner(loop_factory=asyncio.ProactorEventLoop) as runner:
+            return runner.run(self._call(name, arguments))
+
+    async def _call(self, name: str, arguments: dict) -> dict:
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
 
