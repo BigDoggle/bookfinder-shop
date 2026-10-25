@@ -14,6 +14,12 @@ def dependency_digest(root):
     return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
 
 
+def build_digest(root):
+    # 指纹描述文本内容，避免 Windows 的 CRLF 使 Linux 拒绝同一份锁文件。
+    content = (root / "requirements/build.in").read_text("utf-8")
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     for name, source, options, digest in (
@@ -27,7 +33,7 @@ def main():
             "build",
             "requirements/build.in",
             ["--universal"],
-            hashlib.sha256((root / "requirements/build.in").read_bytes()).hexdigest(),
+            build_digest(root),
         ),
     ):
         target = root / f"requirements/{name}.lock"

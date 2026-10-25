@@ -1,6 +1,6 @@
 # 本地开发
 
-当前已接通搜索、任务准备、后台下载、断点恢复、文件发布、内容验收、状态查询和文件复用。下载和自动检查完成后进入 `NEEDS_REVIEW`；经内容验收后才进入 `SUCCEEDED`。当前正式下载来源为 Z-Library，文件检查支持 PDF；libgen-mcp 只接入搜索，Anna 浏览器下载尚未迁入正式模块。店铺、Agent 会话和网盘交付另行接入。
+当前已接通搜索、任务准备、后台下载、断点恢复、文件发布、内容验收、状态查询和文件复用。下载和自动检查完成后进入 `NEEDS_REVIEW`；经内容验收后才进入 `SUCCEEDED`。当前正式下载来源为 Z-Library，文件检查支持 PDF；libgen-mcp 只接入搜索，Anna 浏览器下载尚未迁入正式模块。Agent 测试聊天入口、PG 会话记忆和后台通知已实现，使用方式见下文；店铺、支付和网盘交付后续接入。
 
 ## 安装与验证
 
@@ -104,3 +104,61 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 `scripts/validate_chemical.py` 使用已有加密配置验证《化工原理》第四版上下册；通过 `scripts/test_postgres.py --run-script` 在临时数据库执行，文件和报告保留在 `var/runs/chemical-validation`。此操作会实际请求书库文件并占用下载额度，不属于默认测试。脚本先生成抽查页并等待本机 `review.json`，提交基于页面的实际结论后，再验证并发复用与安全导出。
 
 本次上册的实际传输经历进程中断，保留 48,758,784 字节，重新取址后收到匹配的 206 并继续完成。为重启临时测试实例而恢复了其脱敏作业快照；生产数据库丢失恢复不在此次验证范围。上下册已完成阅读抽查和验收，每册的 16 个后续准备调用返回相同文件编号，最终只有两个下载任务、两个正式文件资产。原始报告见运行目录，脱敏摘要见[worker 验证证据](research/evidence/worker-live-validation.json)。
+
+## Agent 聊天调试台
+
+入口为 `bookfinder-console` 或 `python -m bookfinder_shop.agent.web`。安装 `pip install -e ".[dev,experiments]"` 后，设置 `BOOKFINDER_DATABASE_URL` 和 `API_KEY_DEEPSEEK` 再启动。会话表位于 `agent`，官方检查点位于 `agent_checkpoints`；请使用本地开发库，不将开发控制台连接到正式库做清理测试。业务规则见[Agent 设计](design/agent-design.md)。
+
+| 配置 | 作用 / 默认值 |
+| --- | --- |
+| `API_KEY_DEEPSEEK` | 当前环境的模型 Key；本地与服务器分别配置，不回退到其他环境 |
+| `DEEPSEEK_MODEL` | 默认 `deepseek-flash` |
+| `DEEPSEEK_BASE_URL` | 默认 DeepSeek 官方 HTTPS 接口 |
+| `BOOKFINDER_DATABASE_URL` | 当前环境的专用数据库连接串 |
+| `BOOKFINDER_STORAGE_ROOT` | 默认 `var/bookfinder`；与负责下载的 worker 保持一致 |
+| `BOOKFINDER_LOG_ROOT` | 默认 `var/logs/agent` |
+| `BOOKFINDER_LOG_LEVEL` | 默认 `INFO` |
+| `BOOKFINDER_CONSOLE_TOKEN` | 远程调试台的访问令牌；默认仅允许本机访问 |
+| `BOOKFINDER_RUN_WORKER` | `1` 启用同进程后台下载；默认关闭，可复用独立 worker |
+| `BOOKFINDER_INPUT_TOKENS` | 输入预算，默认 32000；按模型实际能力配置 |
+| `BOOKFINDER_AGENT_CONCURRENCY` | 不同会话并发上限，默认 4 |
+| `BOOKFINDER_MAX_MODEL_CALLS` / `BOOKFINDER_MAX_TOOL_CALLS` | 单轮上限默认 12 / 24，摘要模型调用也计数 |
+| `BOOKFINDER_RUN_TIMEOUT` | 单轮总时限，默认 180 秒 |
+
+成本保护目前是调用次数、累计 token 和执行时限，不是按美元计价的账户硬限额。业务上下文有独立大小上限；模型每轮最多加载最近 20 个事项视图，历史仍可回读。对话期间可继续发消息，不设置固定等待窗口。
+
+### 本机 Windows 启动
+
+当前机器已建立独立 WSL `12/bookfinder` 开发集群，端口 55432，数据库 `bookfinder_agent_dev`，未使用云端数据库。凭据由 DPAPI 保存在 `.local/agent-database.dpapi`，仅当前 Windows 用户能解密；不要复制成服务器配置。此环境使用 PostgreSQL 12，正式及 CI 仍使用 PostgreSQL 16。
+
+```powershell
+.\scripts\start_agent_local.ps1
+```
+
+访问 `http://127.0.0.1:8765`。启动器沿用现有 `API_KEY_DEEPSEEK`，载入本机已有书库配置及 MCP 路径，开启开发库的后台下载 worker，并保持 WSL 驻留。关闭控制台时停止接新工作，下载 worker 完成本次尝试后退出。再次启动会恢复历史和待处理输入；不把这套 WSL 配置当成通用云端部署脚本。
+
+其他机器使用自己的 PostgreSQL 连接串，或显式准备同名 WSL 开发集群后运行 `scripts/setup_agent_local.py` 初始化开发角色并加密保存配置；该脚本不会安装 PostgreSQL 或创建 WSL 集群。已有加密配置不覆盖，文件丢失时不要在仍有其他使用者的环境中重置开发角色密码。
+
+页面支持：新建/恢复会话、运行中连续发送、暂停/恢复自动处理、候选确认按钮、事项查看及手动刷新文件状态。宽屏展示会话列表和独立调试栏；窄屏通过顶部“调试信息”展开。调试栏包含工具结果和内部状态，是店主测试入口，不作为买家页面发布。图片封面获取与上传输入尚未接入，当前使用书目卡片确认，不伪造封面。
+
+正文验收仍使用现有 `bookfinder inspect-job` / `review` 管理入口；`NEEDS_REVIEW` 不会自动变成可交付，Agent 不具有批准验收工具。支付、平台消息回执和网盘链接尚未实现。
+
+### 日志与问题定位
+
+日志为 `BOOKFINDER_LOG_ROOT/events.jsonl`，按 10 MB 轮转，最多保留 5 个旧文件。通过 `conversation_id`、`run_id`、工具调用编号、事项编号和任务编号关联，记录输入接收、吸收、模型调用与用量、工具结果与耗时、摘要/归档、回复提交、重试和异常。
+
+不记录用户消息正文、模型提示词、推理、密钥、密码、Cookie 或下载签名地址。异常保存类型、HTTP 状态、SQLSTATE 及文件/函数/行号，不记录可能携带连接串的异常原文和局部变量。模型 Key 和数据库连接串也不放进可被工具序列化的 RunContext。文件目录应仅允许运营人员访问，日志中的书目与内部编号同样不适合公开。
+
+页面调试事件是当前服务进程的有界缓冲；重启前的完整记录查看滚动日志。聊天和事项由 PG 保存，刷新不会丢失。执行失败会有限重试，连续三次失败后停止自动调度；修复原因后可通过暂停/恢复重置，或发送新消息继续。
+
+### 远程访问与测试
+
+远程运行需设置 `BOOKFINDER_CONSOLE_TOKEN`，再用 `--host` 显式监听指定地址，并通过 HTTPS 反向代理访问。页面“访问设置”填写的是控制台令牌，不是 DeepSeek Key；令牌只在浏览器当前会话保存，不放 URL。此控制台是单运营者入口，不是已经实现多租户登录的店铺系统。
+
+本机完整测试使用一次性独立数据库，名字固定以 `bookfinder_test_agent_` 开头：
+
+```powershell
+.\.venv\Scripts\python.exe scripts/test_agent_local.py
+```
+
+需要 WSL 开发集群正在运行，可在控制台运行期间执行。脚本只删除自己本次创建的测试库，不清理开发库。无本机 WSL 时仍可用现有 `scripts/test_postgres.py`，或向测试进程注入专用 `BOOKFINDER_TEST_DSN`。测试替身模型不消耗真实 Key，真实 DeepSeek 联调记录保存在被忽略的 `var/runs/agent-live`。

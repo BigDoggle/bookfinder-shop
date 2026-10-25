@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>找书工作台 · Agent Console</title>
+  <link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="/"><span class="brand-icon">书</span><strong>找书工作台</strong><span class="tag">Agent Console</span></a>
+    <div class="top-actions"><span id="connection" class="connection">连接中</span><button id="history" class="quiet">历史</button><button id="quick-new" class="quiet">新会话</button><button id="toggle-debug" class="quiet">调试信息</button><button id="access" class="quiet">访问设置</button></div>
+  </header>
+  <div class="workspace">
+    <aside class="sidebar"><div class="section-heading"><span>测试会话</span><span id="session-count">0</span></div>
+      <button id="new-chat" class="new-chat">＋ 新建会话</button><nav id="conversations" aria-label="会话列表"></nav>
+      <div class="sidebar-footer"><span class="dot"></span><span id="model">DeepSeek</span><small>持久会话 · PostgreSQL</small></div>
+    </aside>
+    <main class="chat"><div class="chat-heading"><div><h1 id="title">开始一次找书对话</h1><p id="subtitle">真实模型与找书工具，内部执行信息独立展示</p></div><button id="pause" class="quiet" disabled>暂停自动处理</button></div>
+      <div id="messages" class="messages" aria-live="polite"><section class="welcome"><span class="welcome-mark">找</span><h2>从一本书开始</h2><p>输入书名、版次或 ISBN，测试客服如何理解需求。<br>处理中也可以继续补充消息。</p><div class="suggestions"><button data-prompt="帮我找天津大学《化工原理》第四版，上下册 PDF">化工原理 · 第四版</button><button data-prompt="帮我找《国际组织》第二版">国际组织 · 第二版</button></div></section></div>
+      <div id="activity" class="activity" role="status">等待输入</div>
+      <form id="composer" class="composer"><textarea id="input" rows="2" maxlength="8000" aria-label="发送给客服的消息" placeholder="输入找书需求，也可以在处理中继续补充…"></textarea><div class="composer-bottom"><span>Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送 ↑</button></div></form>
+      <div id="error" class="error" role="alert"></div>
+    </main>
+    <aside class="inspector"><div class="inspector-heading"><h2>执行观察</h2><span class="tag">仅调试可见</span></div><div class="tabs" role="tablist"><button id="tab-events" class="selected" role="tab" aria-selected="true">事件日志</button><button id="tab-items" role="tab" aria-selected="false">找书事项</button></div>
+      <div class="metrics"><div><span id="metric-model">0</span><small>模型调用</small></div><div><span id="metric-tools">0</span><small>工具调用</small></div><div><span id="metric-errors">0</span><small>异常</small></div></div>
+      <div id="events" class="events"><p class="empty">运行后在这里查看模型与工具事件、耗时和安全诊断信息。</p></div><div id="items" class="items" hidden></div>
+      <div class="inspector-footer">运行日志写入服务端 events.jsonl<br>不展示 API Key、账号凭据或模型推理</div>
+    </aside>
+  </div>
+  <dialog id="access-dialog"><form id="access-form"><h2>调试台访问设置</h2><p>远程访问时填写控制台令牌。<br>这里不填写 DeepSeek API Key。</p><label for="console-token">控制台访问令牌</label><input id="console-token" type="password" autocomplete="off"><div class="dialog-actions"><button id="close-dialog" type="button" class="quiet">取消</button><button type="submit">连接</button></div></form></dialog>
+  <dialog id="history-dialog"><h2>历史会话</h2><div id="history-list" class="history-list"></div><div class="dialog-actions"><button id="close-history" class="quiet">关闭</button></div></dialog>
+</body></html>

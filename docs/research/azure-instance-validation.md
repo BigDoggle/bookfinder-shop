@@ -1,10 +1,18 @@
 # Azure 实例与下载链路验证
 
-验证日期：2026-10-24。此前的 [地域网络初筛](azure-network-check.md) 使用公共探针；本次使用自己的 Azure 虚拟机。
+基础设施与下载验证：2026-10-24；正式发布与运行复查：2026-10-25。本文汇总地域选择依据和自有 Azure 实例上的验证结果。
 
 ## 当前结论
 
-日本东部已实际创建虚拟机，正式书源适配器的登录、搜索、文件取址、完整 PDF 下载和断点续传验证通过。托管 PostgreSQL 已创建，TLS 连接、业务表初始化通过，下载 worker 已作为 systemd 服务启动。Agent、店铺消息入口和网盘交付尚未上线，不能把本次基础设施验证视为完整商铺服务上线。
+日本东部已实际创建虚拟机，正式书源适配器的登录、搜索、文件取址、完整 PDF 下载和断点续传验证通过。托管 PostgreSQL 已创建，TLS 连接、业务表初始化通过，下载 worker 已通过 GitHub Actions 正式发布，并通过运行健康复查。Agent、店铺消息入口和网盘交付尚未上线，不能把基础设施与发布验证视为完整商铺服务上线。
+
+## 地域与规格选择依据
+
+创建前核查时，学生订阅允许日本东部、韩国中部、马来西亚西部、印度中部和阿联酋北部；香港和新加坡不在该次白名单内。日本东部的 x64 `Standard_B2ats_v2` 在可用区 2 未列出订阅限制，地域与系列 vCPU 配额足够；`Standard_B1s` 则返回 `NotAvailableForSubscription`。最终容量以本次实际创建成功为依据，不把旧配额作为未来创建保证。
+
+Globalping 的日本与韩国 Microsoft 网络探针均能到达 Z-Library EAPI、Anna 和百度网盘入口，但 Z-Library 首页返回浏览器验证页，Anna 搜索受到防护拦截。其他地域样本并非 Azure 实例，因此只用于初筛，不能代替真实登录、下载或上传验证。原始公开探针记录在 `var/runs/deployment-research/network/`，创建前的规格与配额响应在同级 `availability/`。
+
+已注册 `Microsoft.Compute` 和 `Microsoft.DBforPostgreSQL`。PostgreSQL 显式选择 B1ms、32GB，避免接口默认 B2s；免费权益、订阅限制、配额和现场容量分别核查，费用按实际配套资源核算。
 
 ## 实际创建的资源
 
@@ -68,11 +76,19 @@ SSH 管理连通性仍需单独修复。Run Command 可用于当前管理，但�
 
 管理员账号用于初始化，随机密码以开发机 DPAPI 保存；云端常驻 worker 使用独立应用账号。书源与应用数据库配置保存在 root 所有、权限 600 的 `/etc/bookfinder/worker.env`，不在源码或命令行中。数据库初始化的一次性传输密钥和密文会在初始化脚本退出时清理。
 
-常驻服务为 `bookfinder-worker.service`，非 root 用户运行、开机启动、失败重启。代码位于 `/opt/bookfinder/app`，业务文件位于 `/var/lib/bookfinder/files`。管理方式和当前未实现范围见 [运行说明](../../infra/azure/README.md)。本次没有提交实际业务作业到该常驻 worker；真实书源下载由前述独立探针完成，不能把两项验证合称为完整云端业务作业验收。
+常驻服务为 `bookfinder-worker.service`，非 root 用户运行、开机启动、失败重启。正式代码由 `/opt/bookfinder/current` 指向版本目录，业务文件位于 `/var/lib/bookfinder/files`。首次部署使用的 `/opt/bookfinder/app` 和原虚拟环境保留为回退目标，不手工删除。管理方式和当前未实现范围见 [运行说明](../../infra/azure/README.md)。基础设施验证未向该 worker 提交真实业务作业；前述下载由独立探针完成。
 
 启动复查发现两项部署配置问题：严格 umask 导致虚拟环境目录不可被运行用户访问；libpq 默认客户端证书路径又与 `ProtectHome=true` 冲突。已将代码读取与执行权授予应用组，并显式配置 `sslcertmode=disable`；服务器验证仍为 `verify-full`，秘密配置权限保持不变。最终进程验收应依据修复后持续运行检查，不能只采信首次启动的 active 状态。
 
 修复后两次回查为同一进程，`active/running`、`NRestarts=0`，空闲内存约 42MiB。此时两张业务表均为 0 条记录，没有伪造已执行的业务任务；空闲内存不代表下载、PDF 检查或后续 Agent 的峰值内存。
+
+## 正式发布验收
+
+2026-10-25，用户手动触发 [Production release](https://github.com/BigDoggle/bookfinder-shop/actions/runs/40167292107)，选择 `deploy`。检查和构建通过，72 项正式测试及 17 项实验边界测试全部成功；PostgreSQL 测试使用 CI 临时数据库。
+
+GitHub OIDC 登录、发布包传输与校验、候选预检和正式切换成功。发布版本为 `gh-1ef0ab37d3b0-40167292107-1`，对应提交 `1ef0ab37d3b0352e0796cbda3a801df9d6ebbcd7`，原布局记录为上一版本。
+
+发布后独立回查确认该版本实际运行：worker 为 `active/running`、自动重启次数为 0，版本与进程心跳匹配、数据库连接和必需字段检查通过、文件目录可写，没有未完成发布事务。本次未重新执行真实找书任务，也未实际执行回退；后续线上状态需重新查询，不能用本次记录代替持续监控。发布与恢复操作见 [部署说明](../deployment.md)。
 
 ## 证据
 

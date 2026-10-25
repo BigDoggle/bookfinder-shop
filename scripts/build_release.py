@@ -12,7 +12,7 @@ import tempfile
 import venv
 from pathlib import Path
 
-from lock_dependencies import dependency_digest
+from lock_dependencies import build_digest, dependency_digest
 
 
 def git(root, *args):
@@ -30,7 +30,7 @@ def build(root, identifier, output, allow_dirty=False):
         raise ValueError("工作区有未提交内容；请先提交，验证包可显式使用 --allow-dirty")
     for name, digest in (
         ("runtime", dependency_digest(root)),
-        ("build", hashlib.sha256((root / "requirements/build.in").read_bytes()).hexdigest()),
+        ("build", build_digest(root)),
     ):
         header = (root / f"requirements/{name}.lock").read_text("utf-8").splitlines()[0]
         if header != "# dependency-spec-sha256: " + digest:
@@ -48,7 +48,9 @@ def build(root, identifier, output, allow_dirty=False):
         paths += [
             p
             for p in (root / "src/bookfinder_shop").rglob("*")
-            if p.is_file() and p.suffix in {".py", ".sql"} and "__pycache__" not in p.parts
+            if p.is_file()
+            and p.suffix in {".py", ".sql", ".html", ".css", ".js"}
+            and "__pycache__" not in p.parts
         ]
         digest = hashlib.sha256()
         for path in sorted(paths):
@@ -106,6 +108,7 @@ def build(root, identifier, output, allow_dirty=False):
             "release_id": identifier,
             "python": "3.12",
             "platform": "linux-x86_64",
+            "components": ["worker", "agent"],
             "wheel": wheel.name,
             "git": {"commit": git(root, "rev-parse", "HEAD"), "dirty": dirty},
             "source_sha256": digest.hexdigest(),
