@@ -1,0 +1,253 @@
+"""会话业务记录；短事务不跨模型或书库网络请求。"""
+
+from importlib.resources import files
+from uuid import UUID, uuid4, uuid5
+
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+
+class AgentRepository:
+    def __init__(self, pool):
+        self.pool = pool
+
+    def query(self, sql, params=(), *, one=False):
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql, params)
+            return cur.fetchone() if one else cur.fetchall() if cur.description else []
+
+    def initialize(self):
+        with self.pool.connection() as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(836157202)")
+            conn.execute(
+                files(__package__).joinpath("schema.sql").read_text("utf-8"), prepare=False
+            )
+
+    def create(self):
+        return self.query(
+            "INSERT INTO agent.conversations(id) VALUES (%s) RETURNING *", (uuid4(),), one=True
+        )
+
+    def conversation(self, cid):
+        row = self.query("SELECT * FROM agent.conversations WHERE id=%s", (cid,), one=True)
+        if not row:
+            raise LookupError("会话不存在")
+        return row
+
+    def conversations(self):
+        return self.query("SELECT * FROM agent.conversations ORDER BY created_at DESC LIMIT 100")
+
+    def receive(self, cid, external_id, content, kind="user"):
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            # 与最终回复提交使用同一行锁，定义消息到达与发送提交的先后顺序。
+            if not cur.execute(
+                "SELECT id FROM agent.conversations WHERE id=%s FOR UPDATE", (cid,)
+            ).fetchone():
+                raise LookupError("会话不存在")
+            row = cur.execute(
+                "INSERT INTO agent.inbox(conversation_id,external_id,kind,content) "
+                "VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
+                (cid, external_id, kind, content),
+            ).fetchone()
+            if row and kind == "user":
+                cur.execute(
+                    "UPDATE agent.conversations SET failure_count=0,retry_at=NULL,"
+                    "last_error=NULL,title=CASE WHEN title='新会话' THEN %s ELSE title END "
+                    "WHERE id=%s",
+                    (content[:28], cid),
+                )
+            return row
+
+    def pending(self, cid, after):
+        return self.query(
+            "SELECT * FROM agent.inbox WHERE conversation_id=%s AND seq>%s ORDER BY seq LIMIT 100",
+            (cid, after),
+        )
+
+    def history(self, cid):
+        # 页面加载近期窗口，不把整个长期会话一次性搬入浏览器。
+        return list(
+            reversed(
+                self.query(
+                    "SELECT * FROM agent.inbox WHERE conversation_id=%s AND kind='user' "
+                    "ORDER BY seq DESC LIMIT 200",
+                    (cid,),
+                )
+            )
+        )
+
+    def latest(self, cid):
+        return self.query(
+            "SELECT COALESCE(MAX(seq),0) AS seq FROM agent.inbox WHERE conversation_id=%s",
+            (cid,),
+            one=True,
+        )["seq"]
+
+    def message(self, cid, seq):
+        return self.query(
+            "SELECT * FROM agent.inbox WHERE conversation_id=%s AND seq=%s", (cid, seq), one=True
+        )
+
+    def items(self, cid):
+        return self.query(
+            "SELECT * FROM agent.items WHERE conversation_id=%s ORDER BY updated_at", (cid,)
+        )
+
+    def item(self, cid, iid):
+        row = self.query(
+            "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s", (iid, cid), one=True
+        )
+        if not row:
+            raise LookupError("事项不属于当前会话")
+        return row
+
+    def save_search(self, cid, op, expected, candidates, iid=None, revision=None):
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            if iid:
+                row = cur.execute(
+                    "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s FOR UPDATE",
+                    (iid, cid),
+                ).fetchone()
+                if not row or row["revision"] != revision:
+                    raise ValueError("事项版本已变化，重新读取当前事项")
+                changed = row["expected"] != expected
+                new_revision = revision + int(changed)
+                result = cur.execute(
+                    "UPDATE agent.items SET expected=%s,revision=%s,candidates=%s,"
+                    "confirmed=CASE WHEN %s THEN NULL ELSE confirmed END,"
+                    "selections=CASE WHEN %s THEN '[]'::jsonb ELSE selections END,"
+                    "cancelled=false,waiting=true,updated_at=now() WHERE id=%s RETURNING *",
+                    (Jsonb(expected), new_revision, Jsonb(candidates), changed, changed, iid),
+                ).fetchone()
+            else:
+                result = cur.execute(
+                    "INSERT INTO agent.items(id,conversation_id,operation_id,expected,candidates) "
+                    "VALUES (%s,%s,%s,%s,%s) ON CONFLICT(conversation_id,operation_id) "
+                    "DO UPDATE SET operation_id=excluded.operation_id RETURNING *",
+                    (uuid5(UUID(str(cid)), op), cid, op, Jsonb(expected), Jsonb(candidates)),
+                ).fetchone()
+            return result
+
+    def select(self, cid, iid, revision, selection, confirmation=None):
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s "
+                "AND revision=%s AND NOT cancelled FOR UPDATE",
+                (iid, cid, revision),
+            ).fetchone()
+            if not row:
+                raise ValueError("事项已修改或取消")
+            selections = [
+                s
+                for s in row["selections"]
+                if s["candidate_id"] != selection["candidate_id"]
+                and not (s.get("expected") and s.get("expected") == selection.get("expected"))
+            ]
+            selections.append(selection)
+            confirmed = row["confirmed"]
+            if confirmation:
+                confirmed = confirmed or {"revision": revision, "candidates": {}}
+                confirmed["candidates"][selection["candidate_id"]] = confirmation["message_seq"]
+            cur.execute(
+                "UPDATE agent.items SET selections=%s,confirmed=%s,"
+                "waiting=true,updated_at=now() WHERE id=%s",
+                (Jsonb(selections), Jsonb(confirmed) if confirmed else None, iid),
+            )
+
+    def cancel(self, cid, iid, revision):
+        return self.query(
+            "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"
+            "confirmed=NULL,"
+            "updated_at=now() WHERE id=%s AND conversation_id=%s AND revision=%s "
+            "RETURNING id",
+            (iid, cid, revision),
+            one=True,
+        )
+
+    def finish(self, cid, seq, content, candidates):
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                "SELECT * FROM agent.conversations WHERE id=%s FOR UPDATE", (cid,)
+            ).fetchone()
+            latest = cur.execute(
+                "SELECT COALESCE(MAX(seq),0) AS seq FROM agent.inbox WHERE conversation_id=%s",
+                (cid,),
+            ).fetchone()["seq"]
+            if row["paused"] or latest > seq:
+                return False
+            if content:
+                cur.execute(
+                    "INSERT INTO agent.outbox"
+                    "(id,conversation_id,input_seq,content,candidates,state) "
+                    "VALUES (%s,%s,%s,%s,%s,'sent') ON CONFLICT DO NOTHING",
+                    (uuid5(UUID(str(cid)), f"reply:{seq}"), cid, seq, content, Jsonb(candidates)),
+                )
+            cur.execute(
+                "UPDATE agent.conversations SET processed_seq=%s,failure_count=0,"
+                "retry_at=NULL,last_error=NULL WHERE id=%s",
+                (seq, cid),
+            )
+            return True
+
+    def fail(self, cid, code):
+        self.query(
+            "UPDATE agent.conversations SET failure_count=failure_count+1,last_error=%s,"
+            "retry_at=now()+interval '15 seconds' WHERE id=%s",
+            (code, cid),
+        )
+
+    def pause(self, cid, paused):
+        self.query(
+            "UPDATE agent.conversations SET paused=%s,failure_count=0,retry_at=NULL WHERE id=%s",
+            (paused, cid),
+        )
+
+    def runnable(self):
+        return self.query(
+            "SELECT c.id FROM agent.conversations c WHERE NOT paused AND failure_count<3 "
+            "AND (retry_at IS NULL OR retry_at<=now()) AND EXISTS "
+            "(SELECT 1 FROM agent.inbox i WHERE i.conversation_id=c.id "
+            "AND i.seq>c.processed_seq) ORDER BY created_at LIMIT 100"
+        )
+
+    def replies(self, cid):
+        return list(
+            reversed(
+                self.query(
+                    "SELECT * FROM agent.outbox WHERE conversation_id=%s AND state='sent' "
+                    "ORDER BY input_seq DESC LIMIT 200",
+                    (cid,),
+                )
+            )
+        )
+
+    def displayed(self, cid, reference, before_seq):
+        return self.query(
+            "SELECT id FROM agent.outbox WHERE conversation_id=%s AND state='sent' "
+            "AND candidates @> %s AND input_seq<%s LIMIT 1",
+            (cid, Jsonb([reference]), before_seq),
+            one=True,
+        )
+
+    def try_lock(self, cid):
+        # 会话级 advisory lock 随连接释放，进程退出后可被接手；不依赖进程内锁。
+        conn = self.pool.getconn()
+        try:
+            acquired = conn.execute(
+                "SELECT pg_try_advisory_lock(hashtextextended(%s,42))", (str(cid),)
+            ).fetchone()[0]
+            conn.commit()
+            if acquired:
+                return conn
+        except BaseException:
+            self.pool.putconn(conn)
+            raise
+        self.pool.putconn(conn)
+        return None
+
+    def unlock(self, conn, cid):
+        try:
+            conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s,42))", (str(cid),))
+            conn.commit()
+        finally:
+            self.pool.putconn(conn)

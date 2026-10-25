@@ -1,6 +1,8 @@
 """独立来源并行检索；一个来源失败不丢弃其余结果。"""
 
 import asyncio
+import logging
+import traceback
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
@@ -15,6 +17,8 @@ from .models import (
     SourceSearchResult,
     ToolError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SearchAdapter(Protocol):
@@ -49,6 +53,7 @@ class SearchService:
             # 总预算包含重试等待，不能每重试一轮就重新获得完整预算。
             async with asyncio.timeout(self.timeout_seconds):
                 for attempt in range(1, self.max_attempts + 1):
+                    logger.info("来源检索开始 source=%s attempt=%s", adapter.name, attempt)
                     try:
                         candidates = tuple(await adapter.search(current_query))
                         if (
@@ -60,6 +65,9 @@ class SearchService:
                             # ISBN 目录可能不全；用明确提供的书名回退，仍计入同一调用预算。
                             current_query = current_query.model_copy(update={"isbns": ()})
                             continue
+                        logger.info(
+                            "来源检索返回 source=%s count=%s", adapter.name, len(candidates)
+                        )
                         return SourceSearchResult(
                             source=adapter.name,
                             status="OK" if candidates else "EMPTY",
@@ -68,6 +76,13 @@ class SearchService:
                         )
                     except BookfinderError as exc:
                         error = exc.error
+                        logger.warning(
+                            "来源检索失败 source=%s attempt=%s code=%s retryable=%s",
+                            adapter.name,
+                            attempt,
+                            error.code,
+                            error.retryable,
+                        )
                     if not error.retryable or attempt == self.max_attempts:
                         break
                     await self.sleep(max(2 ** (attempt - 1), error.retry_after_seconds or 0))
@@ -75,8 +90,12 @@ class SearchService:
             error = ToolError(
                 code=ErrorCode.TIMEOUT, message="书库查询超出总时间预算", retryable=True
             )
-        except Exception:
+        except Exception as exc:
             # 外部异常可能含 URL、Cookie 或响应原文，不送入 Agent 上下文。
+            frames = [(x.name, x.lineno) for x in traceback.extract_tb(exc.__traceback__)[-8:]]
+            logger.error(
+                "来源内部异常 source=%s type=%s frames=%s", adapter.name, type(exc).__name__, frames
+            )
             error = ToolError(code=ErrorCode.INTERNAL, message="书库适配器执行失败")
         return SourceSearchResult(
             source=adapter.name, status="FAILED", error=error, attempts=attempt

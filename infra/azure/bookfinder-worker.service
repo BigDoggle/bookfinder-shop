@@ -1,5 +1,5 @@
 [Unit]
-Description=Bookfinder download worker
+Description=Bookfinder Agent and download worker
 Wants=network-online.target
 After=network-online.target
 
@@ -10,7 +10,12 @@ Group=bookfinder
 WorkingDirectory=@ROOT@/current
 EnvironmentFile=@CONFIG@
 Environment=PYTHONUNBUFFERED=1
-ExecStart=@ROOT@/current/venv/bin/bookfinder worker --storage-root @DATA@/files --runtime-dir @DATA@/runtime --release-file @ROOT@/current/release.json
+Environment=BOOKFINDER_RUN_WORKER=1
+Environment=BOOKFINDER_STORAGE_ROOT=@DATA@/files
+Environment=BOOKFINDER_LOG_ROOT=@DATA@/logs/agent
+Environment=BOOKFINDER_RUNTIME_DIR=@DATA@/runtime
+Environment=BOOKFINDER_RELEASE_FILE=@ROOT@/current/release.json
+ExecStart=@ROOT@/current/venv/bin/bookfinder-console --host 127.0.0.1 --port 8765
 Restart=on-failure
 RestartSec=5
 # 先让当前任务结束；超过上限时由已有检查点与租约协议恢复。
