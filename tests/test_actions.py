@@ -2,12 +2,14 @@
 
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from azure_api import AzureError  # noqa: E402
 from configure_actions import federated_subject  # noqa: E402
+from lock_dependencies import build_digest  # noqa: E402
 from publish_azure import MARKER, execution_result, publish  # noqa: E402
 
 COMMIT = "a" * 40
@@ -28,6 +30,18 @@ def result(state="Succeeded", code=0, proof=PROOF):
 
 
 class ActionsTests(unittest.TestCase):
+    def test_build_lock_fingerprint_ignores_platform_line_endings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "requirements/build.in"
+            path.parent.mkdir()
+            path.write_bytes(b"build==1.3.0\r\nwheel==0.45.1\r\n")
+            windows = build_digest(root)
+            path.write_bytes(b"build==1.3.0\nwheel==0.45.1\n")
+            self.assertEqual(build_digest(root), windows)
+            path.write_bytes(b"build==1.4.0\nwheel==0.45.1\n")
+            self.assertNotEqual(build_digest(root), windows)
+
     def test_subject_uses_actual_immutable_or_classic_prefix(self):
         for prefix in ["repo:owner@123/project@456", "repo:owner/project"]:
             with self.subTest(prefix=prefix):
