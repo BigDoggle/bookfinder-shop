@@ -25,6 +25,7 @@ from ..books.tools import BookTools
 from ..books.worker import DownloadWorker
 from ..cli import credentials, search_service
 from ..runtime import WorkerRuntime
+from .auth import COOKIE_NAME, set_session, valid_session
 from .harness import build_harness
 from .repository import AgentRepository
 from .service import AgentService
@@ -189,11 +190,23 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         origin = request.headers.get("origin")
         if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
             return JSONResponse({"error": "仅允许同源访问"}, status_code=403)
+        cookie_authenticated = False
         if request.url.path.startswith("/api/") and token:
             supplied = request.headers.get("authorization", "").removeprefix("Bearer ")
-            if not hmac.compare_digest(supplied, token):
-                return JSONResponse({"error": "请填写控制台访问令牌"}, status_code=401)
+            cookie_authenticated = valid_session(request.cookies.get(COOKIE_NAME), token)
+            if not (hmac.compare_digest(supplied.encode(), token.encode()) or cookie_authenticated):
+                response = JSONResponse({"error": "请填写控制台访问令牌"}, status_code=401)
+                response.delete_cookie(COOKIE_NAME, path="/")
+                response.headers["Cache-Control"] = "no-store"
+                return response
         response = await call_next(request)
+        if (
+            cookie_authenticated
+            and request.url.path == "/api/status"
+            and response.status_code == 200
+        ):
+            # 每次重新打开页面会读取 status，在认证成功后续期 30 天；后台轮询不续期。
+            set_session(response, token, secure=request.url.scheme == "https")
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
@@ -242,6 +255,20 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
             "storage": "PostgreSQL",
             "mode": "真实模型 / 独立聊天入口",
         }
+
+    @app.post("/api/auth/session")
+    async def login(request: Request):
+        response = JSONResponse({"connected": True})
+        secret = request.app.state.settings.console_token
+        if secret:
+            set_session(response, secret, secure=request.url.scheme == "https")
+        return response
+
+    @app.delete("/api/auth/session")
+    async def logout():
+        response = JSONResponse({"connected": False})
+        response.delete_cookie(COOKIE_NAME, path="/")
+        return response
 
     @app.get("/api/conversations")
     async def conversations(request: Request):
