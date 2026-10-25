@@ -90,6 +90,16 @@ GitHub OIDC 登录、发布包传输与校验、候选预检和正式切换成�
 
 发布后独立回查确认该版本实际运行：worker 为 `active/running`、自动重启次数为 0，版本与进程心跳匹配、数据库连接和必需字段检查通过、文件目录可写，没有未完成发布事务。本次未重新执行真实找书任务，也未实际执行回退；后续线上状态需重新查询，不能用本次记录代替持续监控。发布与恢复操作见 [部署说明](../deployment.md)。
 
+## Agent 正式发布与真实调用验收
+
+2026-10-25，[PR #3](https://github.com/BigDoggle/bookfinder-shop/pull/3) 合并后，先执行 [verify](https://github.com/BigDoggle/bookfinder-shop/actions/runs/40176671977)，再执行 [deploy](https://github.com/BigDoggle/bookfinder-shop/actions/runs/40187815417)。两者成功；发布阶段的 Linux / PostgreSQL 16 CI 通过 92 项测试和 17 项实验边界测试。实际运行版本为 `gh-6a236aa4227c-40187815417-1`，代码提交为 `6a236aa4227c8d46bf55790e5b97c9f5fdb2b454`。
+
+服务沿用 `bookfinder-worker.service` 名称，在同一进程运行 Agent、页面与下载 worker。正式 DeepSeek Key 独立于本地 Key，通过本机遮挡输入、DPAPI 加密保存和一次性 RSA 信封传输写入服务器 root/600 配置；没有进入 Git 或 Actions 变量。应用账号创建 `agent` 和 `agent_checkpoints`，未使用数据库管理员常驻运行，也未向 public 开放建表权限。
+
+真实验收通过：DeepSeek 回复、重复消息去重、调用搜索工具查询 ISBN `9787040604245` 并获得 Z-Library 的《化工原理》第四版下册 PDF 候选。随后主动重启服务，在同一会话询问重启前的验收编号，模型正确回忆；该会话已有持久检查点。此次明确只查书目，没有提交新下载或订单，不能据此宣称 PDF 全链路重新验收。
+
+复查为 `active`、自动重启 0 次，服务当前约 164 MiB、重启后峰值约 184 MiB；主机可用内存约 496 MiB。Agent 日志未发现错误事件或配置凭据原文。该快照只代表限量验收，未做并发压测。页面和 API 仅监听 `127.0.0.1:8765`，API 需要控制台令牌，尚未开放外部 HTTPS 入口。支付核验及百度网盘交付仍待实现，后续仅在核验付款后发送链接。详见[Agent 正式验收摘要](evidence/agent-production-validation.json)。
+
 ## 证据
 
 本机 `var/runs/deployment-research/` 下保留价格响应、实例配置、源文件清单和 `cloud-download-report.json`；云端保留脱敏报告和下载检查点。敏感配置位于被 Git 忽略的 `.local`，不要随应用源码上传。
