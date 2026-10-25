@@ -1,0 +1,56 @@
+{
+  "checked_at": "2026-10-25",
+  "scope": "现有 Azure VM 中 Agent、聊天调试台与同进程下载 worker 的正式发布及限量真实验收；不是完整店铺履约验收。",
+  "source_commit": "6a236aa4227c8d46bf55790e5b97c9f5fdb2b454",
+  "release_id": "gh-6a236aa4227c-40187815417-1",
+  "pull_request": "https://github.com/BigDoggle/bookfinder-shop/pull/3",
+  "verify_run": "https://github.com/BigDoggle/bookfinder-shop/actions/runs/40176671977",
+  "deploy_run": "https://github.com/BigDoggle/bookfinder-shop/actions/runs/40187815417",
+  "ci": {
+    "platform": "Linux / Python 3.12 / PostgreSQL 16",
+    "tests_passed": 92,
+    "experiment_tests_passed": 17,
+    "locked_install_and_build": true
+  },
+  "live_model": {
+    "provider": "DeepSeek",
+    "model": "deepseek-flash",
+    "production_key_separate_from_local": true,
+    "chat_reply": true,
+    "duplicate_message_rejected": true,
+    "search_tool_called": true,
+    "isbn": "9787040604245",
+    "candidate_count": 1,
+    "candidate": "化工原理，第四版下册，天津大学化工学院、柴诚敬、贾绍义，PDF",
+    "provider_used": "zlibrary",
+    "download_requested": false
+  },
+  "persistence": {
+    "application_role": "bookfinder_app",
+    "database_tls": true,
+    "checkpoint_schema": "agent_checkpoints",
+    "checkpoint_count_for_validation_conversation": 25,
+    "service_restart_completed": true,
+    "reference_recalled_after_restart": true
+  },
+  "runtime_snapshot": {
+    "state": "active",
+    "automatic_restarts": 0,
+    "memory_current_bytes": 172056576,
+    "memory_peak_bytes_since_restart": 192712704,
+    "host_available_memory_mib": 496,
+    "listen": "127.0.0.1:8765",
+    "public_console_enabled": false,
+    "unauthenticated_api_status": 401,
+    "error_events_in_collected_agent_log": 0,
+    "configured_credentials_found_in_agent_log": false,
+    "secret_environment_file_mode": "0600"
+  },
+  "limitations": [
+    "本轮未触发新的整书下载；不能以书目命中替代完整 PDF 验收。",
+    "未执行并发压力测试，当前内存快照不代表多会话与下载高峰。",
+    "调试台仅监听服务器本机，尚未提供外部 HTTPS 运营入口。",
+    "店铺消息、支付核验和百度网盘交付尚未实现；后续核验付款后才能发送交付链接。",
+    "本轮未在正式环境实际执行版本回退，发布控制器保留此前版本作为回退目标。"
+  ]
+}
