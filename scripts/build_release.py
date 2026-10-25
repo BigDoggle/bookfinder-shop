@@ -48,7 +48,9 @@ def build(root, identifier, output, allow_dirty=False):
         paths += [
             p
             for p in (root / "src/bookfinder_shop").rglob("*")
-            if p.is_file() and p.suffix in {".py", ".sql"} and "__pycache__" not in p.parts
+            if p.is_file()
+            and p.suffix in {".py", ".sql", ".html", ".css", ".js"}
+            and "__pycache__" not in p.parts
         ]
         digest = hashlib.sha256()
         for path in sorted(paths):
@@ -106,6 +108,7 @@ def build(root, identifier, output, allow_dirty=False):
             "release_id": identifier,
             "python": "3.12",
             "platform": "linux-x86_64",
+            "components": ["worker", "agent"],
             "wheel": wheel.name,
             "git": {"commit": git(root, "rev-parse", "HEAD"), "dirty": dirty},
             "source_sha256": digest.hexdigest(),
