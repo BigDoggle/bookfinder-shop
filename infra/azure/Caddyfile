@@ -1,0 +1,21 @@
+# 公网 IP 经 Azure NAT 转发，IP 访问通常不发送 SNI，需要明确默认名称。
+{
+    default_sni @PUBLIC_ADDRESS@
+}
+
+# 由安装入口替换 @PUBLIC_ADDRESS@；应用仍只监听回环地址。
+https://@PUBLIC_ADDRESS@ {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+        }
+    }
+    header X-Robots-Tag "noindex, nofollow"
+    request_body {
+        max_size 64KB
+    }
+    # 版本与进程探针只供服务器本机使用。
+    respond /healthz 404
+    reverse_proxy 127.0.0.1:8765
+}

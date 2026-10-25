@@ -5,6 +5,7 @@ let current = null,
     events = [],
     lastView = '',
     polling = false;
+// 旧版会话口令只用于升级时换取 HttpOnly Cookie，成功后立即移除。
 let token = sessionStorage.getItem('bookfinder-console-token') || '';
 const welcome = $('messages').firstElementChild.cloneNode(true);
 const labels = {
@@ -45,7 +46,11 @@ async function api(path, options = {}) {
     });
     if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        if (response.status === 401) $('access-dialog').showModal();
+        if (response.status === 401) {
+            token = '';
+            sessionStorage.removeItem('bookfinder-console-token');
+            $('access-dialog').showModal();
+        }
         throw new Error(body.error || body.detail || '请求失败');
     }
     return response.json();
@@ -286,13 +291,33 @@ $('close-dialog').onclick = () => $('access-dialog').close();
 $('access-form').onsubmit = async e => {
     e.preventDefault();
     token = $('console-token').value;
-    sessionStorage.setItem('bookfinder-console-token', token);
     $('console-token').value = '';
-    $('access-dialog').close();
-    await boot();
+    try {
+        await exchangeSession();
+        $('access-dialog').close();
+        await boot();
+    } catch (error) {
+        token = '';
+        showError(error);
+    }
+};
+async function exchangeSession() {
+    await api('/auth/session', {method: 'POST'});
+    token = '';
+    sessionStorage.removeItem('bookfinder-console-token');
+}
+$('logout').onclick = async () => {
+    try {
+        await api('/auth/session', {method: 'DELETE'});
+        token = '';
+        sessionStorage.removeItem('bookfinder-console-token');
+        // 重新载入以清除当前页面中已经显示的会话和内部调试信息。
+        location.reload();
+    } catch (error) { showError(error); }
 };
 async function boot() {
     try {
+        if (token) await exchangeSession();
         const status = await api('/status');
         $('connection').textContent = '服务已连接';
         $('connection').classList.add('ok');
