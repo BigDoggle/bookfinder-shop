@@ -206,5 +206,36 @@
     "sha256": "54014b35a9dbbc8b742570250f89fc60736bfa3df7f1b6a84f3004aeae361837",
     "customer_delivered": false,
     "readable_filename": "网盘文件名验证（自制测试PDF）.pdf"
+  },
+  "production_validation": {
+    "checked_at": "2026-10-26T08:42:51.917661+00:00",
+    "file_id": "8d4525b6-dd65-4f28-8be1-1f403048df4f",
+    "file_name": "正式环境网盘验证（自制测试PDF）.pdf",
+    "self_generated_pdf": true,
+    "production_http_share_succeeded": true,
+    "share_reused": true,
+    "concurrent_calls_safe": true,
+    "download_hash_matches": true,
+    "customer_delivered": false,
+    "bdpan_enabled": true,
+    "sha256": "80e8ec7c50f2e04d713438c468489ed3097a886b4f84835dd3127f549ab5bf90",
+    "commit": "57c55819562fc1e75ba87a674ccdf56c5842a11b",
+    "release_id": "gh-57c55819562f-40293586052-1",
+    "service_active": true,
+    "service_restarts": 0,
+    "cli_version": "3.8.8",
+    "cli_sha256": "18a315cb9fe409d9366ae9d51b4b7059bb6d19572a4622c6467d474a271a5f5f",
+    "automatic_refresh_across_expiry_tested": false,
+    "http": {
+      "home_status": 200,
+      "anonymous_status": 401,
+      "authenticated_status": 200,
+      "bdpan_enabled": true,
+      "cookie_login": 200,
+      "httponly_cookie": true,
+      "new_share_frontend": true
+    },
+    "release_workflow": "https://github.com/BigDoggle/bookfinder-shop/actions/runs/40293586052",
+    "browser_share_reused": true
   }
 }

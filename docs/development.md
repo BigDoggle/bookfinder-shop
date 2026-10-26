@@ -145,7 +145,7 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 ### 百度网盘分享
 
-先通过官方 `baidu-drive` Skill 安装 CLI，并在运行服务的同一个系统用户下用官方 `scripts/login.sh` 人工授权。程序不读取它的配置文件，不自动执行登录、更新、购买或删除。当前实测版本为 Windows bdpan 3.8.8；Linux 服务账号的安装、授权和运行权限需部署时另行验证。
+先通过官方 `baidu-drive` Skill 安装 CLI，并在运行服务的同一个系统用户下用官方 `scripts/login.sh` 人工授权。程序不读取它的配置文件，不自动执行登录、更新、购买或删除。当前实测版本为 Windows / Linux bdpan 3.8.8；Linux 服务账号的安装、独立授权和沙箱运行权限已通过正式环境验收。
 
 当前选用官方 Skill 配套的 `bdpan` CLI，保存位置为“我的应用数据/bdpan/找书商铺/”。本机启动器发现官方可执行文件、且未显式设置网盘开关时自动启用；登录状态由 CLI 检查，不读取授权配置。修改启动配置后需要重启工作台。
 
@@ -163,7 +163,7 @@ $env:BOOKFINDER_BDPAN_TIMEOUT = '300'
 
 社区根目录适配仅保留作显式实验配置，默认不使用。切换目录不会移动或删除已有远端文件。
 
-正式服务器尚未启用这个开关。将来需要以 `bookfinder` 服务用户安装和授权，令 CLI 的 HOME 指向服务可写的数据目录（例如在受控 `worker.env` 中配置 `HOME=/var/lib/bookfinder`），与现有 `ProtectHome`、`ReadWritePaths` 沙箱一致；不要使用 root 的授权配置或将 Windows Token 复制上去。
+正式服务器已启用官方目录路线：以 `bookfinder` 用户安装并单独授权 bdpan 3.8.8，在受控 `worker.env` 配置 `HOME=/var/lib/bookfinder`，可执行文件位于该用户的 `.local/bin/bdpan`。已在与主服务相同的文件系统沙箱中完成自制 PDF 上传、分享、复用及下载回验；不使用 root 的授权配置或复制 Windows Token。
 
 在工作台“找书事项”中刷新准备状态，成功文件会显示分享按钮；也可打开“网盘分享测试”填写已验收的 `file_id`。结果只在店主弹窗显示，不自动写入客服回复。未启用时按钮禁用，接口返回 503。
 

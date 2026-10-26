@@ -14,7 +14,7 @@ systemctl show bookfinder-worker -p NRestarts -p MemoryCurrent
 journalctl -u bookfinder-worker --since '15 minutes ago' --no-pager
 ```
 
-不要输出配置文件、启用凭据与完整下载 URL 的调试日志，或把数据库管理员用于常驻服务。新版本同进程运行 Agent、下载 worker 和仅监听本机的聊天调试台；模型密钥使用独立的正式 Key。Agent 日志在 `/var/lib/bookfinder/logs/agent` 按大小轮转。店铺入口、支付、百度网盘交付、外部告警与业务磁盘清理尚未实现；网盘链接须核验付款后交付。
+不要输出配置文件、启用凭据与完整下载 URL 的调试日志，或把数据库管理员用于常驻服务。新版本同进程运行 Agent、下载 worker 和仅监听本机的聊天调试台；模型密钥使用独立的正式 Key。Agent 日志在 `/var/lib/bookfinder/logs/agent` 按大小轮转。官方网盘上传与分享已在店主管理入口启用，配置及授权边界见发布文档。店铺入口、支付核验、客户自动交付、外部告警与业务磁盘清理尚未实现；网盘链接须核验付款后交付。
 
 ## 正式工作台入口
 
