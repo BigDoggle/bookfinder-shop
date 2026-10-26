@@ -17,7 +17,7 @@
     <main class="chat"><div class="chat-heading"><div><h1 id="title">开始一次找书对话</h1><p id="subtitle">真实模型与找书工具，内部执行信息独立展示</p></div><button id="pause" class="quiet" disabled>暂停自动处理</button></div>
       <div id="messages" class="messages" aria-live="polite"><section class="welcome"><span class="welcome-mark">找</span><h2>从一本书开始</h2><p>输入书名、版次或 ISBN，测试客服如何理解需求。<br>处理中也可以继续补充消息。</p><div class="suggestions"><button data-prompt="帮我找天津大学《化工原理》第四版，上下册 PDF">化工原理 · 第四版</button><button data-prompt="帮我找《国际组织》第二版">国际组织 · 第二版</button></div></section></div>
       <div id="activity" class="activity" role="status">等待输入</div>
-      <form id="composer" class="composer"><textarea id="input" rows="2" maxlength="8000" aria-label="发送给客服的消息" placeholder="输入找书需求，也可以在处理中继续补充…"></textarea><div class="composer-bottom"><span>Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送 ↑</button></div></form>
+      <form id="composer" class="composer"><div id="attachments" class="attachments"></div><input id="image-files" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden><textarea id="input" rows="2" maxlength="8000" aria-label="发送给客服的消息" placeholder="输入找书需求，也可以在处理中继续补充…"></textarea><div class="composer-bottom"><button id="choose-images" type="button" class="quiet">＋ 图片</button><span>Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送 ↑</button></div></form>
       <div id="error" class="error" role="alert"></div>
     </main>
     <aside class="inspector"><div class="inspector-heading"><h2>执行观察</h2><span class="tag">仅调试可见</span></div><div class="tabs" role="tablist"><button id="tab-events" class="selected" role="tab" aria-selected="true">事件日志</button><button id="tab-items" role="tab" aria-selected="false">找书事项</button></div>

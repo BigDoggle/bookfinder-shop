@@ -17,6 +17,7 @@ class Model(BaseModel):
 class BookMetadata(Model):
     title: Text | None = None
     authors: tuple[Text, ...] = ()
+    institution: Text | None = None
     edition: Text | None = None
     language: Text | None = None
     volumes: tuple[Text, ...] = ()

@@ -6,6 +6,8 @@ from uuid import UUID, uuid4, uuid5
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from ..books.models import BookMetadata
+
 
 class AgentRepository:
     def __init__(self, pool):
@@ -37,24 +39,35 @@ class AgentRepository:
     def conversations(self):
         return self.query("SELECT * FROM agent.conversations ORDER BY created_at DESC LIMIT 100")
 
-    def receive(self, cid, external_id, content, kind="user"):
+    def receive(self, cid, external_id, content, kind="user", media_ids=()):
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             # 与最终回复提交使用同一行锁，定义消息到达与发送提交的先后顺序。
             if not cur.execute(
                 "SELECT id FROM agent.conversations WHERE id=%s FOR UPDATE", (cid,)
             ).fetchone():
                 raise LookupError("会话不存在")
+            media_ids = list(dict.fromkeys(str(UUID(str(x))) for x in media_ids))
+            if media_ids and (
+                kind != "user"
+                or len(media_ids) > 4
+                or cur.execute(
+                    "SELECT count(*) AS n FROM agent.media WHERE conversation_id=%s AND id=ANY(%s)",
+                    (cid, [UUID(x) for x in media_ids]),
+                ).fetchone()["n"]
+                != len(media_ids)
+            ):
+                raise ValueError("图片不属于当前会话")
             row = cur.execute(
-                "INSERT INTO agent.inbox(conversation_id,external_id,kind,content) "
-                "VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
-                (cid, external_id, kind, content),
+                "INSERT INTO agent.inbox(conversation_id,external_id,kind,content,media_ids) "
+                "VALUES (%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING *",
+                (cid, external_id, kind, content, Jsonb(media_ids)),
             ).fetchone()
             if row and kind == "user":
                 cur.execute(
                     "UPDATE agent.conversations SET failure_count=0,retry_at=NULL,"
                     "last_error=NULL,title=CASE WHEN title='新会话' THEN %s ELSE title END "
                     "WHERE id=%s",
-                    (content[:28], cid),
+                    (content[:28] or "图片找书", cid),
                 )
             return row
 
@@ -110,7 +123,9 @@ class AgentRepository:
                 ).fetchone()
                 if not row or row["revision"] != revision:
                     raise ValueError("事项版本已变化，重新读取当前事项")
-                changed = row["expected"] != expected
+                changed = BookMetadata.model_validate(
+                    row["expected"]
+                ) != BookMetadata.model_validate(expected)
                 new_revision = revision + int(changed)
                 result = cur.execute(
                     "UPDATE agent.items SET expected=%s,revision=%s,candidates=%s,"
@@ -164,7 +179,7 @@ class AgentRepository:
             one=True,
         )
 
-    def finish(self, cid, seq, content, candidates):
+    def finish(self, cid, seq, content, candidates, images=()):
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 "SELECT * FROM agent.conversations WHERE id=%s FOR UPDATE", (cid,)
@@ -178,9 +193,16 @@ class AgentRepository:
             if content:
                 cur.execute(
                     "INSERT INTO agent.outbox"
-                    "(id,conversation_id,input_seq,content,candidates,state) "
-                    "VALUES (%s,%s,%s,%s,%s,'sent') ON CONFLICT DO NOTHING",
-                    (uuid5(UUID(str(cid)), f"reply:{seq}"), cid, seq, content, Jsonb(candidates)),
+                    "(id,conversation_id,input_seq,content,candidates,images,state) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,'sent') ON CONFLICT DO NOTHING",
+                    (
+                        uuid5(UUID(str(cid)), f"reply:{seq}"),
+                        cid,
+                        seq,
+                        content,
+                        Jsonb(candidates),
+                        Jsonb(list(images)),
+                    ),
                 )
             cur.execute(
                 "UPDATE agent.conversations SET processed_seq=%s,failure_count=0,"
@@ -226,6 +248,15 @@ class AgentRepository:
             "SELECT id FROM agent.outbox WHERE conversation_id=%s AND state='sent' "
             "AND candidates @> %s AND input_seq<%s LIMIT 1",
             (cid, Jsonb([reference]), before_seq),
+            one=True,
+        )
+
+    def latest_display(self, cid, before_seq):
+        """只使用最近一次真实候选展示，普通问候不会抹掉它，也不计入历史未展示候选。"""
+        return self.query(
+            "SELECT * FROM agent.outbox WHERE conversation_id=%s AND state='sent' "
+            "AND candidates<>'[]'::jsonb AND input_seq<%s ORDER BY input_seq DESC LIMIT 1",
+            (cid, before_seq),
             one=True,
         )
 

@@ -57,6 +57,15 @@ class ScriptedModel(ChatOpenAI):
             raise RuntimeError("测试模型响应已耗尽")
         answer = self._answers.pop(0)
         message = answer(messages) if callable(answer) else answer
+        # 正式 Agent 使用框架的回复协议；摘要调用没有绑定此工具，仍返回普通文本。
+        if not message.tool_calls and any(
+            t.get("function", {}).get("name") == "CustomerReply" for t in kwargs.get("tools", [])
+        ):
+            message = tool_call(
+                "CustomerReply",
+                {"text": message.text, "presentations": []},
+                "reply-" + str(len(self._seen)),
+            )
         return ChatResult(generations=[ChatGeneration(message=message)])
 
 
@@ -125,7 +134,9 @@ class AgentDatabaseTests(PostgresTestCase):
         super().setUp()
         self.repo = AgentRepository(self.pool)
         self.repo.initialize()
-        self.repo.query("TRUNCATE agent.outbox, agent.inbox, agent.items, agent.conversations")
+        self.repo.query(
+            "TRUNCATE agent.outbox, agent.inbox, agent.media, agent.items, agent.conversations"
+        )
         self.cid = self.repo.create()["id"]
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -196,7 +207,7 @@ class AgentDatabaseTests(PostgresTestCase):
             self.repo.receive(self.cid, "two", "改成第五版")
             m._release.set()
             result = await asyncio.wait_for(task, 10)
-            self.assertEqual(result["messages"][-1].content, "好的，按第五版找。")
+            self.assertEqual(result["structured_response"]["text"], "好的，按第五版找。")
             self.assertNotIn("第四版有的", [x.content for x in result["messages"]])
             self.assertTrue(any("第五版" in x.text for x in m._seen[-1]))
             self.assertEqual(result["consumed_seq"], self.repo.latest(self.cid))
@@ -250,7 +261,7 @@ class AgentDatabaseTests(PostgresTestCase):
                 {"configurable": {"thread_id": str(self.cid)}},
                 context=self.context(),
             )
-            self.assertTrue(result["messages"][-1].content.startswith("亲"))
+            self.assertTrue(result["structured_response"]["text"].startswith("亲"))
             self.books.prepare_book.assert_called_once()
             self.assertEqual(len(self.repo.items(self.cid)[0]["selections"]), 1)
 
@@ -270,7 +281,7 @@ class AgentDatabaseTests(PostgresTestCase):
                 context=self.context(),
             )
             self.assertFalse(result.get("files"))
-            self.assertEqual(result["messages"][-1].content, "好的")
+            self.assertEqual(result["structured_response"]["text"], "好的")
 
         self.run_async(scenario())
 
@@ -329,7 +340,7 @@ class AgentDatabaseTests(PostgresTestCase):
             result = await g.ainvoke(
                 {"messages": []}, config, context=RunContext.create(self.cid, "read", settings)
             )
-            self.assertIn("扫描版", result["messages"][-1].text)
+            self.assertIn("扫描版", result["structured_response"]["text"])
             self.assertTrue(
                 any(
                     isinstance(x, ToolMessage) and x.name == "read_file" for x in result["messages"]
@@ -461,7 +472,8 @@ class AgentDatabaseTests(PostgresTestCase):
             self.assertEqual(client.post(url, json={}, headers=headers).status_code, 503)
             app.state.delivery = Mock()
             app.state.delivery.create_share.return_value = {
-                "share_url": "https://pan.baidu.com/s/testOnly", "customer_delivered": False
+                "share_url": "https://pan.baidu.com/s/testOnly",
+                "customer_delivered": False,
             }
             self.assertEqual(
                 client.post(url, json={"period": "7"}, headers=headers).status_code, 422
@@ -527,5 +539,13 @@ class AgentDatabaseTests(PostgresTestCase):
     def test_read_tool_names_are_explicit_allowlist(self):
         self.assertEqual(
             ALLOWED - {"ls", "glob", "grep", "read_file"},
-            {"search_books", "prepare_book", "get_download"},
+            {
+                "search_books",
+                "update_book_request",
+                "prepare_book",
+                "get_download",
+                "inspect_book_pages",
+                "view_images",
+                "CustomerReply",
+            },
         )

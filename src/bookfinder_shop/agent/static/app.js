@@ -8,6 +8,7 @@ let current = null,
     polling = false;
 // 旧版会话口令只用于升级时换取 HttpOnly Cookie，成功后立即移除。
 let token = sessionStorage.getItem('bookfinder-console-token') || '';
+let attachments = [], sending = false, pendingMessage = null;
 const welcome = $('messages').firstElementChild.cloneNode(true);
 const labels = {
     'input.received': '收到新消息',
@@ -23,6 +24,9 @@ const labels = {
     'tool.started': '工具执行',
     'tool.completed': '工具返回',
     'reply.committed': '回复已保存',
+    'reply.validation_rejected': '回复引用校验未通过',
+    'media.uploaded': '图片已接收',
+    'media.model_attached': '已向模型提供图片',
     'reply.superseded': '旧回复已拦截',
     'result.enqueued': '后台结果到达',
     'conversation.mode_changed': '自动处理模式变更'
@@ -70,6 +74,7 @@ async function refreshList() {
     }));
 }
 async function select(id) {
+    clearAttachments();
     current = id;
     events = [];
     lastDebug = 0;
@@ -92,14 +97,15 @@ function renderMessages(data) {
         seq: x.seq,
         order: 0,
         role: 'user',
-        text: x.content
+        text: x.content,
+        images: (x.media_ids || []).map(id => ({id}))
     }));
     const assistant = data.replies.map(x => ({
         seq: x.input_seq,
         order: 1,
         role: 'assistant',
         text: x.content,
-        candidates: x.candidates
+        images: x.images || []
     }));
     const all = [...user, ...assistant].sort((a, b) => a.seq - b.seq || a.order - b.order);
     const version = JSON.stringify([all, data.items]);
@@ -116,19 +122,15 @@ function renderMessages(data) {
         const row = el('article', 'message ' + m.role);
         row.append(el('div', 'avatar', m.role === 'user' ? '我' : '书'));
         const bubble = el('div', 'bubble', m.text);
-        if (m.role === 'assistant')
-            for (const item of data.items)
-                for (const entry of item.candidates) {
-                    if (!(m.candidates || []).includes(item.id + ':' + item.revision + ':' + entry.id)) continue;
-                    const meta = entry.candidate.metadata;
-                    const card = el('div', 'candidate');
-                    card.append(el('strong', '', meta.title || '待核对书目'), el('small', '', [meta.edition, ...(meta.volumes || []), meta.format].filter(Boolean).join(' · ')));
-                    const b = el('button', '', '确认这本');
-                    b.disabled = item.cancelled;
-                    b.onclick = () => send('确认候选 ' + entry.id);
-                    card.append(b);
-                    bubble.append(card);
-                }
+        for (const media of m.images || []) {
+            const img = el('img', 'chat-image');
+            img.src = '/api/conversations/' + current + '/images/' + encodeURIComponent(media.id);
+            img.alt = m.role === 'user' ? '用户发送的图片' : '书籍图片';
+            img.loading = 'lazy';
+            img.addEventListener('load', () => { if (atBottom) box.scrollTop = box.scrollHeight; }, {once: true});
+            const link = el('a'); link.href = img.src; link.target = '_blank'; link.rel = 'noopener noreferrer';
+            link.append(img); bubble.append(link);
+        }
         row.append(bubble);
         return row;
     }));
@@ -224,32 +226,81 @@ async function poll() {
         polling = false;
     }
 }
+function clearAttachments() {
+    for (const x of attachments) URL.revokeObjectURL(x.preview);
+    attachments = [];
+    renderAttachments();
+}
+function renderAttachments() {
+    $('attachments').replaceChildren(...attachments.map(x => {
+        const row = el('div', 'attachment');
+        const img = el('img'); img.src = x.preview; img.alt = '待发送图片';
+        const remove = el('button', 'quiet', '移除'); remove.type = 'button';
+        remove.onclick = () => { attachments = attachments.filter(y => y !== x); URL.revokeObjectURL(x.preview); renderAttachments(); };
+        row.append(img, remove); return row;
+    }));
+}
+function addImages(files) {
+    for (const file of files) {
+        if (!file.type.startsWith('image/')) continue;
+        if (attachments.length >= 4) { showError(new Error('每条消息最多4张图片')); break; }
+        if (file.size > 10 * 1024 * 1024) { showError(new Error('每张图片不能超过10MB')); continue; }
+        attachments.push({file, localId: crypto.randomUUID(), preview: URL.createObjectURL(file)});
+    }
+    renderAttachments();
+}
 async function send(text) {
     text = text.trim();
-    if (!text) return;
-    $('error').textContent = '';
-    try {
-        if (!current) await newChat();
-        await api('/conversations/' + current + '/messages', {
-            method: 'POST',
-            body: JSON.stringify({
-                external_id: crypto.randomUUID(),
-                content: text
-            })
-        });
-        await poll();
-        await refreshList();
-    } catch (e) {
-        showError(e);
+    if (sending || (!text && !attachments.length)) return;
+    // 先创建会话，再固定本次附件；切换会话不把图片错发给其他会话。
+    if (!current) {
+        const row = await api('/conversations', {method: 'POST'});
+        current = row.id; await refreshList();
+        localStorage.setItem('bookfinder-conversation', current);
     }
+    const cid = current, pending = [...attachments];
+    const signature = JSON.stringify([cid, text, pending.map(x => x.localId)]);
+    if (!pendingMessage || pendingMessage.signature !== signature) pendingMessage = {signature, id: crypto.randomUUID()};
+    const externalId = pendingMessage.id;
+    sending = true; $('send').disabled = true; $('error').textContent = '';
+    try {
+        const mediaIds = [];
+        for (const image of pending) {
+            if (!image.mediaId || image.cid !== cid) {
+                const response = await fetch('/api/conversations/' + cid + '/images', {
+                    method: 'POST', headers: {'Content-Type': image.file.type}, body: image.file
+                });
+                if (!response.ok) throw new Error((await response.json()).detail || '图片上传失败');
+                image.mediaId = (await response.json()).id; image.cid = cid;
+            }
+            mediaIds.push(image.mediaId);
+        }
+        await api('/conversations/' + cid + '/messages', {
+            method: 'POST', body: JSON.stringify({external_id: externalId, content: text, media_ids: mediaIds})
+        });
+        pendingMessage = null;
+        if (current === cid) {
+            if ($('input').value.trim() === text) $('input').value = '';
+            attachments = attachments.filter(x => !pending.includes(x));
+            for (const x of pending) URL.revokeObjectURL(x.preview);
+            renderAttachments(); await poll();
+        }
+        await refreshList();
+    } catch (e) { showError(e); }
+    finally { sending = false; $('send').disabled = false; }
 }
 $('composer').onsubmit = async e => {
     e.preventDefault();
-    const text = $('input').value;
-    if (!text.trim()) return;
-    $('input').value = '';
-    await send(text);
+    try { await send($('input').value); } catch (e) { showError(e); }
 };
+$('choose-images').onclick = () => $('image-files').click();
+$('image-files').onchange = e => { addImages(e.target.files); e.target.value = ''; };
+$('input').addEventListener('paste', e => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) { e.preventDefault(); addImages(files); }
+});
+$('composer').addEventListener('dragover', e => e.preventDefault());
+$('composer').addEventListener('drop', e => { e.preventDefault(); addImages(e.dataTransfer.files); });
 $('input').onkeydown = e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();

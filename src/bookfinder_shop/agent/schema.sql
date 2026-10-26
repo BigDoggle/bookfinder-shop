@@ -22,6 +22,19 @@ CREATE TABLE IF NOT EXISTS agent.inbox (
     UNIQUE(conversation_id, external_id)
 );
 CREATE INDEX IF NOT EXISTS inbox_conversation_seq ON agent.inbox(conversation_id,seq);
+ALTER TABLE agent.inbox ADD COLUMN IF NOT EXISTS media_ids jsonb NOT NULL DEFAULT '[]';
+CREATE TABLE IF NOT EXISTS agent.media (
+    id uuid PRIMARY KEY,
+    conversation_id uuid NOT NULL REFERENCES agent.conversations(id),
+    kind text NOT NULL CHECK (kind IN ('upload','pdf_page')),
+    sha256 char(64) NOT NULL CHECK (sha256 ~ '^[a-f0-9]{64}$'),
+    width integer NOT NULL CHECK (width > 0 AND width <= 1600),
+    height integer NOT NULL CHECK (height > 0 AND height <= 1600),
+    size_bytes integer NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 10485760),
+    binding jsonb NOT NULL DEFAULT '{}',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS media_conversation ON agent.media(conversation_id);
 CREATE TABLE IF NOT EXISTS agent.items (
     id uuid PRIMARY KEY,
     conversation_id uuid NOT NULL REFERENCES agent.conversations(id),
@@ -49,4 +62,5 @@ CREATE TABLE IF NOT EXISTS agent.outbox (
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE(conversation_id,input_seq)
 );
+ALTER TABLE agent.outbox ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]';
 -- 调试页读取已持久化的 sent 消息即为交付；接店铺时再实现真实发送回执。

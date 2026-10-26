@@ -1,0 +1,64 @@
+{
+  "checked_at": "2026-10-26T12:06:20.178985+00:00",
+  "scope": "本地未提交工作区；独立一次性PostgreSQL测试库；未修改正式环境",
+  "base_commit": "91dcf2e70c319dfbed34e25912e0f09a924563b0",
+  "working_tree_dirty": true,
+  "tests": {
+    "total": 145,
+    "passed": 135,
+    "skipped": 10,
+    "failed": 0,
+    "skip_reason": "Windows平台相关测试和未启用的实网网盘测试",
+    "experiment_boundary_passed": 17
+  },
+  "live_user_image": {
+    "model": "deepseek-flash",
+    "self_generated_image": true,
+    "recognized_text": "BOOK 4827",
+    "checkpoint_contains_base64": false,
+    "ordinary_text_reply": true
+  },
+  "live_pdf_cover": {
+    "model": "deepseek-flash",
+    "self_generated_pdf": true,
+    "selected_page": 3,
+    "actual_rendering": true,
+    "plain_reply": true,
+    "candidate_bound": true,
+    "content_review_unchanged": true
+  },
+  "browser": {
+    "scope": "isolated local UI with controlled model; live visual model validated separately",
+    "file_selection_preview": true,
+    "image_only_send": true,
+    "user_and_assistant_images_loaded": true,
+    "message_confirmation_buttons": 0,
+    "refresh_restored_images": true,
+    "visible_error": false
+  },
+  "build": {
+    "success": true,
+    "dirty_validation_bundle": true,
+    "source_sha256": "65e4f8c59824437b4c37df627c0ead4d6fd88e25bb648411d9375acc86581ac6",
+    "bundle_sha256": "5ec59d8a4148cc9e21b0471096f53d432c2504a16e302e5dd9ccbcf02404cdbc"
+  },
+  "regressions": [
+    "历史候选不自动附在普通回复",
+    "机构线索不冒充精确作者；明确作者仍严格匹配",
+    "补充分册更新事项并重核已有候选",
+    "自然确认绑定实际展示而非原始候选数",
+    "图片接口认证及会话隔离",
+    "查看PENDING文件不批准验收",
+    "原始图像不写PG检查点或日志；历史引用可回看",
+    "同批图片和后续文字同时进入模型输入",
+    "拒绝未查看、错误来源、旧版本及已拒绝文件页图",
+    "PDF渲染缓存及图片上传并发复用",
+    "回复引用校验失败仅反馈修正一次"
+  ],
+  "limits": [
+    "只使用自制图像和三页PDF进行真实视觉样本验证",
+    "未验证所有扫描教材封面与复杂版式",
+    "新图片代码未正式部署；Linux渲染资源限制待该环境验收",
+    "店铺消息接口、付款和客户自动交付尚未接入"
+  ]
+}

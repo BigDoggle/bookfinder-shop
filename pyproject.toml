@@ -16,6 +16,8 @@ dependencies = [
     "portalocker>=3.2,<4",
     "requests>=2.34.2,<3",
     "pypdf>=6.10,<7",
+    "pypdfium2==5.14.0",
+    "Pillow==12.3.0",
     "deepagents==0.7.28",
     "langchain-openai==1.7.2",
     "langgraph-checkpoint-postgres==3.2.0",

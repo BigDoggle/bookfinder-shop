@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, model_validator
 
 from ..books.adapters.zlibrary import ZLibraryDownloadSource
 from ..books.bdpan import BdpanClient, DeliveryError
@@ -30,6 +30,7 @@ from ..cli import credentials, search_service
 from ..runtime import WorkerRuntime
 from .auth import COOKIE_NAME, set_session, valid_session
 from .harness import build_harness
+from .media import MAX_UPLOAD, MediaError, MediaStore
 from .repository import AgentRepository
 from .service import AgentService
 from .settings import Settings
@@ -39,14 +40,15 @@ from .telemetry import Telemetry, error_details
 
 class MessageInput(BaseModel):
     external_id: UUID
-    content: str = Field(min_length=1, max_length=8000)
+    content: str = Field(default="", max_length=8000)
+    media_ids: list[UUID] = Field(default_factory=list, max_length=4)
 
-    @field_validator("content")
-    @classmethod
-    def not_blank(cls, value):
-        if not value.strip():
+    @model_validator(mode="after")
+    def not_blank(self):
+        self.content = self.content.strip()
+        if not self.content and not self.media_ids:
             raise ValueError("消息不能为空")
-        return value.strip()
+        return self
 
 
 class ModeInput(BaseModel):
@@ -121,6 +123,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     app.state.settings, app.state.repo = config, repo
                     app.state.telemetry, app.state.service = telemetry, service
                     app.state.books = books
+                    app.state.media = MediaStore(config.storage_root, repo)
                     telemetry.emit(
                         "server.started", model=config.model, search_configured=search is not None
                     )
@@ -323,19 +326,60 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         repo = request.app.state.repo
         try:
             row = await asyncio.to_thread(
-                repo.receive, cid, str(body.external_id), body.content.strip()
+                repo.receive, cid, str(body.external_id), body.content, media_ids=body.media_ids
             )
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
+        except ValueError:
+            raise HTTPException(400, "图片引用无效或不属于当前会话") from None
         if row:
             request.app.state.telemetry.emit(
                 "input.received",
                 conversation_id=cid,
                 input_seq=row["seq"],
                 characters=len(body.content),
+                image_count=len(body.media_ids),
             )
             request.app.state.service.wake(cid)
         return {"accepted": True, "duplicate": row is None}
+
+    @app.post("/api/conversations/{cid}/images")
+    async def upload_image(cid: UUID, request: Request):
+        try:
+            await asyncio.to_thread(request.app.state.repo.conversation, cid)
+            data = bytearray()
+            async for chunk in request.stream():
+                data.extend(chunk)
+                if len(data) > MAX_UPLOAD:
+                    raise HTTPException(413, "图片不能超过10MB")
+            image = await asyncio.to_thread(request.app.state.media.save, cid, bytes(data))
+            request.app.state.telemetry.emit(
+                "media.uploaded",
+                conversation_id=cid,
+                media_id=image["id"],
+                size_bytes=image["size_bytes"],
+            )
+            return image
+        except LookupError:
+            raise HTTPException(404, "会话不存在") from None
+        except MediaError as exc:
+            raise HTTPException(400, str(exc)) from None
+
+    @app.get("/api/conversations/{cid}/images/{mid}")
+    async def image_content(cid: UUID, mid: UUID, request: Request):
+        try:
+            row, path = await asyncio.to_thread(request.app.state.media.get, cid, mid)
+            return FileResponse(
+                path,
+                media_type="image/jpeg",
+                headers={
+                    "Cache-Control": "private, max-age=3600",
+                    "X-Content-Type-Options": "nosniff",
+                    "ETag": '"' + row["sha256"] + '"',
+                },
+            )
+        except MediaError:
+            raise HTTPException(404, "图片不可用") from None
 
     @app.post("/api/conversations/{cid}/mode")
     async def mode(cid: UUID, body: ModeInput, request: Request):

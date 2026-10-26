@@ -64,6 +64,13 @@ def match_book(actual: BookMetadata, expected: BookMetadata) -> BookMatch:
             same = normalizer(wanted) == normalizer(found)
         if not same:
             differences.append(field)
+    # “同济版”是编写机构线索，不是对作者全称的精确声明；不放宽明确的人名匹配。
+    if expected.institution:
+        institutions = [actual.institution] if actual.institution else list(actual.authors)
+        if not institutions:
+            unknown.append("institution")
+        elif not any(normalized(expected.institution) in normalized(x) for x in institutions):
+            differences.append("institution")
     status = (
         MatchStatus.MISMATCH
         if differences

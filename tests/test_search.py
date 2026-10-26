@@ -34,6 +34,15 @@ def candidate(provider="library", record_id="1", edition="第四版"):
 
 
 class MatchingTests(unittest.TestCase):
+    def test_institution_clue_does_not_relax_explicit_author(self):
+        actual = BookMetadata(title="高等数学", authors=("同济大学数学科学学院 编",), edition="八")
+        institution = BookMetadata(title="高等数学", institution="同济大学", edition="第八版")
+        self.assertEqual(match_book(actual, institution).status, MatchStatus.MATCH)
+        strict = institution.model_copy(update={"authors": ("指定作者",)})
+        self.assertEqual(match_book(actual, strict).status, MatchStatus.MISMATCH)
+        other = institution.model_copy(update={"institution": "北京大学"})
+        self.assertEqual(match_book(actual, other).status, MatchStatus.MISMATCH)
+
     def test_isbn_cannot_hide_wrong_edition(self):
         actual = BookMetadata(title="教材", edition="1", isbns=("9787040500974",))
         expected = BookMetadata(title="教材", edition="2", isbns=("9787040500974",))
