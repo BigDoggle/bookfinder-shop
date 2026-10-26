@@ -1,6 +1,6 @@
 {
   "checked_on": "2026-10-26",
-  "scope": "本地修复及隔离验证；正式复验另行记录",
+  "scope": "本地、真实Caddy隔离验证及正式页面大图复验",
   "diagnosis": {
     "image_preview": "CSP缺少blob:",
     "proxy_limit_before": "所有请求64KB",
@@ -26,5 +26,26 @@
       "public_health": 404
     }
   },
-  "configuration_boundary": "应用发布不自动覆盖Caddy配置，须独立备份、校验和reload；鉴权、HTTPS和普通请求限额保留。"
+  "configuration_boundary": "应用发布不自动覆盖Caddy配置，须独立备份、校验和reload；鉴权、HTTPS和普通请求限额保留。",
+  "production_validation": {
+    "commit": "16411ebb23ef041a6eb5e6eb9723a7367c496d2d",
+    "release_id": "gh-16411ebb23ef-40346770286-1",
+    "actions_run": "https://github.com/BigDoggle/bookfinder-shop/actions/runs/40346770286",
+    "pipeline_success": true,
+    "python_ci": {
+      "total": 146,
+      "passed": 143,
+      "skipped": 3
+    },
+    "boundary_tests_passed": 17,
+    "frontend_tests_passed": 6,
+    "proxy_candidate_validated_and_reloaded": true,
+    "previous_proxy_config_backed_up": true,
+    "generated_image_bytes": 557362,
+    "browser_preview_loaded": true,
+    "browser_upload_and_image_display": true,
+    "deepseek_recognized": "UPLOAD TEST 4827",
+    "browser_error_empty": true,
+    "original_user_draft_untouched": true
+  }
 }

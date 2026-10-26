@@ -153,7 +153,7 @@ update_book_request 让“上册”等补充进入业务要求并重核已有候
 
 `tests/test_agent_media.py` 验证图片接口认证/归属、纯图片、检查点无 Base64、历史图回读、实际 PDF 渲染与缓存、选第三页、版本变更、自然确认、上传并发及限额。显式设置 BOOKFINDER_LIVE_VISION=1 后可在一次性测试库运行真实 DeepSeek 视觉验收；仅使用自制三页 PDF，不访问书库或改变正文验收。实际已经通过该视觉样本，脱敏证据见 [图文验收记录](research/evidence/agent-media-validation.json)，原始样本结果位于 var/runs/agent-media/。2026-10-26 已通过 Actions 发布到正式环境，并完成图片上传、认证读取、真实模型识字及浏览器历史展示验收，见[正式图文验收记录](research/evidence/agent-media-production.json)。正式运行版本以服务器部署状态及对应 Actions 结果为准。
 
-图片发送还依赖 HTTPS 入口的上传限制及页面 CSP：专用图片 POST 入口允许 10MiB，其他请求仍限制 64KB；图片预览需允许 blob: 图片来源。上传与普通 API 共用响应处理，空正文、HTML 错误页、401、413 和断网均转为可读提示并保留待发送内容。运行 `node --test tests/frontend-http.test.cjs` 验证代理错误处理；Caddy 配置须按 [Azure 运行说明](../infra/azure/README.md) 单独同步，不能只发布应用。
+图片发送还依赖 HTTPS 入口的上传限制及页面 CSP：专用图片 POST 入口允许 10MiB，其他请求仍限制 64KB；图片预览需允许 blob: 图片来源。上传与普通 API 共用响应处理，空正文、HTML 错误页、401、413 和断网均转为可读提示并保留待发送内容。2026-10-26 已完成本地与正式大图修复验收，记录见[图片上传修复](research/evidence/image-upload-fix.json)。运行 `node --test tests/frontend-http.test.cjs` 验证代理错误处理；Caddy 配置须按 [Azure 运行说明](../infra/azure/README.md) 单独同步，不能只发布应用。
 
 ### 百度网盘分享
 
