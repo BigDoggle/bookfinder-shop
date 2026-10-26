@@ -22,7 +22,7 @@ python -m venv .venv
 
 脚本在 `var/tmp/postgres-tests` 初始化独立实例，随机本机端口、随机密码，只监听 `127.0.0.1`。不会连接或修改现有 PostgreSQL 服务。结束后关闭并移除本次实例；启动失败时保留诊断目录。测试用真实本地 HTTP 连接复现断网和 Range 行为；PostgreSQL 集成测试覆盖并发准备、独立进程执行、同账号串行、内容去重、过期执行凭证、发布宕机恢复、验收冲突、文件复用和导出保护。
 
-已有专用应用数据库时，将连接串放入环境变量 `BOOKFINDER_DATABASE_URL`，运行 `bookfinder init-db`。当前只有初始建表文件，可重复执行；它不会自动升级旧表结构。不要把真实连接串写入 Git。
+已有专用应用数据库时，将连接串放入环境变量 `BOOKFINDER_DATABASE_URL`，运行 `bookfinder init-db`。当前按顺序执行 `001_initial.sql` 和 `002_publications.sql`，幂等创建下载、文件资产和网盘发布表。未来结构调整仍需明确迁移，不会任意升级旧字段。不要把真实连接串写入 Git。
 
 ## 搜索
 
@@ -141,7 +141,43 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 页面支持：新建/恢复会话、运行中连续发送、暂停/恢复自动处理、候选确认按钮、事项查看及手动刷新文件状态。宽屏展示会话列表和独立调试栏；窄屏通过顶部“调试信息”展开。调试栏包含工具结果和内部状态，是店主测试入口，不作为买家页面发布。图片封面获取与上传输入尚未接入，当前使用书目卡片确认，不伪造封面。
 
-正文验收仍使用现有 `bookfinder inspect-job` / `review` 管理入口；`NEEDS_REVIEW` 不会自动变成可交付，Agent 不具有批准验收工具。支付、平台消息回执和网盘链接尚未实现。
+正文验收仍使用现有 `bookfinder inspect-job` / `review` 管理入口；`NEEDS_REVIEW` 不会自动变成可交付，Agent 不具有批准验收工具。网盘分享已有店主管理入口，支付核验、平台消息回执及自动交付尚未实现。
+
+### 百度网盘分享
+
+先通过官方 `baidu-drive` Skill 安装 CLI，并在运行服务的同一个系统用户下用官方 `scripts/login.sh` 人工授权。程序不读取它的配置文件，不自动执行登录、更新、购买或删除。当前实测版本为 Windows bdpan 3.8.8；Linux 服务账号的安装、授权和运行权限需部署时另行验证。
+
+当前选用官方 Skill 配套的 `bdpan` CLI，保存位置为“我的应用数据/bdpan/找书商铺/”。本机启动器发现官方可执行文件、且未显式设置网盘开关时自动启用；登录状态由 CLI 检查，不读取授权配置。修改启动配置后需要重启工作台。
+
+```powershell
+$env:BOOKFINDER_BDPAN_ENABLED = '1'
+$env:BOOKFINDER_BDPAN_BACKEND = 'bdpan'
+$env:BOOKFINDER_BDPAN_DIRECTORY = '找书商铺'
+# 不在 PATH 时填写已安装的官方 CLI 完整路径。
+$env:BOOKFINDER_BDPAN_EXECUTABLE = 'bdpan'
+$env:BOOKFINDER_BDPAN_TIMEOUT = '300'
+.\scripts\start_agent_local.ps1
+```
+
+官方认证文档说明 Token 临近到期由 CLI 自动刷新；我们的已安装版本尚未完成跨自然到期验收。程序不自行读写 Token；刷新失败或用户撤销授权时需重新运行官方登录脚本。目前没有新增定时刷新任务。
+
+社区根目录适配仅保留作显式实验配置，默认不使用。切换目录不会移动或删除已有远端文件。
+
+正式服务器尚未启用这个开关。将来需要以 `bookfinder` 服务用户安装和授权，令 CLI 的 HOME 指向服务可写的数据目录（例如在受控 `worker.env` 中配置 `HOME=/var/lib/bookfinder`），与现有 `ProtectHome`、`ReadWritePaths` 沙箱一致；不要使用 root 的授权配置或将 Windows Token 复制上去。
+
+在工作台“找书事项”中刷新准备状态，成功文件会显示分享按钮；也可打开“网盘分享测试”填写已验收的 `file_id`。结果只在店主弹窗显示，不自动写入客服回复。未启用时按钮禁用，接口返回 503。
+
+命令行使用同一实现，需要 `BOOKFINDER_DATABASE_URL` 和与文件资产一致的存储目录：
+
+```powershell
+bookfinder share <file_id> --storage-root var/bookfinder --period 7
+# 已在网盘人工核对结果，确认需要重新创建时才执行；不取消远端分享。
+bookfinder share-reset <file_id> --storage-root var/bookfinder --checked-remote
+```
+
+CLI 成功输出包含分享链接和提取码，不要重定向到公共日志。数据库保存当前分享，剩余有效期超过 5 分钟且期限相同时复用；内容按哈希核验，新上传按书名、版次和分册命名，已发布文件继续定位登记位置。同名不同内容不会覆盖。两条路线及目录变更会分别核验当前文件，不把旧的应用目录链接当成根目录分享。详细字段和异常恢复见[发布设计](design/delivery.md)。
+
+`tests/test_delivery.py` 默认使用 CLI 替身和临时 PostgreSQL 测试并发、恢复和脱敏，不访问网盘。显式设置 `BOOKFINDER_LIVE_BDPAN=1` 并启用已授权 CLI 后，可通过 `scripts/test_agent_local.py` 运行真实自制 PDF 验证；该项会新增测试文件和 7 天分享，不自动删除。应用目录和根目录的脱敏结果分别保存在 `var/runs/baidu-netdisk/service-validation.json`、`service-validation-root.json`，不混淆工具身份。两条路线均已通过分享复用及回下载哈希验证，接收方领取尚未验收。
 
 ### 日志与问题定位
 

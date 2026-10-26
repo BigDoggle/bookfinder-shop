@@ -23,9 +23,10 @@
     <aside class="inspector"><div class="inspector-heading"><h2>执行观察</h2><span class="tag">仅调试可见</span></div><div class="tabs" role="tablist"><button id="tab-events" class="selected" role="tab" aria-selected="true">事件日志</button><button id="tab-items" role="tab" aria-selected="false">找书事项</button></div>
       <div class="metrics"><div><span id="metric-model">0</span><small>模型调用</small></div><div><span id="metric-tools">0</span><small>工具调用</small></div><div><span id="metric-errors">0</span><small>异常</small></div></div>
       <div id="events" class="events"><p class="empty">运行后在这里查看模型与工具事件、耗时和安全诊断信息。</p></div><div id="items" class="items" hidden></div>
-      <div class="inspector-footer">运行日志写入服务端 events.jsonl<br>不展示 API Key、账号凭据或模型推理</div>
+      <div class="inspector-footer"><button id="open-share" class="quiet" disabled>网盘分享测试</button><br>运行日志写入服务端 events.jsonl<br>不展示 API Key、账号凭据或模型推理</div>
     </aside>
   </div>
   <dialog id="access-dialog"><form id="access-form"><h2>调试台访问设置</h2><p>填写工作台口令后，默认保持登录 30 天。<br>再次访问自动续期；这里不填写 DeepSeek API Key。</p><label for="console-token">控制台访问令牌</label><input id="console-token" type="password" autocomplete="off"><div class="dialog-actions"><button id="logout" type="button" class="quiet">退出登录</button><button id="close-dialog" type="button" class="quiet">取消</button><button type="submit">连接</button></div></form></dialog>
   <dialog id="history-dialog"><h2>历史会话</h2><div id="history-list" class="history-list"></div><div class="dialog-actions"><button id="close-history" class="quiet">关闭</button></div></dialog>
+  <dialog id="share-dialog"><form id="share-form"><h2>网盘分享测试 · 仅店主使用</h2><p>只接受已通过验收的文件编号。这里创建链接，不向客户发送，也不代表已核验付款。</p><label for="share-file-id">文件编号 file_id</label><input id="share-file-id" required autocomplete="off" placeholder="已验收文件的 UUID"><label for="share-period">有效期</label><select id="share-period"><option value="7">7 天</option><option value="1">1 天</option><option value="30">30 天</option></select><div class="dialog-actions"><button type="button" id="close-share" class="quiet">关闭</button><button type="submit" id="create-share">准备分享</button></div><div id="share-result" role="status"></div></form></dialog>
 </body></html>

@@ -25,13 +25,12 @@ class BookRepository:
         self.pool = pool
 
     def initialize(self) -> None:
-        sql = (
-            files("bookfinder_shop").joinpath("books/migrations/001_initial.sql").read_text("utf-8")
-        )
         with self.pool.connection() as connection:
             # 防止两个首次启动的进程同时建表；后续结构升级另用迁移文件。
             connection.execute("SELECT pg_advisory_xact_lock(836157201)")
-            connection.execute(sql, prepare=False)
+            for name in ("001_initial.sql", "002_publications.sql"):
+                sql = files("bookfinder_shop").joinpath("books/migrations", name).read_text("utf-8")
+                connection.execute(sql, prepare=False)
 
     def get_job(self, job_id: UUID) -> dict:
         with (

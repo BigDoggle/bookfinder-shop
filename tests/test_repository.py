@@ -58,7 +58,10 @@ class PostgresTestCase(unittest.TestCase):
 
     def setUp(self):
         with self.pool.connection() as connection:
-            connection.execute("TRUNCATE bookfinder.download_jobs, bookfinder.file_assets")
+            connection.execute(
+                "TRUNCATE bookfinder.file_publications, "
+                "bookfinder.download_jobs, bookfinder.file_assets"
+            )
         self.source = SourceRef(
             provider="library", adapter="test", record_id="1", hints=SourceHints(format="pdf")
         )

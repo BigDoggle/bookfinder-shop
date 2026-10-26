@@ -13,6 +13,9 @@ from psycopg_pool import ConnectionPool
 
 from .books.adapters.libgen_mcp import LibgenMCPAdapter, StdioMCPCaller
 from .books.adapters.zlibrary import ZLibraryAdapter, ZLibraryCredentials, ZLibraryDownloadSource
+from .books.bdpan import BdpanClient, DeliveryError
+from .books.delivery import DeliveryService
+from .books.delivery_repository import DeliveryRepository
 from .books.models import BookfinderError, BookMetadata, Candidate, SearchQuery
 from .books.repository import BookRepository
 from .books.review import ReviewService
@@ -94,6 +97,16 @@ def main() -> int:
     export = commands.add_parser("export", parents=[storage_options], help="导出已验收文件")
     export.add_argument("file_id", type=UUID)
     export.add_argument("output", type=Path)
+    share = commands.add_parser(
+        "share", parents=[storage_options], help="店主创建网盘分享，不发送客户"
+    )
+    share.add_argument("file_id", type=UUID)
+    share.add_argument("--period", type=int, choices=(1, 7, 30), default=7)
+    reset = commands.add_parser(
+        "share-reset", parents=[storage_options], help="人工检查远端后清除失效或未确认的分享缓存"
+    )
+    reset.add_argument("file_id", type=UUID)
+    reset.add_argument("--checked-remote", action="store_true", required=True)
     args = parser.parse_args()
     try:
         if args.command == "search":
@@ -126,7 +139,28 @@ def main() -> int:
                 }
             else:
                 store = FileStore(args.storage_root)
-                if args.command == "worker":
+                if args.command in {"share", "share-reset"}:
+                    from .agent.telemetry import Telemetry, error_details
+
+                    logs = Telemetry(Path(os.getenv("BOOKFINDER_LOG_ROOT", "var/logs/agent")))
+                    try:
+                        client = BdpanClient.from_env()
+                        if client is None:
+                            raise DeliveryError("NOT_CONFIGURED", "尚未启用官方网盘工具")
+                        delivery = DeliveryService(
+                            BookTools(None, repository, store), DeliveryRepository(pool), client
+                        )
+                        if args.command == "share":
+                            output = delivery.create_share(args.file_id, period=args.period)
+                        else:
+                            delivery.reset_share(args.file_id)
+                            output = {"reset": True, "remote_shares_cancelled": False}
+                    except Exception as exc:
+                        logs.emit("delivery.command_failed", level="ERROR", **error_details(exc))
+                        raise
+                    finally:
+                        logs.close()
+                elif args.command == "worker":
                     account = credentials(args)
                     if account is None:
                         raise ValueError("未配置下载来源账号")
@@ -179,6 +213,8 @@ def main() -> int:
         return 130
     except BookfinderError as exc:
         print(exc.error.model_dump_json(), file=sys.stderr)
+    except DeliveryError as exc:
+        print(json.dumps({"error": exc.public()}, ensure_ascii=False), file=sys.stderr)
     except Exception:
         # 库异常可能包含连接串、账号或临时下载地址，不回显异常原文。
         print(

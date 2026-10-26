@@ -440,6 +440,39 @@ class AgentDatabaseTests(PostgresTestCase):
                 self.assertEqual(client.delete("/api/auth/session").status_code, 200)
             self.assertEqual(client.get("/api/status").status_code, 401)
 
+    def test_share_endpoint_is_operator_only_and_never_sends_customer_reply(self):
+        from bookfinder_shop.books.bdpan import DeliveryError
+
+        settings = replace(
+            self.settings, log_root=Path(self.temp.name), console_token="console-test"
+        )
+
+        def factory(config, repo, books, telemetry, saver):
+            return build_harness(
+                config, repo, books, telemetry, saver, model=model(AIMessage(content="好的"))
+            )
+
+        app = create_app(settings, graph_factory=factory, books_override=self.books)
+        with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+            url = f"/api/files/{uuid4()}/share"
+            self.assertEqual(client.post(url, json={}).status_code, 401)
+            headers = {"Authorization": "Bearer console-test"}
+            app.state.delivery = None
+            self.assertEqual(client.post(url, json={}, headers=headers).status_code, 503)
+            app.state.delivery = Mock()
+            app.state.delivery.create_share.return_value = {
+                "share_url": "https://pan.baidu.com/s/testOnly", "customer_delivered": False
+            }
+            self.assertEqual(
+                client.post(url, json={"period": "7"}, headers=headers).status_code, 422
+            )
+            result = client.post(url, json={"period": 7}, headers=headers)
+            self.assertEqual(result.status_code, 200)
+            self.assertFalse(result.json()["customer_delivered"])
+            app.state.delivery.create_share.side_effect = DeliveryError("BUSY", "稍后重试")
+            self.assertEqual(client.post(url, json={}, headers=headers).status_code, 409)
+            self.assertEqual(self.repo.replies(self.cid), [])
+
     def test_paused_conversation_does_not_commit_reply(self):
         seq = self.repo.receive(self.cid, "one", "找书")["seq"]
         self.repo.pause(self.cid, True)

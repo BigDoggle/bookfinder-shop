@@ -4,6 +4,7 @@ let current = null,
     lastDebug = 0,
     events = [],
     lastView = '',
+    lastItems = '',
     polling = false;
 // 旧版会话口令只用于升级时换取 HttpOnly Cookie，成功后立即移除。
 let token = sessionStorage.getItem('bookfinder-console-token') || '';
@@ -51,7 +52,7 @@ async function api(path, options = {}) {
             sessionStorage.removeItem('bookfinder-console-token');
             $('access-dialog').showModal();
         }
-        throw new Error(body.error || body.detail || '请求失败');
+        throw new Error(body.error?.message || body.error || body.detail || '请求失败');
     }
     return response.json();
 }
@@ -73,6 +74,7 @@ async function select(id) {
     events = [];
     lastDebug = 0;
     lastView = '';
+    lastItems = '';
     localStorage.setItem('bookfinder-conversation', id);
     await refreshList();
     await poll();
@@ -178,28 +180,44 @@ async function poll() {
             lastDebug = d.debug.at(-1).id;
             renderDebug();
         }
-        $('items').replaceChildren(...d.items.map(x => {
-            const row = el('article', 'item');
-            row.append(el('strong', '', x.expected.title || '按 ISBN 查找'), el('small', '', [x.expected.edition, ...(x.expected.volumes || []), 'v' + x.revision, x.cancelled ? '已停止等待' : '一份找书服务'].filter(Boolean).join(' · ')));
-            const details = el('details');
-            details.append(el('summary', '', '事项详情'), el('pre', '', JSON.stringify(x, null, 2)));
-            row.append(details);
-            if (x.selections.length) {
-                const refresh = el('button', 'quiet', '刷新准备状态');
-                const out = el('pre');
-                out.hidden = true;
-                refresh.onclick = async () => {
-                    try {
-                        out.textContent = JSON.stringify(await api('/conversations/' + current + '/items/' + x.id + '/status'), null, 2);
-                        out.hidden = false;
-                    } catch (e) {
-                        showError(e);
-                    }
-                };
-                row.append(refresh, out);
-            }
-            return row;
-        }));
+        const itemsVersion = JSON.stringify(d.items);
+        if (itemsVersion !== lastItems) {
+            lastItems = itemsVersion;
+            $('items').replaceChildren(...d.items.map(x => {
+                const row = el('article', 'item');
+                row.append(el('strong', '', x.expected.title || '按 ISBN 查找'), el('small', '', [x.expected.edition, ...(x.expected.volumes || []), 'v' + x.revision, x.cancelled ? '已停止等待' : '一份找书服务'].filter(Boolean).join(' · ')));
+                const details = el('details');
+                details.append(el('summary', '', '事项详情'), el('pre', '', JSON.stringify(x, null, 2)));
+                row.append(details);
+                if (x.selections.length) {
+                    const refresh = el('button', 'quiet', '刷新准备状态');
+                    const out = el('pre');
+                    out.hidden = true;
+                    refresh.onclick = async () => {
+                        try {
+                            const status = await api('/conversations/' + current + '/items/' + x.id + '/status');
+                            out.textContent = JSON.stringify(status, null, 2);
+                            out.hidden = false;
+                            actions.replaceChildren();
+                            for (const file of status.downloads.filter(f => f.file_id && f.state === 'SUCCEEDED')) {
+                                const share = el('button', 'quiet', '分享文件 ' + file.file_id.slice(0, 8));
+                                share.disabled = $('open-share').disabled;
+                                share.onclick = () => {
+                                    $('share-file-id').value = file.file_id;
+                                    $('share-dialog').showModal();
+                                };
+                                actions.append(share);
+                            }
+                        } catch (e) {
+                            showError(e);
+                        }
+                    };
+                    const actions = el('div');
+                    row.append(refresh, out, actions);
+                }
+                return row;
+            }));
+        }
     } catch (e) {
         showError(e);
     } finally {
@@ -322,6 +340,7 @@ async function boot() {
         $('connection').textContent = '服务已连接';
         $('connection').classList.add('ok');
         $('model').textContent = status.model;
+        $('open-share').disabled = !status.bdpan_enabled;
         $('error').textContent = '';
         await refreshList();
         const id = localStorage.getItem('bookfinder-conversation');
@@ -332,5 +351,30 @@ async function boot() {
         showError(e);
     }
 }
+$('open-share').onclick = () => $('share-dialog').showModal();
+$('close-share').onclick = () => $('share-dialog').close();
+$('share-form').onsubmit = async e => {
+    e.preventDefault();
+    const output = $('share-result');
+    const button = $('create-share');
+    output.textContent = '正在准备网盘文件与分享，请稍候…';
+    button.disabled = true;
+    try {
+        const result = await api('/files/' + encodeURIComponent($('share-file-id').value.trim()) + '/share', {
+            method: 'POST', body: JSON.stringify({period: Number($('share-period').value)})
+        });
+        const link = el('a', '', '打开分享链接');
+        link.href = result.share_url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        output.replaceChildren(link, el('p', '', '提取码：' + (result.extraction_code || '无') + ' · 有效期至 ' + new Date(result.expires_at).toLocaleString()),
+            el('p', '', (result.reused ? '复用了已有分享。' : '已创建分享。') + '仅供店主检查，尚未发送给客户。'));
+        if (result.file_name) output.prepend(el('p', '', result.file_name));
+    } catch (error) {
+        output.textContent = error.message;
+    } finally {
+        button.disabled = false;
+    }
+};
 boot();
 setInterval(poll, 900);

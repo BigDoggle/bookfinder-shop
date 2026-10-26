@@ -19,6 +19,9 @@ from psycopg_pool import AsyncConnectionPool, ConnectionPool
 from pydantic import BaseModel, Field, field_validator
 
 from ..books.adapters.zlibrary import ZLibraryDownloadSource
+from ..books.bdpan import BdpanClient, DeliveryError
+from ..books.delivery import DeliveryService
+from ..books.delivery_repository import DeliveryRepository
 from ..books.repository import BookRepository
 from ..books.storage import FileStore
 from ..books.tools import BookTools
@@ -48,6 +51,10 @@ class MessageInput(BaseModel):
 
 class ModeInput(BaseModel):
     paused: bool
+
+
+class ShareInput(BaseModel):
+    period: int = Field(default=7, strict=True)
 
 
 def create_app(settings=None, *, graph_factory=build_harness, books_override=None):
@@ -89,6 +96,10 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     search = None
                 books = books_override or BookTools(
                     search, book_repo, FileStore(config.storage_root)
+                )
+                bdpan = BdpanClient.from_env()
+                app.state.delivery = (
+                    DeliveryService(books, DeliveryRepository(pool), bdpan) if bdpan else None
                 )
                 async with AsyncConnectionPool(
                     config.database_url,
@@ -254,6 +265,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
             "active_runs": len(request.app.state.service.active),
             "storage": "PostgreSQL",
             "mode": "真实模型 / 独立聊天入口",
+            "bdpan_enabled": request.app.state.delivery is not None,
         }
 
     @app.post("/api/auth/session")
@@ -277,6 +289,18 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     @app.post("/api/conversations")
     async def create(request: Request):
         return await asyncio.to_thread(request.app.state.repo.create)
+
+    @app.post("/api/files/{file_id}/share")
+    async def create_share(file_id: UUID, body: ShareInput, request: Request):
+        # 仅工作台管理员入口，不加入 Agent 工具、不写聊天历史，不能视为已核验付款。
+        delivery = request.app.state.delivery
+        if delivery is None:
+            return JSONResponse({"error": "尚未启用官方网盘工具"}, status_code=503)
+        try:
+            return await asyncio.to_thread(delivery.create_share, file_id, period=body.period)
+        except DeliveryError as exc:
+            code = 409 if exc.code in {"BUSY", "SHARE_UNCERTAIN", "REMOTE_CONFLICT"} else 400
+            return JSONResponse({"error": exc.public()}, status_code=code)
 
     @app.get("/api/conversations/{cid}")
     async def detail(cid: UUID, request: Request, after: int = 0):

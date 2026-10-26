@@ -41,7 +41,12 @@ def main():
     dsn = json.loads(decrypted.stdout)["dsn"].rsplit("/", 1)[0] + "/" + database
     try:
         return subprocess.run(
-            [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
+            [
+                sys.executable,
+                "-m",
+                "unittest",
+                *(sys.argv[1:] or ["discover", "-s", "tests", "-v"]),
+            ],
             cwd=root,
             env={**os.environ, "BOOKFINDER_TEST_DSN": dsn, "PYTHONUTF8": "1"},
         ).returncode

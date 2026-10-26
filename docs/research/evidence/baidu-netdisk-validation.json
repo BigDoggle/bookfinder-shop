@@ -1,0 +1,210 @@
+{
+  "checked_at": "2026-10-25",
+  "scope": "本人个人场景应用、自制单页 PDF、本地官方 OAuth/API、托管 MCP 及官方 bdpan CLI；非正式店铺交付。",
+  "oauth": {
+    "own_application": true,
+    "device_authorization": true,
+    "access_expires_in_seconds": 2592000,
+    "refresh_succeeded": true,
+    "refresh_token_rotated": true,
+    "storage": "Windows DPAPI，项目 .local 忽略目录"
+  },
+  "file": {
+    "self_generated": true,
+    "pages": 1,
+    "size_bytes": 780,
+    "sha256": "561e6c82e08a95bf206091f2f6e74159f17141e0ddb13e68773f9577538a5b3a",
+    "upload_precreate": true,
+    "upload_slice_md5_matches": true,
+    "upload_create": true,
+    "download_back": true,
+    "download_sha256_matches": true,
+    "existing_files_modified": false
+  },
+  "mcp": {
+    "initialized": true,
+    "tools_listed": true,
+    "get_quota_errno": 0,
+    "test_file_meta_errno": 0,
+    "share_attempts": 2,
+    "share_created": false,
+    "share_errno": 13998,
+    "share_message": "invalid app",
+    "share_exact_cause": "需官方确认应用准入与分享条件"
+  },
+  "not_verified": [
+    "个人场景应用的店铺商业用途许可",
+    "直接分享 API、取消分享和接收方领取",
+    "大文件、多分片、跨重启续传和并发",
+    "API 报价、频率上限和费用",
+    "Azure 正式环境调用"
+  ],
+  "bdpan_cli": {
+    "skill_source_commit": "7dc1d9eb47262522362ebe0e78562aee02962ac9",
+    "version": "3.8.8",
+    "build_commit": "7fc6cd9",
+    "official_login_script": true,
+    "authenticated": true,
+    "remote_scope": "/apps/bdpan/",
+    "self_generated_file_only": true,
+    "file_size_bytes": 780,
+    "upload_succeeded": true,
+    "metadata_size_matches": true,
+    "share_created": true,
+    "share_period_days": 7,
+    "share_link_and_password_returned": true,
+    "download_back": true,
+    "download_sha256_matches": true,
+    "existing_files_modified": false,
+    "purchase_performed": false,
+    "help_states_sharing_requires_paid_service": true,
+    "recipient_access_verified": false,
+    "production_integrated": false
+  },
+  "application_adapter": {
+    "checked_at": "2026-10-26T05:51:26.298060+00:00",
+    "self_generated_pdf": true,
+    "official_cli": true,
+    "share_created": true,
+    "share_reused": true,
+    "download_hash_matches": true,
+    "sha256": "54014b35a9dbbc8b742570250f89fc60736bfa3df7f1b6a84f3004aeae361837",
+    "customer_delivered": false
+  },
+  "readable_filename_validation": {
+    "checked_at": "2026-10-26T06:17:40.614925+00:00",
+    "self_generated_pdf": true,
+    "official_cli": true,
+    "share_created": true,
+    "share_reused": true,
+    "download_hash_matches": true,
+    "sha256": "54014b35a9dbbc8b742570250f89fc60736bfa3df7f1b6a84f3004aeae361837",
+    "customer_delivered": false,
+    "readable_filename": "网盘文件名验证（自制测试PDF）.pdf"
+  },
+  "root_directory_validation": {
+    "checked_at": "2026-10-26",
+    "authorization": "own_application_oauth",
+    "existing_parent_read_errno": 0,
+    "requested_child_directory_created": true,
+    "mkdir_errno": 0,
+    "self_generated_pdf_uploaded": true,
+    "precreate_errno": 0,
+    "create_errno": 0,
+    "download_sha256_matches": true,
+    "pdf_pages": 1,
+    "size_bytes": 780,
+    "cli_root_path_rejected": true,
+    "cli_error": "路径超出授权目录范围",
+    "mcp_share_errno": 13998,
+    "mcp_share_message": "invalid app",
+    "share_created": false,
+    "automatic_root_delivery_integrated": true,
+    "existing_user_files_modified": false,
+    "thirdparty_cli_share_created": true
+  },
+  "root_cli_validation": {
+    "checked_at": "2026-10-26T06:37:32.198858+00:00",
+    "self_generated_pdf": true,
+    "official_cli": false,
+    "share_created": true,
+    "share_reused": true,
+    "download_hash_matches": true,
+    "sha256": "54014b35a9dbbc8b742570250f89fc60736bfa3df7f1b6a84f3004aeae361837",
+    "customer_delivered": false,
+    "readable_filename": "网盘文件名验证（自制测试PDF）.pdf",
+    "backend": "baidupcs:/王大猪/找书商铺",
+    "remote_directory": "/王大猪/找书商铺"
+  },
+  "session_maintenance_validation": {
+    "root_cli_reads": {
+      "route": "root_cookie_session",
+      "authenticated_reads": [
+        true,
+        true,
+        true
+      ],
+      "local_config_content_changed": false,
+      "server_expiration_observed": false,
+      "renewal_proven": false,
+      "scope": "短时间只读请求；成功不证明服务器延长会话寿命",
+      "checked_at": "2026-10-26T07:52:37.967639+00:00"
+    },
+    "own_app_refresh": {
+      "route": "own_application_oauth",
+      "refreshes": [
+        {
+          "access_token_changed": true,
+          "refresh_token_rotated": true,
+          "expires_in_seconds": 2592000,
+          "reported_expiration_extended": true,
+          "new_token_root_read_succeeded": true
+        },
+        {
+          "access_token_changed": true,
+          "refresh_token_rotated": true,
+          "expires_in_seconds": 2592000,
+          "reported_expiration_extended": true,
+          "new_token_root_read_succeeded": true
+        }
+      ],
+      "scope": "立即连续刷新两次并回读；未模拟30天自然到期，不验证分享准入",
+      "checked_at": "2026-10-26T07:52:56.174918+00:00"
+    },
+    "cookie_api_warmup": {
+      "route": "cookie_api_warmup",
+      "checks": [
+        {
+          "endpoint": "loginStatus",
+          "http_status": 200,
+          "errno": 0,
+          "response_cookie_names": [
+            "BAIDUID",
+            "PANPSC"
+          ],
+          "main_session_cookies_returned": [],
+          "bdstoken_returned": true
+        },
+        {
+          "endpoint": "gettemplatevariable",
+          "http_status": 200,
+          "errno": -6,
+          "response_cookie_names": [
+            "PANPSC"
+          ],
+          "main_session_cookies_returned": [],
+          "bdstoken_returned": false
+        }
+      ],
+      "native_profile_modified": false,
+      "root_read_after_warmup": true,
+      "renewal_proven": false,
+      "scope": "仅登录状态和网页请求令牌API；不等同于BDUSS/STOKEN续期",
+      "checked_at": "2026-10-26T07:57:15.367654+00:00"
+    }
+  },
+  "official_skill_selection": {
+    "checked_at": "2026-10-26T08:11:40.409737+00:00",
+    "backend": "official_bdpan",
+    "publication_scope": "bdpan:找书商铺",
+    "login_valid": true,
+    "subdirectory_created_and_read_back": true,
+    "automatic_refresh_documented": true,
+    "automatic_refresh_across_expiry_tested": false,
+    "scheduled_refresh_installed": false,
+    "production_deployed": false
+  },
+  "official_subdirectory_live_validation": {
+    "checked_at": "2026-10-26T08:33:19.028656+00:00",
+    "self_generated_pdf": true,
+    "official_cli": true,
+    "backend": "bdpan:找书商铺",
+    "remote_directory": "找书商铺",
+    "share_created": true,
+    "share_reused": true,
+    "download_hash_matches": true,
+    "sha256": "54014b35a9dbbc8b742570250f89fc60736bfa3df7f1b6a84f3004aeae361837",
+    "customer_delivered": false,
+    "readable_filename": "网盘文件名验证（自制测试PDF）.pdf"
+  }
+}
