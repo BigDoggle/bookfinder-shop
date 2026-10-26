@@ -1,0 +1,39 @@
+{
+  "checked_at": "2026-10-26T12:19:10.763964+00:00",
+  "commit": "0d5af9333c8f9950ed4b4ee796bd85202db76f5e",
+  "actions_run": "https://github.com/BigDoggle/bookfinder-shop/actions/runs/40321079587",
+  "release_id": "gh-0d5af9333c8f-40321079587-1",
+  "deployment": {
+    "active": {
+      "kind": "release",
+      "id": "gh-0d5af9333c8f-40321079587-1"
+    },
+    "previous": {
+      "kind": "release",
+      "id": "gh-57c55819562f-40293586052-1"
+    }
+  },
+  "linux_ci_success": true,
+  "production_smoke": {
+    "checked_at": "2026-10-26T12:19:10.763964+00:00",
+    "commit": "0d5af9333c8f9950ed4b4ee796bd85202db76f5e",
+    "actions_run_id": 40321079587,
+    "environment": "production",
+    "self_generated_image": true,
+    "image_upload": true,
+    "authenticated_image_read": true,
+    "model_recognized_marker": true,
+    "ordinary_text_reply": true,
+    "no_search_or_download": true,
+    "unauthenticated_api_rejected": true
+  },
+  "browser": {
+    "image_history_visible": true,
+    "plain_reply_visible": true,
+    "confirmation_buttons_in_messages": false
+  },
+  "limits": [
+    "正式验收使用自制图片，不搜索或下载书库，不核验付款或创建网盘分享。",
+    "PDF真实渲染和选页已通过本地及Linux CI；本次正式HTTP冒烟未新增真实PDF下载。"
+  ]
+}

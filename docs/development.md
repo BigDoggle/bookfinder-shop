@@ -151,7 +151,7 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 update_book_request 让“上册”等补充进入业务要求并重核已有候选；同济大学版使用 institution 线索，作者人名不做模糊替代。最终通过 CustomerReply 选择本次真正展示的候选及图片，发送层校验后只向页面输出普通文字和图片，结构化协议不会暴露给用户。
 
-`tests/test_agent_media.py` 验证图片接口认证/归属、纯图片、检查点无 Base64、历史图回读、实际 PDF 渲染与缓存、选第三页、版本变更、自然确认、上传并发及限额。显式设置 BOOKFINDER_LIVE_VISION=1 后可在一次性测试库运行真实 DeepSeek 视觉验收；仅使用自制三页 PDF，不访问书库或改变正文验收。实际已经通过该视觉样本，脱敏证据见 [图文验收记录](research/evidence/agent-media-validation.json)，原始样本结果位于 var/runs/agent-media/。本地验收与正式发布分开记录；正式运行版本以服务器部署状态及对应 Actions 结果为准。
+`tests/test_agent_media.py` 验证图片接口认证/归属、纯图片、检查点无 Base64、历史图回读、实际 PDF 渲染与缓存、选第三页、版本变更、自然确认、上传并发及限额。显式设置 BOOKFINDER_LIVE_VISION=1 后可在一次性测试库运行真实 DeepSeek 视觉验收；仅使用自制三页 PDF，不访问书库或改变正文验收。实际已经通过该视觉样本，脱敏证据见 [图文验收记录](research/evidence/agent-media-validation.json)，原始样本结果位于 var/runs/agent-media/。2026-10-26 已通过 Actions 发布到正式环境，并完成图片上传、认证读取、真实模型识字及浏览器历史展示验收，见[正式图文验收记录](research/evidence/agent-media-production.json)。正式运行版本以服务器部署状态及对应 Actions 结果为准。
 
 ### 百度网盘分享
 
