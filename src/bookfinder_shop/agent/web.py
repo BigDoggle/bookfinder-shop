@@ -225,7 +225,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
-            "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+            "img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'"
         )
         return response
 

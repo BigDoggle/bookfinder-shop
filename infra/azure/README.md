@@ -22,6 +22,8 @@ journalctl -u bookfinder-worker --since '15 minutes ago' --no-pager
 
 配置模板见 [Caddyfile](Caddyfile)，将 `@PUBLIC_ADDRESS@` 替换为实际公网 IP 后安装到 `/etc/caddy/Caddyfile`，使用 `caddy validate --config /etc/caddy/Caddyfile` 校验，再 `systemctl reload caddy`。Caddy 使用[官方稳定版软件源](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)，证书由 Let's Encrypt `shortlived` profile 签发并由 Caddy 自动管理续期；IP 经 Azure NAT 转发，需设置 `default_sni`，使不发送 SNI 的 IP 客户端也能匹配公网证书。证书与私钥由 Caddy 保存在其系统数据目录，不进项目发布包。
 
+图片 POST `/api/conversations/*/images` 的反向代理请求体上限为 10485760 字节，与应用单张 10MiB 上限一致；其余入口维持 64KB。图片上传需同步应用版本和 Caddyfile，发布应用代码不会自动重载独立的 Caddy 配置。模板修改后应先备份现有配置、校验候选配置，再原子替换并 reload；失败恢复原配置。公网 `/healthz` 继续返回 404。
+
 前端页面可直接打开，会话、消息和调试 API 仍须认证。工作台口令为 `BOOKFINDER_CONSOLE_TOKEN`，不是 DeepSeek API Key。登录成功默认签发 30 天 HttpOnly Cookie，再次打开工作台且认证成功时续期；关闭浏览器后仍可恢复。过期、主动退出、更换浏览器或清除 Cookie 后需要重新连接，更换服务器口令会使旧登录失效。固定口令不保存至浏览器普通存储；本机加密副本在 `.local/console-production.dpapi`，可使用 PowerShell 7 运行 `scripts/show_console_access.ps1` 在遮挡窗口复制，不在终端或聊天中输出。`/healthz` 不经公网反向代理，仅供本机发布检查。
 
 2026-10-25 已从开发机验证 HTTPS 证书信任、页面 200、无令牌 API 401、公网探针 404，并在浏览器登录后读取到正式环境既有找书会话。此验证不表示证书已经经历一次实际自动续期，也不替代外部可用性告警。

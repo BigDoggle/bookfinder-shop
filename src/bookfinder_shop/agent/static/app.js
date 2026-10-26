@@ -39,7 +39,8 @@ function el(tag, cls, text) {
     return e;
 }
 async function api(path, options = {}) {
-    const response = await fetch('/api' + path, {
+    let response;
+    try { response = await fetch('/api' + path, {
         ...options,
         headers: {
             'Content-Type': 'application/json',
@@ -48,17 +49,25 @@ async function api(path, options = {}) {
             } : {}),
             ...(options.headers || {})
         }
-    });
+    }); } catch {
+        throw new Error('网络连接中断，请稍后重试；待发送内容已保留');
+    }
+    // 代理可能返回空正文或 HTML，不能无条件按 JSON 解析并掩盖真正的 HTTP 错误。
+    let body;
+    try { body = JSON.parse(await response.text()); } catch { body = null; }
     if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
         if (response.status === 401) {
             token = '';
             sessionStorage.removeItem('bookfinder-console-token');
             $('access-dialog').showModal();
         }
-        throw new Error(body.error?.message || body.error || body.detail || '请求失败');
+        const detail = body?.error?.message || body?.error || body?.detail;
+        throw new Error(typeof detail === 'string' ? detail : response.status === 413
+            ? '请求内容过大，图片单张最多10MB；请缩小后重试'
+            : '请求失败（HTTP ' + response.status + '），请稍后重试');
     }
-    return response.json();
+    if (!body || typeof body !== 'object') throw new Error('服务器返回了空响应或无效数据，请稍后重试');
+    return body;
 }
 
 function showError(error) {
@@ -267,11 +276,11 @@ async function send(text) {
         const mediaIds = [];
         for (const image of pending) {
             if (!image.mediaId || image.cid !== cid) {
-                const response = await fetch('/api/conversations/' + cid + '/images', {
+                const result = await api('/conversations/' + cid + '/images', {
                     method: 'POST', headers: {'Content-Type': image.file.type}, body: image.file
                 });
-                if (!response.ok) throw new Error((await response.json()).detail || '图片上传失败');
-                image.mediaId = (await response.json()).id; image.cid = cid;
+                if (!result.id) throw new Error('图片上传返回无效，请稍后重试');
+                image.mediaId = result.id; image.cid = cid;
             }
             mediaIds.push(image.mediaId);
         }

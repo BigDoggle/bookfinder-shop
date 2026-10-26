@@ -1,0 +1,30 @@
+{
+  "checked_on": "2026-10-26",
+  "scope": "本地修复及隔离验证；正式复验另行记录",
+  "diagnosis": {
+    "image_preview": "CSP缺少blob:",
+    "proxy_limit_before": "所有请求64KB",
+    "frontend_error": "无条件解析代理空响应为JSON",
+    "original_small_sample_missed_limit": true
+  },
+  "local_validation": {
+    "generated_browser_image_bytes": 557362,
+    "browser_preview_loaded": true,
+    "browser_send_and_history_loaded": true,
+    "browser_model": "可控模型，不是真实识图",
+    "frontend_error_tests_passed": 6,
+    "media_tests_total": 13,
+    "media_tests_passed": 11,
+    "media_tests_skipped_live_model": 2,
+    "caddy_version": "2.11.7",
+    "caddy_official_binary_checksum": "SHA-512核验通过",
+    "real_caddy_routes": {
+      "image_500kb": 200,
+      "image_9mib": 200,
+      "image_over_10mib": 413,
+      "ordinary_over_64kb": 413,
+      "public_health": 404
+    }
+  },
+  "configuration_boundary": "应用发布不自动覆盖Caddy配置，须独立备份、校验和reload；鉴权、HTTPS和普通请求限额保留。"
+}

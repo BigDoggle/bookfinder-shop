@@ -162,6 +162,10 @@ class MediaAgentTests(PostgresTestCase):
             headers = {"Authorization": "Bearer test-secret"}
             image = client.post(url + "/images", content=png(), headers=headers)
             self.assertEqual(image.status_code, 200)
+            # 真实图片预览用 Object URL；页面 CSP 必须允许 blob:，不能只允许已上传图片。
+            self.assertIn(
+                "img-src 'self' data: blob:", client.get("/").headers["content-security-policy"]
+            )
             mid = image.json()["id"]
             self.repo.pause(self.cid, True)
             body = {"external_id": str(uuid4()), "media_ids": [mid]}
@@ -199,6 +203,29 @@ class MediaAgentTests(PostgresTestCase):
                 ).status_code,
                 422,
             )
+
+    def test_screenshot_sized_upload_is_normalized_and_retrievable(self):
+        # 随机像素 PNG 接近截图大小，避免小样本掩盖几十 KB 的入口限额。
+        image = Image.frombytes("RGB", (480, 360), os.urandom(480 * 360 * 3))
+        buffer = io.BytesIO()
+        image.save(buffer, "PNG")
+        image.close()
+        data = buffer.getvalue()
+        self.assertGreater(len(data), 512 * 1024 - 8192)
+        app = create_app(
+            self.settings, graph_factory=lambda *args: Mock(), books_override=self.books
+        )
+        with (
+            patch.dict(os.environ, {"BOOKFINDER_BDPAN_ENABLED": "0"}),
+            TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
+        ):
+            url = f"/api/conversations/{self.cid}/images"
+            response = client.post(url, content=data, headers={"Content-Type": "image/png"})
+            self.assertEqual(response.status_code, 200)
+            saved = client.get(url + "/" + response.json()["id"])
+            self.assertEqual(saved.status_code, 200)
+            with Image.open(io.BytesIO(saved.content)) as normalized:
+                self.assertEqual(normalized.size, (480, 360))
 
     def test_uploaded_images_are_in_model_request_but_not_checkpoints_and_can_be_recalled(self):
         async def scenario():

@@ -12,10 +12,25 @@ https://@PUBLIC_ADDRESS@ {
         }
     }
     header X-Robots-Tag "noindex, nofollow"
-    request_body {
-        max_size 64KB
+    # 图片仅在专用上传入口允许 10MiB，与应用的单张上限一致。
+    @image_upload {
+        method POST
+        path /api/conversations/*/images
     }
     # 版本与进程探针只供服务器本机使用。
-    respond /healthz 404
-    reverse_proxy 127.0.0.1:8765
+    handle /healthz {
+        respond 404
+    }
+    handle @image_upload {
+        request_body {
+            max_size 10485760
+        }
+        reverse_proxy 127.0.0.1:8765
+    }
+    handle {
+        request_body {
+            max_size 64KB
+        }
+        reverse_proxy 127.0.0.1:8765
+    }
 }
