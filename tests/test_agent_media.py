@@ -311,10 +311,13 @@ class MediaAgentTests(PostgresTestCase):
             self.assertEqual(self.repository.get_asset(fid)["review_status"], "PENDING")
             binding = {"item_id": str(item["id"]), "revision": 1, "candidate_id": candidate_id}
             with patch("bookfinder_shop.agent.media.subprocess.run") as render:
+                render.return_value.returncode = 0
+                render.return_value.stdout = b"3\n"
                 again = self.media.pdf_pages(
                     self.cid, self.books, self.repository.get_asset(fid), [3], binding
                 )
-                render.assert_not_called()
+                self.assertTrue(render.called)
+                self.assertTrue(all(len(call.args[0]) == 4 for call in render.call_args_list))
                 self.assertEqual(again[0]["id"], reply["images"][0]["id"])
             with self.assertRaises(MediaError):
                 self.media.pdf_pages(
@@ -323,6 +326,15 @@ class MediaAgentTests(PostgresTestCase):
             self.assertEqual(
                 [x["images"][0]["binding"]["page"] for x in self.repo.replies(self.cid)], [3]
             )
+            with (
+                patch.object(self.media, "page_count", return_value=30),
+                patch.object(self.media, "viewed_pages", return_value=set(range(1, 13))),
+                self.assertRaises(MediaError) as caught,
+            ):
+                self.media.pdf_pages(
+                    self.cid, self.books, self.repository.get_asset(fid), [13], binding
+                )
+            self.assertIn("12", str(caught.exception))
 
         self.run_async(scenario())
 

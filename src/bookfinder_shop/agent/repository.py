@@ -214,6 +214,78 @@ class AgentRepository:
                 (Jsonb(selections), Jsonb(confirmed) if confirmed else None, iid),
             )
 
+    def queue_finder(self, cid, iid, revision):
+        """同一版本已在找书时不另开任务。要求变化后的新版本会提高代次并重新排队。"""
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s FOR UPDATE",
+                (iid, cid),
+            ).fetchone()
+            if not row or row["revision"] != revision or row["cancelled"]:
+                raise ValueError("事项已修改或取消")
+            current = row["finder"] or {}
+            active = {"pending", "running", "resume", "checking", "waiting_file"}
+            if current.get("revision") == revision and current.get("phase") in active:
+                return row
+            finder = {
+                "thread_id": f"finder:{iid}",
+                "revision": revision,
+                "phase": "pending",
+                "epoch": int(current.get("epoch") or 0) + 1,
+            }
+            return cur.execute(
+                "UPDATE agent.items SET finder=%s,waiting=true,updated_at=now() "
+                "WHERE id=%s RETURNING *",
+                (Jsonb(finder), iid),
+            ).fetchone()
+
+    def claim_finder(self, iid, epoch, phases, new_phase):
+        return self.query(
+            "UPDATE agent.items SET finder=jsonb_set(finder,'{phase}',to_jsonb(%s::text)),"
+            "updated_at=now() WHERE id=%s AND COALESCE((finder->>'epoch')::int,0)=%s "
+            "AND finder->>'phase'=ANY(%s) RETURNING *",
+            (new_phase, iid, epoch, list(phases)),
+            one=True,
+        )
+
+    def resume_finder(self, iid, revision):
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            row = cur.execute(
+                "SELECT * FROM agent.items WHERE id=%s AND revision=%s AND NOT cancelled "
+                "FOR UPDATE",
+                (iid, revision),
+            ).fetchone()
+            finder = (row or {}).get("finder") or {}
+            if finder.get("phase") != "waiting_file" or finder.get("revision") != revision:
+                return None
+            finder = {
+                **finder,
+                "phase": "resume",
+                "epoch": int(finder.get("epoch") or 0) + 1,
+            }
+            return cur.execute(
+                "UPDATE agent.items SET finder=%s,updated_at=now() WHERE id=%s RETURNING *",
+                (Jsonb(finder), iid),
+            ).fetchone()
+
+    def complete_finder(self, iid, epoch, phase, waiting):
+        return self.query(
+            "UPDATE agent.items SET finder=jsonb_set(finder,'{phase}',to_jsonb(%s::text)),"
+            "waiting=%s,updated_at=now() WHERE id=%s AND NOT cancelled "
+            "AND COALESCE((finder->>'epoch')::int,0)=%s "
+            "AND finder->>'phase'=ANY(%s) RETURNING *",
+            (phase, waiting, iid, epoch, ["running", "checking"]),
+            one=True,
+        )
+
+    def due_finders(self):
+        return self.query(
+            "SELECT i.* FROM agent.items i JOIN agent.conversations c "
+            "ON c.id=i.conversation_id WHERE c.deleted_at IS NULL AND NOT c.paused "
+            "AND NOT i.cancelled AND i.finder->>'phase' "
+            "IN ('pending','resume','running','checking') ORDER BY i.updated_at LIMIT 50"
+        )
+
     def cancel(self, cid, iid, revision):
         return self.query(
             "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"

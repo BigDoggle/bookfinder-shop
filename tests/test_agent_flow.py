@@ -19,6 +19,7 @@ from test_agent import model, tool_call
 from test_delivery import FakeBdpan
 from test_repository import PostgresTestCase
 
+from bookfinder_shop.agent.finder import FindingReport, accept_report, sample_covers
 from bookfinder_shop.agent.harness import build_harness
 from bookfinder_shop.agent.reply_policy import ReplyPolicyError, validate_customer_text
 from bookfinder_shop.agent.repository import AgentRepository
@@ -33,6 +34,31 @@ from bookfinder_shop.books.delivery_repository import DeliveryRepository
 from bookfinder_shop.books.models import PrepareResult, SourceRef
 from bookfinder_shop.books.storage import FileStore
 from bookfinder_shop.books.tools import BookTools
+
+
+class FindingReportTests(unittest.TestCase):
+    def test_stale_or_unknown_candidate_cannot_confirm(self):
+        item_id = uuid4()
+        item = {"id": item_id, "revision": 2, "candidates": [{"id": "known"}]}
+        stale = FindingReport(
+            item_id=item_id, revision=1, category="ready_to_confirm", candidate_ids=["known"]
+        )
+        unknown = FindingReport(
+            item_id=item_id, revision=2, category="ready_to_confirm", candidate_ids=["other"]
+        )
+        self.assertEqual(accept_report(item, stale).category, "blocked")
+        self.assertEqual(accept_report(item, unknown).category, "blocked")
+        current = FindingReport(
+            item_id=item_id, revision=2, category="waiting_file", candidate_ids=["known"]
+        )
+        self.assertEqual(accept_report(item, current).category, "waiting_file")
+
+    def test_sample_requires_full_short_book_or_spread_of_long_book(self):
+        self.assertTrue(sample_covers(3, [1, 2, 3]))
+        self.assertFalse(sample_covers(3, [1, 3]))
+        self.assertTrue(sample_covers(20, [1, 2, 4, 6, 8, 10, 14, 18]))
+        self.assertFalse(sample_covers(20, [1, 2, 3, 4, 5, 6, 7, 8]))
+        self.assertFalse(sample_covers(20, []))
 
 
 class ReplyPolicyTests(unittest.TestCase):
@@ -256,6 +282,189 @@ class FlowTests(PostgresTestCase):
 
         self.run_async(scenario())
 
+    def test_delegated_file_wakes_main_only_after_finder_conclusion(self):
+        item, selected, fid = self.review_job()
+        queued = self.repo.queue_finder(self.cid, item["id"], item["revision"])
+        self.repo.query(
+            "UPDATE agent.items SET finder=jsonb_set(finder,'{phase}',to_jsonb(%s::text)) "
+            "WHERE id=%s",
+            ("waiting_file", item["id"]),
+        )
+        self.repo.receive(self.cid, "user-chat", "帮我找这本书")
+
+        class ScriptFinder:
+            def __init__(self):
+                self.payloads = []
+
+            async def ainvoke(self, payload, config, context=None, durability=None):
+                self.payloads.append((payload, context.actor, config["configurable"]["thread_id"]))
+                return {
+                    "structured_response": {
+                        "item_id": str(item["id"]),
+                        "revision": item["revision"],
+                        "category": "ready_to_confirm",
+                        "candidate_ids": [selected["candidate_id"]],
+                        "checked": ["第3页书名与版次相符"],
+                    }
+                }
+
+        finder = ScriptFinder()
+
+        async def scenario():
+            pending = self.repo.item(self.cid, item["id"])
+            service = AgentService(
+                None, self.repo, self.books, self.logs, self.settings, finder_graph=finder
+            )
+            service.wake = Mock()
+            # 子任务尚未交回页图结论时，下载完成不能直接唤醒主客服。
+            pending["finder"]["phase"] = "pending"
+            await service.check_item(pending)
+            service.wake.assert_not_called()
+            self.assertEqual(
+                [row for row in self.repo.pending(self.cid, 0) if row["kind"] == "result"], []
+            )
+            ready = self.repo.item(self.cid, item["id"])
+            await service.check_item(ready)
+            await service.dispatch_finders()
+            await next(iter(service.active_finders.values()))
+            message = finder.payloads[0][0]["messages"][0].content
+            self.assertEqual(finder.payloads[0][1], "finder")
+            self.assertEqual(finder.payloads[0][2], f"finder:{item['id']}")
+            self.assertNotIn("帮我找这本书", message)
+            service.wake.assert_called_once()
+            results = [row for row in self.repo.pending(self.cid, 0) if row["kind"] == "result"]
+            report = json.loads(results[0]["content"])
+            self.assertEqual(report["category"], "blocked")
+            self.assertEqual(report["note"], "抽查页数不足")
+            self.assertEqual(self.repository.get_asset(fid)["review_status"], "PENDING")
+            self.assertIsNone(selection_status(self.books, selected)["file_id"])
+            await service.check_item(self.repo.item(self.cid, item["id"]))
+            again = [row for row in self.repo.pending(self.cid, 0) if row["kind"] == "result"]
+            self.assertEqual(len(again), 1)
+            self.assertEqual(self.repo.item(self.cid, item["id"])["finder"]["phase"], "reported")
+
+        self.run_async(scenario())
+        self.assertEqual(queued["finder"]["thread_id"], f"finder:{item['id']}")
+
+    def test_finder_sample_records_content_review_before_waking_main(self):
+        from bookfinder_shop.agent.media import MediaStore
+
+        item, selected, fid = self.review_job()
+        self.repo.queue_finder(self.cid, item["id"], item["revision"])
+        self.repo.query(
+            "UPDATE agent.items SET finder=jsonb_set(finder,'{phase}',to_jsonb(%s::text)) "
+            "WHERE id=%s",
+            ("waiting_file", item["id"]),
+        )
+        media = MediaStore(self.settings.storage_root, self.repo)
+        binding = {
+            "item_id": str(item["id"]),
+            "revision": 1,
+            "candidate_id": selected["candidate_id"],
+        }
+        asset = self.repository.get_asset(fid)
+        media.pdf_pages(self.cid, self.books, asset, [1], binding)
+        media.pdf_pages(self.cid, self.books, asset, [2, 3], binding)
+
+        class ScriptFinder:
+            async def ainvoke(self, payload, config, context=None, durability=None):
+                return {
+                    "structured_response": {
+                        "item_id": str(item["id"]),
+                        "revision": item["revision"],
+                        "category": "ready_to_confirm",
+                        "candidate_ids": [selected["candidate_id"]],
+                        "checked": ["抽查封面和正文可阅读"],
+                    }
+                }
+
+        async def scenario():
+            service = AgentService(
+                None, self.repo, self.books, self.logs, self.settings, finder_graph=ScriptFinder()
+            )
+            service.wake = Mock()
+            await service.check_item(self.repo.item(self.cid, item["id"]))
+            await service.dispatch_finders()
+            await next(iter(service.active_finders.values()))
+            service.wake.assert_called_once()
+            report = json.loads(
+                next(
+                    row["content"]
+                    for row in self.repo.pending(self.cid, 0)
+                    if row["kind"] == "result"
+                )
+            )
+            self.assertEqual(report["category"], "ready_to_confirm")
+            reviewed = self.repository.get_asset(fid)
+            self.assertEqual(reviewed["review_status"], "ACCEPTED")
+            self.assertEqual(reviewed["review"]["method"], "page_sample")
+            self.assertIsNotNone(selection_status(self.books, selected)["file_id"])
+
+        self.run_async(scenario())
+
+    def test_finder_keeps_waiting_when_conclusion_cites_candidate_saved_during_run(self):
+        from psycopg.types.json import Jsonb
+
+        expected = {
+            "title": "高等数学",
+            "authors": [],
+            "institution": "同济大学",
+            "edition": "第八版",
+            "language": None,
+            "volumes": ["上册"],
+            "isbns": [],
+            "format": None,
+        }
+        item = self.repo.save_search(self.cid, "delegate-snapshot", expected, [])
+        self.repo.queue_finder(self.cid, item["id"], item["revision"])
+        candidate_id = str(uuid4())
+
+        class ScriptFinder:
+            async def ainvoke(self, payload, config, context=None, durability=None):
+                self_repo.query(
+                    "UPDATE agent.items SET candidates=%s WHERE id=%s",
+                    (
+                        Jsonb(
+                            [
+                                {
+                                    "id": candidate_id,
+                                    "match": {"status": "MATCH"},
+                                    "candidate": {},
+                                }
+                            ]
+                        ),
+                        item["id"],
+                    ),
+                )
+                return {
+                    "structured_response": {
+                        "item_id": str(item["id"]),
+                        "revision": item["revision"],
+                        "category": "ready_to_confirm",
+                        "candidate_ids": [candidate_id],
+                        "checked": ["书目命中"],
+                    }
+                }
+
+        self_repo = self.repo
+        finder = ScriptFinder()
+
+        async def scenario():
+            service = AgentService(
+                None, self.repo, self.books, self.logs, self.settings, finder_graph=finder
+            )
+            service.wake = Mock()
+            await service.dispatch_finders()
+            await next(iter(service.active_finders.values()))
+            service.wake.assert_not_called()
+            saved = self.repo.item(self.cid, item["id"])
+            self.assertEqual(saved["finder"]["phase"], "waiting_file")
+            self.assertFalse(
+                [row for row in self.repo.pending(self.cid, 0) if row["kind"] == "result"]
+            )
+
+        self.run_async(scenario())
+
     def test_one_natural_confirmation_can_confirm_a_disjoint_upper_lower_bundle(self):
         from copy import deepcopy
 
@@ -301,14 +510,14 @@ class FlowTests(PostgresTestCase):
             self.assertEqual(self.books.prepare_book.call_count, 2)
             current = self.repo.item(self.cid, item["id"])
             self.assertEqual(len(current["confirmed"]["candidates"]), 2)
-            # 两个同为上册的候选不能作为一套批量确认。
+            # 展示多本时由客服选定其中一本；程序接受已展示的候选，不按说法拦截。
             second["candidate"]["metadata"]["volumes"] = ["上册"]
             self.repo.query(
                 "UPDATE agent.items SET confirmed=NULL,candidates=%s WHERE id=%s",
                 (Jsonb([item["candidates"][0], second]), item["id"]),
             )
             self.books.prepare_book.reset_mock()
-            again = self.repo.receive(self.cid, "again", "对，就是这本")["seq"]
+            again = self.repo.receive(self.cid, "again", "行，就要这版")["seq"]
             m2 = model(
                 tool_call(
                     "prepare_book",
@@ -319,12 +528,41 @@ class FlowTests(PostgresTestCase):
                         "confirmation_seq": again,
                     },
                 ),
-                AIMessage(content="亲，您指的是哪一本？"),
+                AIMessage(content="好的亲。"),
             )
             graph2 = build_harness(
                 self.settings, self.repo, self.books, self.logs, InMemorySaver(), model=m2
             )
             await AgentService(graph2, self.repo, self.books, self.logs, self.settings).run(
+                str(self.cid)
+            )
+            self.books.prepare_book.assert_called_once()
+            self.assertEqual(
+                self.repo.item(self.cid, item["id"])["confirmed"]["candidates"][first_id], again
+            )
+            hidden = deepcopy(second)
+            hidden["id"] = str(uuid4())
+            self.repo.query(
+                "UPDATE agent.items SET candidates=%s WHERE id=%s",
+                (Jsonb([item["candidates"][0], second, hidden]), item["id"]),
+            )
+            self.books.prepare_book.reset_mock()
+            m3 = model(
+                tool_call(
+                    "prepare_book",
+                    {
+                        "item_id": str(item["id"]),
+                        "revision": revision,
+                        "candidate_id": hidden["id"],
+                        "confirmation_seq": again,
+                    },
+                ),
+                AIMessage(content="亲，您指的是哪一本？"),
+            )
+            graph3 = build_harness(
+                self.settings, self.repo, self.books, self.logs, InMemorySaver(), model=m3
+            )
+            await AgentService(graph3, self.repo, self.books, self.logs, self.settings).run(
                 str(self.cid)
             )
             self.books.prepare_book.assert_not_called()

@@ -9,8 +9,11 @@ from uuid import UUID, uuid4
 from langchain_core.messages import HumanMessage, ToolMessage
 from psycopg.types.json import Jsonb
 
+from ..books.models import BookfinderError, BookMetadata
+from ..books.review import ReviewService
+from .finder import FindingReport, accept_report, finder_message, sample_covers
 from .harness import RunContext
-from .media import MediaStore
+from .media import MediaError, MediaStore
 from .replies import CustomerReply
 from .reply_policy import ReplyPolicyError, validate_customer_text
 from .shopping import ShoppingCoordinator
@@ -20,10 +23,14 @@ from .tools import public_item
 
 
 class AgentService:
-    def __init__(self, graph, repository, books, telemetry, settings, delivery=None):
+    def __init__(
+        self, graph, repository, books, telemetry, settings, delivery=None, finder_graph=None
+    ):
         self.graph, self.repo, self.books = graph, repository, books
         self.telemetry, self.settings = telemetry, settings
+        self.finder_graph = finder_graph
         self.active = {}
+        self.active_finders = {}
         self.limit = asyncio.Semaphore(settings.concurrency)
         self.closed = asyncio.Event()
         self.media = MediaStore(settings.storage_root, repository)
@@ -108,7 +115,7 @@ class AgentService:
         self.supervisor.cancel()
         await asyncio.gather(self.supervisor, return_exceptions=True)
         # 停止执行前保留已提交的检查点及收件箱，重启后可接手。
-        tasks = list(self.active.values())
+        tasks = [*self.active.values(), *self.active_finders.values()]
         self.shopping.stopped.set()
         for task in tasks:
             task.cancel()
@@ -141,6 +148,7 @@ class AgentService:
             try:
                 for row in await asyncio.to_thread(self.repo.runnable):
                     self.wake(row["id"])
+                await self.dispatch_finders()
                 if time.monotonic() >= next_check:
                     await self.check_results()
                     if self.shopping_task is None or self.shopping_task.done():
@@ -149,6 +157,223 @@ class AgentService:
             except Exception as exc:
                 self.telemetry.emit("supervisor.failed", level="ERROR", **error_details(exc))
             await asyncio.sleep(0.5)
+
+    async def dispatch_finders(self):
+        if self.finder_graph is None or self.closed.is_set():
+            return
+        try:
+            rows = await asyncio.to_thread(self.repo.due_finders)
+        except Exception as exc:
+            self.telemetry.emit("finder.dispatch_failed", level="ERROR", **error_details(exc))
+            return
+        for item in rows:
+            iid = str(item["id"])
+            if iid in self.active_finders:
+                continue
+            task = asyncio.create_task(self.run_finder(item), name="finder-" + iid)
+            self.active_finders[iid] = task
+
+            def finished(done, key=iid):
+                self.active_finders.pop(key, None)
+                if not done.cancelled() and done.exception():
+                    self.telemetry.emit(
+                        "finder.unhandled_failure",
+                        level="ERROR",
+                        item_id=key,
+                        **error_details(done.exception()),
+                    )
+
+            task.add_done_callback(finished)
+
+    async def run_finder(self, item):
+        finder = item["finder"]
+        epoch = int(finder["epoch"])
+        starting = finder["phase"] in {"pending", "running"}
+        claimed = await asyncio.to_thread(
+            self.repo.claim_finder,
+            item["id"],
+            epoch,
+            ["pending", "running"] if starting else ["resume", "checking"],
+            "running" if starting else "checking",
+        )
+        if claimed is None:
+            return
+        mode = "start" if starting else "resume"
+        try:
+            report = await self.invoke_finder(claimed, mode)
+            # 搜索和准备会写入候选；必须读工具完成后的事项，不能用领取时的空列表。
+            fresh = await asyncio.to_thread(
+                self.repo.item, claimed["conversation_id"], claimed["id"]
+            )
+            report = accept_report(fresh, report)
+            if report.category == "ready_to_confirm" and not await self.pages_ready(fresh, report):
+                report = report.model_copy(update={"category": "waiting_file"})
+            elif report.category == "ready_to_confirm":
+                sampled = await self.record_sample(fresh, report)
+                if sampled != "ok":
+                    report = report.model_copy(
+                        update={
+                            "category": "blocked",
+                            "note": "抽查页数不足"
+                            if sampled == "short"
+                            else "抽查验收未能记录",
+                        }
+                    )
+        except Exception as exc:
+            self.telemetry.emit(
+                "finder.failed",
+                level="ERROR",
+                conversation_id=claimed["conversation_id"],
+                item_id=str(claimed["id"]),
+                **error_details(exc),
+            )
+            report = FindingReport(
+                item_id=claimed["id"],
+                revision=claimed["revision"],
+                category="blocked",
+                note="自动找书未能完成",
+            )
+        saved = await asyncio.to_thread(
+            self.repo.complete_finder,
+            claimed["id"],
+            epoch,
+            "waiting_file" if report.category == "waiting_file" else "reported",
+            report.category == "waiting_file",
+        )
+        if saved is None or report.category == "waiting_file":
+            return
+        payload = report.model_dump(mode="json")
+        key = (
+            f"finder:{saved['id']}:{saved['revision']}:{report.category}:"
+            + hashlib.sha256(
+                json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
+            ).hexdigest()[:16]
+        )
+        row = await asyncio.to_thread(
+            self.repo.receive,
+            saved["conversation_id"],
+            key,
+            json.dumps(payload, ensure_ascii=False),
+            "result",
+        )
+        if row and not (await asyncio.to_thread(self.repo.conversation, saved["conversation_id"]))[
+            "paused"
+        ]:
+            self.telemetry.emit(
+                "finder.reported",
+                conversation_id=saved["conversation_id"],
+                item_id=str(saved["id"]),
+                revision=saved["revision"],
+                category=report.category,
+            )
+            self.wake(saved["conversation_id"])
+
+    async def pages_ready(self, item, report):
+        """可以确认的结论必须对应已经下完、能够看页的文件。版本判断仍由子 Agent 作出。"""
+        selected = {
+            selection["candidate_id"]: selection
+            for selection in item["selections"]
+            if selection["candidate_id"] in set(report.candidate_ids)
+        }
+        if set(report.candidate_ids) - set(selected):
+            return False
+        for selection in selected.values():
+            status = await asyncio.to_thread(selection_status, self.books, selection)
+            if not (status.get("review_file_ready") or status.get("file_id")):
+                return False
+        return True
+
+    def selection_asset(self, selection):
+        if selection.get("job_id"):
+            job = self.books.repository.get_job(UUID(selection["job_id"]))
+            fid = job.get("file_asset_id") if job else None
+        else:
+            fid = selection.get("file_id")
+        if not fid:
+            return None
+        return self.books.repository.get_asset(UUID(str(fid)))
+
+    async def record_sample(self, item, report):
+        """子 Agent 判断通过后，把已经实际打开的抽查页记成内容验收。"""
+        plans = []
+        for candidate_id in report.candidate_ids:
+            selection = next(
+                (
+                    entry
+                    for entry in item["selections"]
+                    if entry["candidate_id"] == candidate_id
+                ),
+                None,
+            )
+            asset = await asyncio.to_thread(self.selection_asset, selection) if selection else None
+            if not asset or asset["review_status"] == "REJECTED":
+                return "failed"
+            if asset["review_status"] == "ACCEPTED":
+                continue
+            try:
+                viewed = await asyncio.to_thread(
+                    self.media.viewed_pages, item["conversation_id"], asset["id"]
+                )
+                total = await asyncio.to_thread(self.media.page_count, self.books, asset)
+            except MediaError:
+                return "failed"
+            if not sample_covers(total, viewed):
+                return "short"
+            metadata = BookMetadata.model_validate(asset["book_metadata"])
+            if not metadata.title or metadata.format != asset["format"]:
+                candidate = next(
+                    (
+                        entry["candidate"]["metadata"]
+                        for entry in item["candidates"]
+                        if entry["id"] == candidate_id
+                    ),
+                    None,
+                )
+                metadata = BookMetadata.model_validate(candidate or {})
+                if metadata.format is None:
+                    metadata = metadata.model_copy(update={"format": asset["format"]})
+            plans.append((asset, sorted(viewed), metadata))
+        review = ReviewService(self.books.repository, self.books.storage)
+        for asset, pages, metadata in plans:
+            try:
+                await asyncio.to_thread(
+                    review.review_file,
+                    asset["id"],
+                    expected_updated_at=asset["updated_at"],
+                    verified_metadata=metadata,
+                    accepted=True,
+                    summary="抽样查看封面、版权页和正文",
+                    evidence=tuple(f"page:{page}" for page in pages),
+                    method="page_sample",
+                )
+            except (BookfinderError, ValueError):
+                return "failed"
+        return "ok"
+
+    async def invoke_finder(self, item, mode):
+        files = None
+        if mode == "resume":
+            files = []
+            for selection in item["selections"]:
+                status = await asyncio.to_thread(selection_status, self.books, selection)
+                files.append({"candidate_id": selection["candidate_id"], **status})
+        ctx = RunContext.create(item["conversation_id"], uuid4().hex, self.settings)
+        ctx.actor = "finder"
+        ctx.seen_seq = await asyncio.to_thread(self.repo.latest, item["conversation_id"])
+        result = await self.finder_graph.ainvoke(
+            {
+                "messages": [
+                    HumanMessage(
+                        content=finder_message(item, mode, files),
+                        id=f"finder-{ctx.run_id}",
+                    )
+                ]
+            },
+            {"configurable": {"thread_id": item["finder"]["thread_id"]}, "recursion_limit": 80},
+            context=ctx,
+            durability="sync",
+        )
+        return FindingReport.model_validate(result.get("structured_response"))
 
     async def check_shopping(self):
         try:
@@ -215,6 +440,20 @@ class AgentService:
         selected = {v for s in item["selections"] for v in s.get("expected", {}).get("volumes", [])}
         all_done = all_done and wanted <= selected
         if not has_failure and not all_done:
+            return
+        # 已委托的事项先续跑子任务；子任务的结论再进入主客服收件箱。
+        if item.get("finder"):
+            if item["finder"].get("phase") == "waiting_file":
+                resumed = await asyncio.to_thread(
+                    self.repo.resume_finder, item["id"], item["revision"]
+                )
+                if resumed:
+                    self.telemetry.emit(
+                        "finder.resume_requested",
+                        conversation_id=item["conversation_id"],
+                        item_id=str(item["id"]),
+                        revision=item["revision"],
+                    )
             return
         row = await asyncio.to_thread(
             self.repo.receive,

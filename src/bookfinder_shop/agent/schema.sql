@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS agent.items (
 CREATE INDEX IF NOT EXISTS items_conversation ON agent.items(conversation_id);
 -- 兼容本地首轮联调已创建的表；本次只增加等待标记，不改下载业务表。
 ALTER TABLE agent.items ADD COLUMN IF NOT EXISTS waiting boolean NOT NULL DEFAULT true;
+-- 找书子任务的 thread、阶段和代次；不复制下载进度。
+ALTER TABLE agent.items ADD COLUMN IF NOT EXISTS finder jsonb;
 CREATE TABLE IF NOT EXISTS agent.outbox (
     id uuid PRIMARY KEY,
     conversation_id uuid NOT NULL REFERENCES agent.conversations(id),

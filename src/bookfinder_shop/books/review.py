@@ -22,9 +22,12 @@ class ReviewService:
         accepted: bool,
         summary: str,
         evidence: tuple[str, ...],
+        method: str = "content_review",
     ) -> dict:
         if type(accepted) is not bool:
             raise ValueError("验收结论必须为布尔值")
+        if method not in {"content_review", "page_sample"}:
+            raise ValueError("未知的验收方式")
         if expected_updated_at.tzinfo is None or not summary.strip() or not evidence:
             raise ValueError("验收需要记录版本、明确结论和证据引用")
         if accepted and not verified_metadata.title:
@@ -44,7 +47,7 @@ class ReviewService:
                 accepted,
                 {
                     "checked_at": datetime.now(UTC).isoformat(),
-                    "method": "content_review",
+                    "method": method,
                     "summary": summary.strip(),
                     "evidence": list(evidence),
                 },

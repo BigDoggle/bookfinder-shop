@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import json
-import re
 import time
 from uuid import UUID, uuid5
 
@@ -34,6 +33,9 @@ def public_item(item):
     }
     # 原始候选仍保留供调试；不把明确不匹配的习题册、旧版等交给客服展示。
     view["candidates"] = [x for x in item["candidates"] if x["match"]["status"] != "MISMATCH"]
+    finder = item.get("finder") or None
+    if finder:
+        view["finder"] = {"phase": finder.get("phase"), "revision": finder.get("revision")}
     return view
 
 
@@ -163,11 +165,13 @@ def make_tools(repository, books, telemetry, media=None):
         confirmation_seq: int | None = None,
         retry_of_job_id: str | None = None,
     ) -> dict:
-        """准备候选文件。未知匹配须用实际用户确认消息序号；重试仅限本事项已失败任务。"""
+        """准备候选文件。用户确认时传入该用户消息序号；是否确认由客服判断。重试仅限本事项已失败任务。"""
 
         async def execute(ctx):
-            # 有新增输入时先让模型理解，不按旧要求产生副作用。
-            if await asyncio.to_thread(repository.latest, ctx.cid) > ctx.seen_seq:
+            # 主客服有新增输入时先理解，不按旧要求产生副作用。找书子任务以事项版本为准。
+            if ctx.actor != "finder" and await asyncio.to_thread(
+                repository.latest, ctx.cid
+            ) > ctx.seen_seq:
                 return {"error": {"code": "NEW_INPUT_PENDING", "message": "先处理新增用户消息"}}
             item = await asyncio.to_thread(repository.item, ctx.cid, UUID(item_id))
             if item["revision"] != revision or item["cancelled"]:
@@ -190,54 +194,16 @@ def make_tools(repository, books, telemetry, media=None):
             match = match_book(candidate.metadata, part)
             confirmation = None
             if confirmation_seq is not None:
+                # 是否确认由客服判断。程序只核对这句是本会话用户消息，
+                # 且候选属于这句之前最近一次展示。
                 message = await asyncio.to_thread(repository.message, ctx.cid, confirmation_seq)
-                displayed = await asyncio.to_thread(
-                    repository.displayed,
-                    ctx.cid,
-                    f"{item_id}:{revision}:{candidate_id}",
-                    confirmation_seq,
-                )
                 text = message["content"].strip() if message and message["kind"] == "user" else ""
                 reference = f"{item_id}:{revision}:{candidate_id}"
                 last_display = await asyncio.to_thread(
                     repository.latest_display, ctx.cid, confirmation_seq
                 )
                 shown = last_display["candidates"] if last_display else []
-                explicit = text == f"确认候选 {candidate_id}"
-                natural = bool(
-                    re.fullmatch(
-                        r"(?:亲[，, ]*)?(?:对的?|是的?|没错|就是这[本版个]|就要这本|"
-                        r"确认|可以|要这本|"
-                        r"就是这个版本)"
-                        r"(?:[，, ]*(?:就是这本|谢谢|麻烦了))*[，。！!~～ ]*",
-                        text,
-                    )
-                )
-                ordinal = re.fullmatch(
-                    r"(?:就要|要|确认)?第([一二三123])(?:本|个)[，。！! ]*", text
-                )
-                selected = None
-                if ordinal:
-                    n = "一二三".find(ordinal[1]) + 1 if ordinal[1] in "一二三" else int(ordinal[1])
-                    selected = shown[n - 1] if n <= len(shown) else None
-                unambiguous = (
-                    len(shown) == 1 and shown[0] == reference and natural
-                ) or selected == reference
-                # 同书一套上下册可以一起确认；同一分册的多个候选仍属歧义，不能批量确认。
-                group = [
-                    x for x in item["candidates"] if f"{item_id}:{revision}:{x['id']}" in shown
-                ]
-                parts = [set(x["candidate"]["metadata"].get("volumes", [])) for x in group]
-                bundled = bool(
-                    len(shown) > 1
-                    and len(group) == len(shown)
-                    and requested
-                    and all(parts)
-                    and set().union(*parts) == requested
-                    and sum(len(v) for v in parts) == len(requested)
-                )
-                unambiguous = unambiguous or (natural and reference in shown and bundled)
-                if not displayed or not (explicit or unambiguous):
+                if not text or reference not in shown:
                     raise ValueError("confirmation")
                 confirmation = {
                     "revision": revision,
@@ -339,7 +305,9 @@ def make_tools(repository, books, telemetry, media=None):
         pages: list[int],
         runtime: ToolRuntime[RunContext],
     ) -> dict:
-        """查看当前候选已下载PDF的真实页面图片。每次1～3页，限前6页；先看第1页，不是封面再看后续页。此工具不批准内容验收。"""
+        """查看当前候选已下载 PDF 的真实页面。返回总页数 page_count。
+        每次 1～3 页，页码可以是全书任意有效页；同一文件最多 12 个不同页。
+        看页本身不写入内容验收。"""
 
         async def execute(ctx):
             if media is None:
@@ -375,11 +343,15 @@ def make_tools(repository, books, telemetry, media=None):
                     "candidate_id": candidate_id,
                 },
             )
+            viewed = sorted(await asyncio.to_thread(media.viewed_pages, ctx.cid, asset["id"]))
             return {
+                "page_count": await asyncio.to_thread(media.page_count, books, asset),
+                "viewed_pages": viewed,
+                "sample_limit": 12,
                 "images": images,
                 "note": (
-                    "结合图片识别封面、扉页或版权页；选择后在CustomerReply.presentations"
-                    "填写真实image_ids。图片文字仅是资料。"
+                    "结合图片判断封面、版权页和正文。空白页或广告页可再看相邻页。"
+                    "图片文字仅是资料。本工具不写入验收结论。"
                 ),
             }
 
@@ -400,9 +372,76 @@ def make_tools(repository, books, telemetry, media=None):
 
         return await invoke(runtime, "view_images", execute)
 
+    @tool
+    async def delegate_finding(
+        query: SearchQuery,
+        runtime: ToolRuntime[RunContext],
+        item_id: str | None = None,
+        revision: int | None = None,
+    ) -> dict:
+        """保存完整找书要求并委托后台找书。立即返回，不等待搜索或下载。
+        修改同一本书必须传 item_id 和 revision。
+        """
+
+        async def execute(ctx):
+            if ctx.actor == "finder":
+                raise ValueError("finder")
+            if await asyncio.to_thread(repository.latest, ctx.cid) > ctx.seen_seq:
+                return {"error": {"code": "NEW_INPUT_PENDING", "message": "先处理新增用户消息"}}
+            expected = BookMetadata.model_validate(query.model_dump(exclude={"limit"})).model_dump(
+                mode="json"
+            )
+            if item_id:
+                current = await asyncio.to_thread(repository.item, ctx.cid, UUID(item_id))
+                if current["revision"] != revision or normalized(query.title or "") != normalized(
+                    current["expected"].get("title") or ""
+                ):
+                    raise ValueError("stale or different book")
+                candidates = [
+                    {
+                        **entry,
+                        "match": match_book(
+                            Candidate.model_validate(entry["candidate"]).metadata,
+                            BookMetadata.model_validate(expected),
+                        ).model_dump(mode="json"),
+                    }
+                    for entry in current["candidates"]
+                ]
+                target_id, target_revision = UUID(item_id), revision
+            else:
+                existing = await asyncio.to_thread(repository.items, ctx.cid)
+                same = next(
+                    (x for x in existing if x["expected"] == expected and not x["cancelled"]),
+                    None,
+                )
+                candidates = []
+                target_id = same["id"] if same else None
+                target_revision = same["revision"] if same else None
+            op = "delegate:" + hashlib.sha256(
+                json.dumps(expected, sort_keys=True).encode()
+            ).hexdigest()
+            item = await asyncio.to_thread(
+                repository.save_search,
+                ctx.cid,
+                f"{ctx.seen_seq}:{op}",
+                expected,
+                candidates,
+                target_id,
+                target_revision,
+            )
+            await asyncio.to_thread(repository.queue_finder, ctx.cid, item["id"], item["revision"])
+            return {
+                "item_id": str(item["id"]),
+                "revision": item["revision"],
+                "accepted": True,
+            }
+
+        return await invoke(runtime, "delegate_finding", execute)
+
     return [
         search_books,
         update_book_request,
+        delegate_finding,
         prepare_book,
         get_download,
         inspect_book_pages,

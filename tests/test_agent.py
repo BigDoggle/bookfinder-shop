@@ -543,6 +543,7 @@ class AgentDatabaseTests(PostgresTestCase):
             {
                 "search_books",
                 "update_book_request",
+                "delegate_finding",
                 "prepare_book",
                 "get_download",
                 "inspect_book_pages",

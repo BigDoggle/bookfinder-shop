@@ -29,6 +29,7 @@ from ..books.worker import DownloadWorker
 from ..cli import credentials, search_service
 from ..runtime import WorkerRuntime
 from .auth import COOKIE_NAME, set_session, valid_session
+from .finder import build_finder
 from .harness import build_harness
 from .media import MAX_UPLOAD, MediaError, MediaStore
 from .repository import AgentRepository
@@ -123,8 +124,15 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     saver = AsyncPostgresSaver(checkpoints)
                     await saver.setup()
                     graph = graph_factory(config, repo, books, telemetry, saver)
+                    finder = build_finder(config, repo, books, telemetry, saver)
                     service = AgentService(
-                        graph, repo, books, telemetry, config, app.state.delivery
+                        graph,
+                        repo,
+                        books,
+                        telemetry,
+                        config,
+                        app.state.delivery,
+                        finder_graph=finder,
                     )
                     app.state.settings, app.state.repo = config, repo
                     app.state.telemetry, app.state.service = telemetry, service

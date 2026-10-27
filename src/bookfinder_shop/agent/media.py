@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 MAX_UPLOAD = 10 * 1024**2
 MAX_PIXELS = 16_000_000
 MAX_MODEL_IMAGES = 6
+SAMPLE_PAGE_LIMIT = 12
 
 
 class MediaError(ValueError):
@@ -144,16 +145,56 @@ class MediaStore:
         _, path = self.get(cid, mid)
         return "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode()
 
+    def _run_pdfium(self, args):
+        try:
+            return subprocess.run(
+                [sys.executable, "-m", "bookfinder_shop.agent.render_page", *args],
+                capture_output=True,
+                timeout=25,
+                check=False,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            raise MediaError("页面渲染未完成，请稍后再试") from None
+
+    def page_count(self, books, asset):
+        if asset["format"] != "pdf" or asset["storage_status"] != "AVAILABLE":
+            raise MediaError("仅能查看已下载完整且可读取的 PDF")
+        self.root.mkdir(parents=True, exist_ok=True)
+        with books.storage.open_asset(asset):
+            try:
+                with portalocker.Lock(self.root / "render.lock", timeout=3):
+                    result = self._run_pdfium([str(books.storage.asset_path(asset["sha256"]))])
+            except portalocker.exceptions.LockException:
+                raise MediaError("页面渲染未完成，请稍后再试") from None
+        text = result.stdout.decode().strip()
+        if result.returncode or not text.isdigit() or int(text) < 1:
+            raise MediaError("无法读取页数")
+        return int(text)
+
+    def viewed_pages(self, cid, file_id):
+        rows = self.repo.query(
+            "SELECT DISTINCT binding->>'page' AS page FROM agent.media "
+            "WHERE conversation_id=%s AND kind='pdf_page' AND binding->>'file_id'=%s",
+            (cid, str(file_id)),
+        )
+        return {int(row["page"]) for row in rows if str(row["page"]).isdigit()}
+
     def pdf_pages(self, cid, books, asset, pages, binding):
         if asset["format"] != "pdf" or asset["storage_status"] != "AVAILABLE":
             raise MediaError("仅能查看已下载完整且可读取的 PDF")
+        total = self.page_count(books, asset)
         if (
             not pages
             or len(pages) > 3
             or len(set(pages)) != len(pages)
-            or any(type(n) is not int or not 1 <= n <= 6 for n in pages)
+            or any(type(n) is not int or not 1 <= n <= total for n in pages)
         ):
-            raise MediaError("每次查看 1～3 页，页码限前 6 页")
+            raise MediaError("每次查看 1～3 页，页码须在本书范围内")
+        # 同一文件的抽查有页数上限，避免把整本逐页读完。
+        already = self.viewed_pages(cid, asset["id"])
+        if len(already | set(pages)) > SAMPLE_PAGE_LIMIT:
+            raise MediaError(f"这次抽查最多查看 {SAMPLE_PAGE_LIMIT} 个不同页")
         results = []
         # PENDING 文件可供版本确认；此处不改变正文验收结论。
         with books.storage.open_asset(asset):
@@ -166,27 +207,14 @@ class MediaStore:
                             output = Path(tmp) / "page.jpg"
                             try:
                                 with portalocker.Lock(self.root / "render.lock", timeout=3):
-                                    result = subprocess.run(
+                                    result = self._run_pdfium(
                                         [
-                                            sys.executable,
-                                            "-m",
-                                            "bookfinder_shop.agent.render_page",
                                             str(books.storage.asset_path(asset["sha256"])),
                                             str(page),
                                             str(output),
-                                        ],
-                                        capture_output=True,
-                                        timeout=25,
-                                        check=False,
-                                        creationflags=subprocess.CREATE_NO_WINDOW
-                                        if os.name == "nt"
-                                        else 0,
+                                        ]
                                     )
-                            except (
-                                subprocess.TimeoutExpired,
-                                OSError,
-                                portalocker.exceptions.LockException,
-                            ):
+                            except portalocker.exceptions.LockException:
                                 raise MediaError("页面渲染未完成，请稍后再试") from None
                             if result.returncode or not output.exists():
                                 raise MediaError("该页无法渲染或页码不存在，请检查其他页面")

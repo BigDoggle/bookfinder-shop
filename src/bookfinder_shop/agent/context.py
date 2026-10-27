@@ -12,6 +12,8 @@ class RunContext:
     max_tool_calls: int = 24
     token_budget: int = 256000
     seen_seq: int = 0
+    # main 吸收用户收件箱；finder 只相信已保存的事项版本。
+    actor: str = "main"
     model_calls: int = 0
     tool_calls: int = 0
     total_tokens: int = 0

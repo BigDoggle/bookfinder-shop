@@ -14,9 +14,13 @@ def main():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     import pypdfium2 as pdfium
 
+    if len(sys.argv) == 2:
+        with pdfium.PdfDocument(sys.argv[1]) as doc:
+            print(len(doc))
+        return
     source, number, output = sys.argv[1:]
     number = int(number)
-    if not 1 <= number <= 6:
+    if number < 1:
         raise ValueError("page out of range")
     with pdfium.PdfDocument(source) as doc:
         if number > len(doc):
