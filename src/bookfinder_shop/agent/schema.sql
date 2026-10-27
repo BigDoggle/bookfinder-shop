@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS agent.conversations (
     last_error text,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE agent.conversations ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE agent.conversations ADD COLUMN IF NOT EXISTS custom_title boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS agent.inbox (
     seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     conversation_id uuid NOT NULL REFERENCES agent.conversations(id),
@@ -63,4 +65,23 @@ CREATE TABLE IF NOT EXISTS agent.outbox (
     UNIQUE(conversation_id,input_seq)
 );
 ALTER TABLE agent.outbox ADD COLUMN IF NOT EXISTS images jsonb NOT NULL DEFAULT '[]';
+-- 测试结算绑定具体需求版本及文件集合；不会写入真实支付事实。
+CREATE TABLE IF NOT EXISTS agent.checkouts (
+    id uuid PRIMARY KEY,
+    conversation_id uuid NOT NULL REFERENCES agent.conversations(id),
+    item_id uuid NOT NULL REFERENCES agent.items(id),
+    revision integer NOT NULL,
+    selection_key char(64) NOT NULL,
+    file_ids jsonb NOT NULL,
+    ready_at timestamptz,
+    paid_at timestamptz,
+    payment_kind text CHECK (payment_kind IS NULL OR payment_kind='simulated'),
+    delivered_at timestamptz,
+    attempts integer NOT NULL DEFAULT 0,
+    retry_at timestamptz,
+    last_error text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(item_id,revision,selection_key)
+);
+CREATE INDEX IF NOT EXISTS checkouts_conversation ON agent.checkouts(conversation_id);
 -- 调试页读取已持久化的 sent 消息即为交付；接店铺时再实现真实发送回执。

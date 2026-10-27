@@ -55,6 +55,10 @@ class ModeInput(BaseModel):
     paused: bool
 
 
+class RenameInput(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+
+
 class ShareInput(BaseModel):
     period: int = Field(default=7, strict=True)
 
@@ -119,7 +123,9 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     saver = AsyncPostgresSaver(checkpoints)
                     await saver.setup()
                     graph = graph_factory(config, repo, books, telemetry, saver)
-                    service = AgentService(graph, repo, books, telemetry, config)
+                    service = AgentService(
+                        graph, repo, books, telemetry, config, app.state.delivery
+                    )
                     app.state.settings, app.state.repo = config, repo
                     app.state.telemetry, app.state.service = telemetry, service
                     app.state.books = books
@@ -269,6 +275,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
             "storage": "PostgreSQL",
             "mode": "真实模型 / 独立聊天入口",
             "bdpan_enabled": request.app.state.delivery is not None,
+            "simulated_payment_enabled": config.simulated_payment,
         }
 
     @app.post("/api/auth/session")
@@ -286,12 +293,59 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         return response
 
     @app.get("/api/conversations")
-    async def conversations(request: Request):
-        return await asyncio.to_thread(request.app.state.repo.conversations)
+    async def conversations(request: Request, deleted: bool = False):
+        return await asyncio.to_thread(request.app.state.repo.conversations, deleted)
 
     @app.post("/api/conversations")
     async def create(request: Request):
         return await asyncio.to_thread(request.app.state.repo.create)
+
+    @app.patch("/api/conversations/{cid}")
+    async def rename_conversation(cid: UUID, body: RenameInput, request: Request):
+        try:
+            row = await asyncio.to_thread(request.app.state.repo.rename, cid, body.title)
+        except LookupError:
+            raise HTTPException(404, "会话不存在") from None
+        except ValueError:
+            raise HTTPException(400, "标题需为1～80个字符") from None
+        request.app.state.telemetry.emit("conversation.renamed", conversation_id=cid)
+        return row
+
+    @app.delete("/api/conversations/{cid}")
+    async def delete_conversation(cid: UUID, request: Request):
+        try:
+            await asyncio.to_thread(request.app.state.repo.archive, cid)
+        except LookupError:
+            raise HTTPException(404, "会话不存在") from None
+        task = request.app.state.service.active.get(str(cid))
+        if task:
+            task.cancel()
+        request.app.state.telemetry.emit("conversation.deleted", conversation_id=cid)
+        return {"deleted": True, "recoverable": True}
+
+    @app.post("/api/conversations/{cid}/restore")
+    async def restore_conversation(cid: UUID, request: Request):
+        try:
+            row = await asyncio.to_thread(request.app.state.repo.restore, cid)
+        except LookupError:
+            raise HTTPException(404, "已删除会话不存在") from None
+        request.app.state.telemetry.emit("conversation.restored", conversation_id=cid)
+        return row
+
+    @app.post("/api/conversations/{cid}/checkouts/{checkout_id}/simulate-payment")
+    async def simulate_payment(cid: UUID, checkout_id: UUID, request: Request):
+        try:
+            await asyncio.to_thread(
+                request.app.state.service.shopping.simulate_payment, cid, checkout_id
+            )
+        except LookupError:
+            raise HTTPException(404, "会话或结算不存在") from None
+        except ValueError:
+            raise HTTPException(
+                409, "仅支持已开启的模拟付款；需当前版本已确认、已验收、分享就绪且会话未暂停"
+            ) from None
+        request.app.state.service.wake(cid)
+        return {"payment_kind": "simulated", "real_payment_verified": False}
 
     @app.post("/api/files/{file_id}/share")
     async def create_share(file_id: UUID, body: ShareInput, request: Request):
@@ -319,6 +373,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
             "items": await asyncio.to_thread(repo.items, cid),
             "debug": request.app.state.telemetry.recent(cid, after),
             "running": str(cid) in request.app.state.service.active,
+            "checkouts": await asyncio.to_thread(request.app.state.service.shopping.views, cid),
         }
 
     @app.post("/api/conversations/{cid}/messages")
@@ -368,6 +423,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     @app.get("/api/conversations/{cid}/images/{mid}")
     async def image_content(cid: UUID, mid: UUID, request: Request):
         try:
+            await asyncio.to_thread(request.app.state.repo.conversation, cid)
             row, path = await asyncio.to_thread(request.app.state.media.get, cid, mid)
             return FileResponse(
                 path,
@@ -378,7 +434,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     "ETag": '"' + row["sha256"] + '"',
                 },
             )
-        except MediaError:
+        except (MediaError, LookupError):
             raise HTTPException(404, "图片不可用") from None
 
     @app.post("/api/conversations/{cid}/mode")

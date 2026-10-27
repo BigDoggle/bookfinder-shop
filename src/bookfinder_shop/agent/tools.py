@@ -49,6 +49,7 @@ def make_tools(repository, books, telemetry, media=None):
             call_id=runtime.tool_call_id,
         )
         try:
+            await asyncio.to_thread(repository.conversation, ctx.cid)
             value = await action(ctx)
         except BookfinderError as exc:
             value = {"error": exc.error.model_dump(mode="json")}
@@ -222,6 +223,20 @@ def make_tools(repository, books, telemetry, media=None):
                 unambiguous = (
                     len(shown) == 1 and shown[0] == reference and natural
                 ) or selected == reference
+                # 同书一套上下册可以一起确认；同一分册的多个候选仍属歧义，不能批量确认。
+                group = [
+                    x for x in item["candidates"] if f"{item_id}:{revision}:{x['id']}" in shown
+                ]
+                parts = [set(x["candidate"]["metadata"].get("volumes", [])) for x in group]
+                bundled = bool(
+                    len(shown) > 1
+                    and len(group) == len(shown)
+                    and requested
+                    and all(parts)
+                    and set().union(*parts) == requested
+                    and sum(len(v) for v in parts) == len(requested)
+                )
+                unambiguous = unambiguous or (natural and reference in shown and bundled)
                 if not displayed or not (explicit or unambiguous):
                     raise ValueError("confirmation")
                 confirmation = {

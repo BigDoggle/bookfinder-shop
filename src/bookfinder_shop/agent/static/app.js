@@ -9,6 +9,7 @@ let current = null,
 // 旧版会话口令只用于升级时换取 HttpOnly Cookie，成功后立即移除。
 let token = sessionStorage.getItem('bookfinder-console-token') || '';
 let attachments = [], sending = false, pendingMessage = null;
+let managing = null, paying = null, simulatedPayment = false, lastShopping = '';
 const welcome = $('messages').firstElementChild.cloneNode(true);
 const labels = {
     'input.received': '收到新消息',
@@ -29,7 +30,15 @@ const labels = {
     'media.model_attached': '已向模型提供图片',
     'reply.superseded': '旧回复已拦截',
     'result.enqueued': '后台结果到达',
-    'conversation.mode_changed': '自动处理模式变更'
+    'conversation.mode_changed': '自动处理模式变更',
+    'conversation.renamed': '会话已重命名',
+    'conversation.deleted': '会话已移至已删除',
+    'conversation.restored': '会话已恢复（暂停中）',
+    'checkout.ready': '资源与分享已就绪',
+    'checkout.failed': '分享准备遇到异常',
+    'checkout.simulated_paid': '店主确认模拟付款',
+    'checkout.delivered': '分享已写入客户消息',
+    'checkout.delivery_failed': '分享发送前核验失败'
 };
 
 function el(tag, cls, text) {
@@ -77,9 +86,14 @@ async function refreshList() {
     const rows = await api('/conversations');
     $('session-count').textContent = rows.length;
     $('conversations').replaceChildren(...rows.map(row => {
+        const wrapper = el('div', 'conversation-row');
         const b = el('button', row.id === current ? 'active' : '', row.title);
         b.onclick = () => select(row.id);
-        return b;
+        const more = el('button', 'quiet manage-conversation', '⋯');
+        more.setAttribute('aria-label', '管理会话：' + row.title);
+        more.onclick = () => openManage(row);
+        wrapper.append(b, more);
+        return wrapper;
     }));
 }
 async function select(id) {
@@ -89,6 +103,7 @@ async function select(id) {
     lastDebug = 0;
     lastView = '';
     lastItems = '';
+    lastShopping = '';
     localStorage.setItem('bookfinder-conversation', id);
     await refreshList();
     await poll();
@@ -185,6 +200,7 @@ async function poll() {
         $('activity').textContent = d.conversation.paused ? '自动处理已暂停' : d.conversation.last_error ? '执行异常：' + d.conversation.last_error + '，请查看调试日志' : d.running ? '正在处理 · 可以继续补充消息' : '等待新消息';
         $('activity').classList.toggle('busy', d.running);
         renderMessages(d);
+        renderShopping(d.checkouts || [], id);
         if (d.debug.length) {
             events.push(...d.debug);
             events = events.slice(-600);
@@ -318,23 +334,110 @@ $('input').onkeydown = e => {
 };
 $('new-chat').onclick = () => newChat().catch(showError);
 $('quick-new').onclick = () => newChat().catch(showError);
-$('history').onclick = async () => {
+async function showHistory(deleted = false) {
     try {
-        const rows = await api('/conversations');
+        const rows = await api('/conversations' + (deleted ? '?deleted=true' : ''));
         $('history-list').replaceChildren(...rows.map(row => {
+            const wrapper = el('div', 'history-row');
+            if (deleted) {
+                const restore = el('button', 'quiet', '恢复');
+                restore.onclick = async () => {
+                    try {
+                        await api('/conversations/' + row.id + '/restore', {method: 'POST'});
+                        $('history-dialog').close(); await select(row.id);
+                    } catch (error) { showError(error); }
+                };
+                wrapper.append(el('span', '', row.title), restore);
+                return wrapper;
+            }
             const b = el('button', 'quiet', row.title);
             b.onclick = async () => {
                 $('history-dialog').close();
                 await select(row.id);
             };
-            return b;
+            const more = el('button', 'quiet', '管理');
+            more.onclick = () => { $('history-dialog').close(); openManage(row); };
+            wrapper.append(b, more); return wrapper;
         }));
-        $('history-dialog').showModal();
+        if (!rows.length) $('history-list').append(el('p', '', deleted ? '暂无已删除会话' : '暂无会话'));
+        if (!$('history-dialog').open) $('history-dialog').showModal();
     } catch (e) {
         showError(e);
     }
-};
+}
+$('history').onclick = () => showHistory();
+$('history-active').onclick = () => showHistory();
+$('history-deleted').onclick = () => showHistory(true);
 $('close-history').onclick = () => $('history-dialog').close();
+
+function openManage(row) {
+    managing = row.id; $('conversation-title').value = row.title;
+    $('manage-dialog').showModal();
+}
+$('close-manage').onclick = () => $('manage-dialog').close();
+$('manage-form').onsubmit = async event => {
+    event.preventDefault();
+    const id = managing;
+    try {
+        await api('/conversations/' + id, {method: 'PATCH', body: JSON.stringify({title: $('conversation-title').value})});
+        $('manage-dialog').close(); await refreshList(); await poll();
+    } catch (error) { showError(error); }
+};
+$('archive-conversation').onclick = async () => {
+    const id = managing;
+    try {
+        await api('/conversations/' + id, {method: 'DELETE'});
+        $('manage-dialog').close();
+        if (current === id) {
+            current = null; localStorage.removeItem('bookfinder-conversation');
+            clearAttachments(); pendingMessage = null; $('input').value = '';
+            $('messages').replaceChildren(welcome.cloneNode(true));
+            delete $('messages').dataset.rendered;
+            lastView = ''; lastItems = ''; lastDebug = 0; events = []; renderDebug();
+            $('items').replaceChildren(); $('shopping').replaceChildren();
+            $('title').textContent = '开始一次找书对话'; $('subtitle').textContent = '已移至已删除，可从历史中恢复';
+            $('activity').textContent = '等待输入'; $('pause').disabled = true;
+        }
+        await refreshList();
+    } catch (error) { showError(error); }
+};
+
+function renderShopping(checkouts, cid) {
+    // 无状态变化时保留按钮 DOM，避免后台轮询恰好替换正在点击的控件。
+    const version = JSON.stringify([cid, simulatedPayment, checkouts]);
+    if (version === lastShopping) return;
+    lastShopping = version;
+    const panel = $('shopping');
+    panel.replaceChildren(el('strong', '', '购物流程 · 仅店主调试'));
+    panel.append(el('p', '', simulatedPayment ? '模拟付款已启用，不能作为真实平台收款。' : '模拟付款未启用；需显式配置后才能测试交付。'));
+    if (!checkouts.length) panel.append(el('p', '', '确认版本并通过内容验收后，自动准备网盘分享。'));
+    const stages = {preparing: '准备分享中', awaiting_payment: '待付款', paid: '模拟付款已确认，待发送', delivered: '已发送', blocked: '准备失败，请查看错误码'};
+    for (const checkout of checkouts) {
+        const row = el('div', 'checkout');
+        row.append(el('p', '', (checkout.title || '图书') + ' · 数量1 · ' + stages[checkout.stage]));
+        if (checkout.last_error) row.append(el('small', '', '错误码：' + checkout.last_error));
+        if (checkout.stage === 'awaiting_payment') {
+            const pay = el('button', 'quiet', '模拟付款成功'); pay.disabled = !simulatedPayment;
+            pay.onclick = () => {
+                paying = {cid, id: checkout.id};
+                $('payment-note').textContent = (checkout.title || '图书') + '，一份找书服务（上下册合计一份）。';
+                $('payment-dialog').showModal();
+            };
+            row.append(pay);
+        }
+        panel.append(row);
+    }
+}
+$('close-payment').onclick = () => $('payment-dialog').close();
+$('payment-form').onsubmit = async event => {
+    event.preventDefault(); const target = paying;
+    $('confirm-payment').disabled = true;
+    try {
+        await api('/conversations/' + target.cid + '/checkouts/' + target.id + '/simulate-payment', {method: 'POST'});
+        $('payment-dialog').close(); await poll();
+    } catch (error) { showError(error); }
+    finally { $('confirm-payment').disabled = false; }
+};
 $('toggle-debug').onclick = () => document.body.classList.toggle('show-debug');
 $('messages').onclick = e => {
     const prompt = e.target.closest('[data-prompt]');
@@ -401,6 +504,7 @@ async function boot() {
         $('connection').classList.add('ok');
         $('model').textContent = status.model;
         $('open-share').disabled = !status.bdpan_enabled;
+        simulatedPayment = status.simulated_payment_enabled;
         $('error').textContent = '';
         await refreshList();
         const id = localStorage.getItem('bookfinder-conversation');

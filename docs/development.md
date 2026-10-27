@@ -1,6 +1,6 @@
 # 本地开发
 
-当前已接通搜索、任务准备、后台下载、断点恢复、文件发布、内容验收、状态查询和文件复用。下载和自动检查完成后进入 `NEEDS_REVIEW`；经内容验收后才进入 `SUCCEEDED`。当前正式下载来源为 Z-Library，文件检查支持 PDF；libgen-mcp 只接入搜索，Anna 浏览器下载尚未迁入正式模块。Agent 测试聊天入口、PG 会话记忆和后台通知已实现，使用方式见下文；店铺、支付和网盘交付后续接入。
+当前已接通搜索、任务准备、后台下载、断点恢复、文件发布、内容验收、状态查询和文件复用。下载和自动检查完成后进入 `NEEDS_REVIEW`；经内容验收后才进入 `SUCCEEDED`。当前正式下载来源为 Z-Library，文件检查支持 PDF；libgen-mcp 只接入搜索，Anna 浏览器下载尚未迁入正式模块。Agent 测试聊天入口、PG 会话记忆和后台通知已实现，使用方式见下文；网盘发布和模拟购物交付已接通，真实店铺及支付适配后续接入。
 
 ## 安装与验证
 
@@ -119,6 +119,7 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 | `BOOKFINDER_LOG_ROOT` | 默认 `var/logs/agent` |
 | `BOOKFINDER_LOG_LEVEL` | 默认 `INFO` |
 | `BOOKFINDER_CONSOLE_TOKEN` | 远程调试台的访问令牌；默认仅允许本机访问 |
+| `BOOKFINDER_SIMULATED_PAYMENT` | 默认 `0`；`1` 允许店主在调试栏模拟付款，本机启动器默认开启，不代表真实收款 |
 | `BOOKFINDER_RUN_WORKER` | `1` 启用同进程后台下载；默认关闭，可复用独立 worker |
 | `BOOKFINDER_INPUT_TOKENS` | 输入预算，默认 32000；按模型实际能力配置 |
 | `BOOKFINDER_AGENT_CONCURRENCY` | 不同会话并发上限，默认 4 |
@@ -141,7 +142,7 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 页面支持新建/恢复会话、运行中连续发送、暂停/恢复自动处理、事项查看及手动刷新状态。聊天仅呈现普通文字和真实图片，通过自然语言确认，不追加全部候选或确认按钮。支持选图、粘贴、拖拽、预览移除、纯图片及图文发送。宽屏展示会话列表和独立调试栏；窄屏通过“调试信息”展开。调试栏仍包含内部工具结果，供店主使用。
 
-正文验收仍使用现有 `bookfinder inspect-job` / `review` 管理入口；`NEEDS_REVIEW` 不会自动变成可交付，Agent 不具有批准验收工具。网盘分享已有店主管理入口，支付核验、平台消息回执及自动交付尚未实现。
+正文验收仍使用现有 `bookfinder inspect-job` / `review` 管理入口；`NEEDS_REVIEW` 不会自动变成可交付，Agent 不具有批准验收工具。网盘分享已有店主管理入口与后台准备，支持模拟付款后的聊天交付；真实支付核验及平台消息回执尚未实现。
 
 ### 图片与 PDF 页面核对
 
@@ -154,6 +155,20 @@ update_book_request 让“上册”等补充进入业务要求并重核已有候
 `tests/test_agent_media.py` 验证图片接口认证/归属、纯图片、检查点无 Base64、历史图回读、实际 PDF 渲染与缓存、选第三页、版本变更、自然确认、上传并发及限额。显式设置 BOOKFINDER_LIVE_VISION=1 后可在一次性测试库运行真实 DeepSeek 视觉验收；仅使用自制三页 PDF，不访问书库或改变正文验收。实际已经通过该视觉样本，脱敏证据见 [图文验收记录](research/evidence/agent-media-validation.json)，原始样本结果位于 var/runs/agent-media/。2026-10-26 已通过 Actions 发布到正式环境，并完成图片上传、认证读取、真实模型识字及浏览器历史展示验收，见[正式图文验收记录](research/evidence/agent-media-production.json)。正式运行版本以服务器部署状态及对应 Actions 结果为准。
 
 图片发送还依赖 HTTPS 入口的上传限制及页面 CSP：专用图片 POST 入口允许 10MiB，其他请求仍限制 64KB；图片预览需允许 blob: 图片来源。上传与普通 API 共用响应处理，空正文、HTML 错误页、401、413 和断网均转为可读提示并保留待发送内容。2026-10-26 已完成本地与正式大图修复验收，记录见[图片上传修复](research/evidence/image-upload-fix.json)。运行 `node --test tests/frontend-http.test.cjs` 验证代理错误处理；Caddy 配置须按 [Azure 运行说明](../infra/azure/README.md) 单独同步，不能只发布应用。
+
+### 会话管理与购物模拟
+
+会话列表“⋯”可重命名或删除；“历史 → 已删除”可恢复。恢复后保持暂停，需点击“恢复自动处理”。删除不清理共享 PDF、网盘文件或其他会话任务；已删除会话不能继续收消息、上传图片或提交旧回复。
+
+购物流程为：发封面确认 → 记录当前版本确认 → 内容验收与分册齐全 → 自动准备网盘分享 → 主动提示付款 → 店主调试栏“模拟付款成功” → 发送层核验后发送链接。内容验收仍用现有 inspect-job/review 管理流程，不能仅凭封面或客户说“是这本”批准正文验收。待验收文件不显示可付款结算。
+
+模拟付款需要 BOOKFINDER_SIMULATED_PAYMENT=1；本地启动器会默认设置，正式环境默认关闭。客户说“付了”不能改变状态，不能作为平台支付结果。结算绑定当前需求版本和文件选择，重复付款按钮不会重复交付；修改版本、取消、删除或文件被拒绝验收时不发送旧链接。分享准备最多自动尝试3次，非可重试或结果不确定的错误停止；先核查官方工具和发布记录，不盲目重建。
+
+新增代码为 agent/shopping.py（结算协调）与 agent/reply_policy.py（对外表达检查）。agent.checkouts 只存结算关联与时间/重试状态，真实链接继续由文件发布层持有；付款后附加的客户消息保存在受控 outbox，日志不记录链接和提取码。检查点和模型历史不保存发送层附加的链接，当前交付事实通过结算视图提供。
+
+新增接口均沿用工作台认证：PATCH/DELETE /api/conversations/{cid}，POST /api/conversations/{cid}/restore，GET /api/conversations?deleted=true，POST /api/conversations/{cid}/checkouts/{checkout_id}/simulate-payment。支付接口只供店主，不注册成模型工具。前端管理/模拟付款按钮位于工作台控制区，客户消息仍只有文字与图片。
+
+测试见 tests/test_agent_flow.py，覆盖软删除、改名、并发模拟付款、版本失效、未验收拒绝、后台事件去重、崩溃恢复、链接只在模拟付款后发送和回复违规改写。BOOKFINDER_LIVE_CUSTOMER_FLOW=1 可对自制样本进行真实模型对话验证；网盘上游使用受控替身，不构成新增实网分享或支付验收。本地验收见[会话管理与购物验证记录](research/evidence/agent-shopping-validation.json)。本次改动尚未提交或部署，正式运行版本不变。
 
 ### 百度网盘分享
 

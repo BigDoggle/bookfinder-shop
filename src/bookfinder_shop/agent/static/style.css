@@ -783,4 +783,11 @@ dialog input {
 .chat-image { display: block; max-width: min(320px, 100%); max-height: 420px; object-fit: contain; border-radius: 8px; margin-top: 8px; }
 .attachments { display: flex; flex-wrap: wrap; gap: 8px; }
 .attachment { display: flex; align-items: center; gap: 4px; padding: 4px; }
+.conversation-row, .history-row { display: flex; align-items: center; gap: 4px; }
+.conversation-row > button:first-child { min-width: 0; flex: 1; }
+.conversation-row .manage-conversation { width: 32px; flex: none; padding: 12px 4px; }
+.history-row > button:first-child, .history-row > span { min-width: 0; flex: 1; }
+.shopping { padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 12px; max-height: 220px; overflow: auto; }
+.shopping p { margin: 8px 0; }
+.checkout { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 4px; }
 .attachment img { width: 64px; height: 72px; object-fit: contain; border-radius: 6px; }

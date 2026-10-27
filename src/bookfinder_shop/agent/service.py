@@ -12,23 +12,28 @@ from psycopg.types.json import Jsonb
 from .harness import RunContext
 from .media import MediaStore
 from .replies import CustomerReply
+from .reply_policy import ReplyPolicyError, validate_customer_text
+from .shopping import ShoppingCoordinator
 from .status import selection_status
 from .telemetry import TRACE, error_details
 from .tools import public_item
 
 
 class AgentService:
-    def __init__(self, graph, repository, books, telemetry, settings):
+    def __init__(self, graph, repository, books, telemetry, settings, delivery=None):
         self.graph, self.repo, self.books = graph, repository, books
         self.telemetry, self.settings = telemetry, settings
         self.active = {}
         self.limit = asyncio.Semaphore(settings.concurrency)
         self.closed = asyncio.Event()
         self.media = MediaStore(settings.storage_root, repository)
+        self.shopping = ShoppingCoordinator(repository, books, delivery, telemetry, settings)
+        self.shopping_task = None
 
     def resolve_reply(self, cid, result):
         """最终选择显式校验，不能把所有搜索结果误记为已经向用户展示。"""
         reply = CustomerReply.model_validate(result.get("structured_response"))
+        validate_customer_text(reply.text)
         viewed = set()
         for message in result.get("messages", []):
             if isinstance(message, ToolMessage) and message.name in {
@@ -104,9 +109,13 @@ class AgentService:
         await asyncio.gather(self.supervisor, return_exceptions=True)
         # 停止执行前保留已提交的检查点及收件箱，重启后可接手。
         tasks = list(self.active.values())
+        self.shopping.stopped.set()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        # 线程中的外部分享请求不能靠取消 asyncio Task 停止；等待它落盘后再关闭连接池。
+        if self.shopping_task:
+            await asyncio.gather(self.shopping_task, return_exceptions=True)
 
     def wake(self, cid):
         cid = str(cid)
@@ -134,19 +143,29 @@ class AgentService:
                     self.wake(row["id"])
                 if time.monotonic() >= next_check:
                     await self.check_results()
+                    if self.shopping_task is None or self.shopping_task.done():
+                        self.shopping_task = asyncio.create_task(self.check_shopping())
                     next_check = time.monotonic() + 5
             except Exception as exc:
                 self.telemetry.emit("supervisor.failed", level="ERROR", **error_details(exc))
             await asyncio.sleep(0.5)
+
+    async def check_shopping(self):
+        try:
+            await asyncio.to_thread(self.shopping.sync)
+        except Exception as exc:
+            self.telemetry.emit("checkout.sync_failed", level="ERROR", **error_details(exc))
 
     async def check_results(self):
         cursor = UUID(int=0)
         while not self.closed.is_set():
             rows = await asyncio.to_thread(
                 self.repo.query,
-                "SELECT * FROM agent.items WHERE NOT cancelled AND waiting "
+                "SELECT i.* FROM agent.items i JOIN "
+                "agent.conversations c ON c.id=i.conversation_id "
+                "WHERE c.deleted_at IS NULL AND NOT i.cancelled AND i.waiting "
                 "AND selections<>'[]'::jsonb "
-                "AND id>%s ORDER BY id LIMIT 100",
+                "AND i.id>%s ORDER BY i.id LIMIT 100",
                 (cursor,),
             )
             if not rows:
@@ -250,18 +269,25 @@ class AgentService:
                             content, candidate_ids, images = await asyncio.to_thread(
                                 self.resolve_reply, cid, result
                             )
-                        except (ValueError, LookupError):
+                        except (ValueError, LookupError) as exc:
                             if corrections >= 1:
                                 raise
                             corrections += 1
                             self.telemetry.emit(
-                                "reply.validation_rejected", conversation_id=cid, run_id=run_id
+                                "reply.validation_rejected",
+                                conversation_id=cid,
+                                run_id=run_id,
+                                reason=str(exc)
+                                if isinstance(exc, ReplyPolicyError)
+                                else "INVALID_PRESENTATION",
                             )
                             correction = {
                                 "messages": [
                                     HumanMessage(
                                         content="[内部回复校验反馈，不发给用户] "
-                                        "候选或图片引用与当前事项不一致，或回复格式无效。"
+                                        "回复包含内部流程、未核验付款/链接，或候选图片引用无效。"
+                                        "对客户只能说找到、未找到、核对版本等真实业务事实；"
+                                        "即使客户追问，也不能说文件下载/上传/下好了。不要自行输出网址或提取码。"
                                         "请核对当前版本，只选真正展示的候选、已查看且属于它的图片。必要时重新查看；"
                                         "无法核对就用普通文字澄清，不能虚构图片。使用CustomerReply重新输出。",
                                         id="reply-correction-" + run_id,
@@ -269,8 +295,13 @@ class AgentService:
                                 ]
                             }
                             continue
+                        delivery_text, checkout_ids = await asyncio.to_thread(
+                            self.shopping.delivery_message, cid
+                        )
+                        if delivery_text:
+                            content, candidate_ids, images = delivery_text, [], []
                         if await asyncio.to_thread(
-                            self.repo.finish, cid, seq, content, candidate_ids, images
+                            self.repo.finish, cid, seq, content, candidate_ids, images, checkout_ids
                         ):
                             self.telemetry.emit(
                                 "reply.committed",
@@ -279,6 +310,12 @@ class AgentService:
                                 through_seq=seq,
                                 characters=len(content),
                             )
+                            if checkout_ids:
+                                self.telemetry.emit(
+                                    "checkout.delivered",
+                                    conversation_id=cid,
+                                    checkout_count=len(checkout_ids),
+                                )
                             break
                         if (await asyncio.to_thread(self.repo.conversation, cid))["paused"]:
                             break

@@ -23,6 +23,7 @@ from .context import RunContext
 from .media import MAX_MODEL_IMAGES, MediaStore
 from .prompts import SYSTEM_PROMPT
 from .replies import CustomerReply
+from .shopping import checkout_views
 from .telemetry import error_details
 from .tools import make_tools, public_item
 
@@ -71,6 +72,9 @@ class DurableSummary(SummarizationMiddleware):
                 "latest_input_seq": ctx.seen_seq,
                 "price": None,
                 "payment_connected": False,
+                "checkouts": (await asyncio.to_thread(checkout_views, self.repository, ctx.cid))[
+                    -20:
+                ],
             },
             ensure_ascii=False,
             default=str,

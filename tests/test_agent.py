@@ -135,7 +135,8 @@ class AgentDatabaseTests(PostgresTestCase):
         self.repo = AgentRepository(self.pool)
         self.repo.initialize()
         self.repo.query(
-            "TRUNCATE agent.outbox, agent.inbox, agent.media, agent.items, agent.conversations"
+            "TRUNCATE agent.checkouts, agent.outbox, agent.inbox, "
+            "agent.media, agent.items, agent.conversations"
         )
         self.cid = self.repo.create()["id"]
         self.temp = tempfile.TemporaryDirectory()

@@ -95,6 +95,8 @@ GitHub Actions 使用每次任务创建、结束即销毁的 PostgreSQL 16 服�
 
 ## GitHub Actions 使用
 
+个人维护可直接在 main 开发和提交，通过检查后再发布；较大实验或暂不能发布的改动使用分支。推送 main 运行检查和构建，不自动部署；正式切换仍通过下述手动 release。
+
 工作流需要提交到默认分支 `main`，才会显示手动入口。推送和 PR 执行 `Check and build`：固定依赖安装、代码检查、全部正式测试、保留边界测试、发布包构建和产物上传，产物保留 7 天。
 
 在仓库 Actions 页面选择 `Production release` → `Run workflow`，分支选择 `main`，操作有：

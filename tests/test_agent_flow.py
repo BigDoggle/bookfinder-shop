@@ -1,0 +1,504 @@
+"""测试会话管理、主动结算、模拟付款和实际发送边界；不访问外部网盘。"""
+
+import asyncio
+import json
+import os
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+import test_agent_media as media_tests
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from test_agent import model, tool_call
+from test_delivery import FakeBdpan
+from test_repository import PostgresTestCase
+
+from bookfinder_shop.agent.harness import build_harness
+from bookfinder_shop.agent.reply_policy import ReplyPolicyError, validate_customer_text
+from bookfinder_shop.agent.repository import AgentRepository
+from bookfinder_shop.agent.service import AgentService
+from bookfinder_shop.agent.settings import Settings
+from bookfinder_shop.agent.shopping import ShoppingCoordinator
+from bookfinder_shop.agent.telemetry import Telemetry
+from bookfinder_shop.agent.web import create_app
+from bookfinder_shop.books.delivery import DeliveryService
+from bookfinder_shop.books.delivery_repository import DeliveryRepository
+from bookfinder_shop.books.models import PrepareResult
+from bookfinder_shop.books.storage import FileStore
+from bookfinder_shop.books.tools import BookTools
+
+
+class ReplyPolicyTests(unittest.TestCase):
+    def test_blocks_internal_phrases_urls_and_unverified_payment(self):
+        for text in [
+            "文件已经下好了",
+            "亲，已经下载完成",
+            "我先帮您上传到网盘",
+            "文件正在下载中",
+            "正在后台重试接口",
+            "通过Z-Library找到了",
+            "https://pan.baidu.com/s/guess",
+            "提取码：1234",
+            "已经收到您的付款",
+            "亲，收到付款了",
+            "确认支付成功了",
+        ]:
+            with self.subTest(text=text), self.assertRaises(ReplyPolicyError):
+                validate_customer_text(text)
+        for text in [
+            "亲，这本找到了，您看是这个版本吗？",
+            "亲，还在核对这个版本。",
+            "付款后跟我说一下，我给您发网盘链接。",
+            "您可以在百度网盘保存后下载阅读。",
+        ]:
+            validate_customer_text(text)
+
+
+class FlowTests(PostgresTestCase):
+    fixture = media_tests.MediaAgentTests.fixture
+
+    def setUp(self):
+        super().setUp()
+        self.repo = AgentRepository(self.pool)
+        self.repo.initialize()
+        self.repo.query(
+            "TRUNCATE agent.checkouts,agent.outbox,agent.inbox,"
+            "agent.media,agent.items,agent.conversations"
+        )
+        self.cid = self.repo.create()["id"]
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.settings = Settings(
+            os.environ["BOOKFINDER_TEST_DSN"],
+            "placeholder",
+            storage_root=Path(self.temp.name),
+            simulated_payment=True,
+        )
+        self.books = BookTools(None, self.repository, FileStore(self.settings.storage_root))
+        self.logs = Telemetry(Path(self.temp.name) / "logs")
+        self.addCleanup(self.logs.close)
+        self.client = FakeBdpan()
+        self.delivery = DeliveryService(self.books, DeliveryRepository(self.pool), self.client)
+        self.shopping = ShoppingCoordinator(
+            self.repo, self.books, self.delivery, self.logs, self.settings
+        )
+
+    def confirmed(self, accepted=True):
+        item, candidate, fid = self.fixture()
+        # 确认消息的解析已有独立 Harness 测试；此处构造经过确认的业务记录。
+        seq = self.repo.receive(self.cid, str(uuid4()), "就是这本")["seq"]
+        selection = self.repo.item(self.cid, item["id"])["selections"][0]
+        self.repo.select(self.cid, item["id"], 1, selection, {"message_seq": seq})
+        if accepted:
+            self.repo.query(
+                "UPDATE bookfinder.file_assets SET review_status='ACCEPTED' WHERE id=%s", (fid,)
+            )
+        return self.repo.item(self.cid, item["id"]), fid
+
+    def run_async(self, operation):
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
+            return runner.run(operation)
+
+    def test_rename_archive_restore_keeps_history_and_rejects_new_work(self):
+        self.repo.rename(self.cid, "新会话")
+        seq = self.repo.receive(self.cid, "first", "不要自动覆盖手动名称")["seq"]
+        self.assertEqual(self.repo.conversation(self.cid)["title"], "新会话")
+        self.repo.rename(self.cid, "图文调试")
+        self.repo.archive(self.cid)
+        self.assertFalse(self.repo.conversations())
+        self.assertEqual(self.repo.conversations(deleted=True)[0]["title"], "图文调试")
+        self.assertFalse(self.repo.finish(self.cid, seq, "不得发出", []))
+        self.assertFalse(self.repo.runnable())
+        with self.assertRaises(LookupError):
+            self.repo.receive(self.cid, "after", "新消息")
+        restored = self.repo.restore(self.cid)
+        self.assertTrue(restored["paused"])
+        self.assertEqual(len(self.repo.history(self.cid)), 1)
+        self.repo.pause(self.cid, False)
+        self.assertTrue(self.repo.finish(self.cid, seq, "恢复后的正常回复", []))
+
+    def test_confirmed_accepted_resource_prepares_share_and_prompts_once_without_leaking(self):
+        item, _ = self.confirmed()
+        self.shopping.sync()
+        self.shopping.sync()
+        views = self.shopping.views(self.cid)
+        self.assertEqual(views[0]["stage"], "awaiting_payment")
+        self.assertEqual((self.client.uploads, self.client.shares), (1, 1))
+        messages = self.repo.pending(self.cid, 0)
+        notices = [m for m in messages if m["kind"] == "result"]
+        self.assertEqual(len(notices), 1)
+        self.assertIn("awaiting_payment", notices[0]["content"])
+        self.assertNotIn("https://", json.dumps(views) + notices[0]["content"])
+        self.assertFalse(self.shopping.delivery_message(self.cid)[0])
+        # 客户自己说已付款不能产生 paid_at。
+        self.repo.receive(self.cid, "claimed-paid", "我已经付款了")
+        self.assertIsNone(
+            self.repo.query("SELECT paid_at FROM agent.checkouts", one=True)["paid_at"]
+        )
+        self.assertEqual(self.shopping.views(self.cid)[0]["quantity"], 1)
+        self.assertTrue(item["confirmed"])
+
+    def test_pending_review_and_unconfirmed_never_generate_share(self):
+        item, fid = self.confirmed(accepted=False)
+        self.shopping.sync()
+        self.assertFalse(self.shopping.views(self.cid))
+        self.repo.query(
+            "UPDATE bookfinder.file_assets SET review_status='ACCEPTED' WHERE id=%s", (fid,)
+        )
+        self.repo.query("UPDATE agent.items SET confirmed=NULL WHERE id=%s", (item["id"],))
+        self.shopping.sync()
+        self.assertEqual(self.client.uploads, 0)
+
+    def test_one_natural_confirmation_can_confirm_a_disjoint_upper_lower_bundle(self):
+        from copy import deepcopy
+
+        from psycopg.types.json import Jsonb
+
+        async def scenario():
+            item, first_id, _ = self.fixture()
+            second = deepcopy(item["candidates"][0])
+            second["id"] = str(uuid4())
+            second["candidate"]["metadata"]["volumes"] = ["下册"]
+            expected = dict(item["expected"], volumes=["上册", "下册"])
+            updated = self.repo.save_search(
+                self.cid, "bundle", expected, [item["candidates"][0], second], item["id"], 1
+            )
+            revision = updated["revision"]
+            seq = self.repo.receive(self.cid, "show", "我要上下册")["seq"]
+            references = [f"{item['id']}:{revision}:{cid}" for cid in [first_id, second["id"]]]
+            self.repo.finish(self.cid, seq, "亲，您看是这套上下册吗？", references)
+            confirmation = self.repo.receive(self.cid, "confirm-bundle", "对，就是这本")["seq"]
+            self.books.prepare_book = Mock(return_value=PrepareResult(file_id=uuid4()))
+            m = model(
+                *[
+                    tool_call(
+                        "prepare_book",
+                        {
+                            "item_id": str(item["id"]),
+                            "revision": revision,
+                            "candidate_id": candidate_id,
+                            "confirmation_seq": confirmation,
+                        },
+                        "prepare-" + str(n),
+                    )
+                    for n, candidate_id in enumerate([first_id, second["id"]])
+                ],
+                AIMessage(content="好的亲。"),
+            )
+            graph = build_harness(
+                self.settings, self.repo, self.books, self.logs, InMemorySaver(), model=m
+            )
+            await AgentService(graph, self.repo, self.books, self.logs, self.settings).run(
+                str(self.cid)
+            )
+            self.assertEqual(self.books.prepare_book.call_count, 2)
+            current = self.repo.item(self.cid, item["id"])
+            self.assertEqual(len(current["confirmed"]["candidates"]), 2)
+            # 两个同为上册的候选不能作为一套批量确认。
+            second["candidate"]["metadata"]["volumes"] = ["上册"]
+            self.repo.query(
+                "UPDATE agent.items SET confirmed=NULL,candidates=%s WHERE id=%s",
+                (Jsonb([item["candidates"][0], second]), item["id"]),
+            )
+            self.books.prepare_book.reset_mock()
+            again = self.repo.receive(self.cid, "again", "对，就是这本")["seq"]
+            m2 = model(
+                tool_call(
+                    "prepare_book",
+                    {
+                        "item_id": str(item["id"]),
+                        "revision": revision,
+                        "candidate_id": first_id,
+                        "confirmation_seq": again,
+                    },
+                ),
+                AIMessage(content="亲，您指的是哪一本？"),
+            )
+            graph2 = build_harness(
+                self.settings, self.repo, self.books, self.logs, InMemorySaver(), model=m2
+            )
+            await AgentService(graph2, self.repo, self.books, self.logs, self.settings).run(
+                str(self.cid)
+            )
+            self.books.prepare_book.assert_not_called()
+
+        self.run_async(scenario())
+
+    def test_simulated_payment_is_bound_and_duplicate_clicks_deliver_once(self):
+        item, _ = self.confirmed()
+        self.shopping.sync()
+        checkout = self.shopping.views(self.cid)[0]["id"]
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            list(
+                executor.map(lambda _: self.shopping.simulate_payment(self.cid, checkout), range(3))
+            )
+        self.assertEqual(
+            len(
+                [
+                    m
+                    for m in self.repo.pending(self.cid, 0)
+                    if "simulated_payment_verified" in m["content"]
+                ]
+            ),
+            1,
+        )
+        text, ids = self.shopping.delivery_message(self.cid)
+        self.assertIn("https://pan.baidu.com/", text)
+        self.assertTrue(self.repo.finish(self.cid, self.repo.latest(self.cid), text, [], [], ids))
+        self.assertFalse(self.shopping.delivery_message(self.cid)[0])
+        self.assertEqual(self.shopping.views(self.cid)[0]["stage"], "delivered")
+        self.assertEqual(self.client.shares, 1)
+        # 分享和状态日志不包含链接或提取码。
+        self.assertNotIn("testOnly", (Path(self.temp.name) / "logs/events.jsonl").read_text())
+        self.assertTrue(item["confirmed"])
+
+    def test_payment_disabled_stale_version_foreign_conversation_and_rejected_file(self):
+        item, fid = self.confirmed()
+        self.shopping.sync()
+        checkout = self.shopping.views(self.cid)[0]["id"]
+        disabled = ShoppingCoordinator(
+            self.repo,
+            self.books,
+            self.delivery,
+            self.logs,
+            replace(self.settings, simulated_payment=False),
+        )
+        with self.assertRaises(ValueError):
+            disabled.simulate_payment(self.cid, checkout)
+        with self.assertRaises(ValueError):
+            self.shopping.simulate_payment(self.repo.create()["id"], checkout)
+        self.shopping.simulate_payment(self.cid, checkout)
+        self.repo.query(
+            "UPDATE bookfinder.file_assets SET review_status='REJECTED' WHERE id=%s", (fid,)
+        )
+        self.assertFalse(self.shopping.delivery_message(self.cid)[0])
+        self.repo.query("UPDATE agent.items SET revision=revision+1 WHERE id=%s", (item["id"],))
+        self.assertFalse(self.shopping.views(self.cid))
+        with self.assertRaises(ValueError):
+            self.shopping.simulate_payment(self.cid, checkout)
+
+    def test_restart_recovers_paid_event_and_deleted_conversation_gets_no_notice(self):
+        item, _ = self.confirmed()
+        self.shopping.sync()
+        checkout = self.shopping.views(self.cid)[0]["id"]
+        # 模拟 paid_at 已提交、入队前宕机。
+        self.repo.query(
+            "UPDATE agent.checkouts SET paid_at=now(),payment_kind='simulated' WHERE id=%s",
+            (checkout,),
+        )
+        self.shopping.sync()
+        self.assertTrue(
+            any(
+                "simulated_payment_verified" in m["content"] for m in self.repo.pending(self.cid, 0)
+            )
+        )
+        self.repo.archive(self.cid)
+        count = len(self.repo.pending(self.cid, 0))
+        self.shopping.sync()
+        self.assertEqual(len(self.repo.pending(self.cid, 0)), count)
+        self.assertFalse(self.repo.finish(self.cid, self.repo.latest(self.cid), "旧回复", []))
+        self.assertTrue(
+            self.repository.get_asset(
+                self.shopping.repo.query("SELECT file_ids FROM agent.checkouts", one=True)[
+                    "file_ids"
+                ][0]
+            )
+        )
+        self.assertTrue(item["confirmed"])
+
+    def test_uncertain_share_stops_automatic_recreation(self):
+        self.confirmed()
+        self.client.fail_share = True
+        self.shopping.sync()
+        self.shopping.sync()
+        checkout = self.shopping.views(self.cid)[0]
+        self.assertEqual(checkout["stage"], "blocked")
+        self.assertEqual(self.client.shares, 1)
+        self.assertFalse(self.shopping.delivery_message(self.cid)[0])
+
+    def test_service_corrects_internal_disclosure_before_customer_send(self):
+        async def scenario():
+            self.repo.receive(self.cid, "ask", "怎么样了")
+            graph = build_harness(
+                self.settings,
+                self.repo,
+                self.books,
+                self.logs,
+                InMemorySaver(),
+                model=model(
+                    AIMessage(content="文件已经下好了"), AIMessage(content="亲，这本找到了。")
+                ),
+            )
+            service = AgentService(graph, self.repo, self.books, self.logs, self.settings)
+            await service.run(str(self.cid))
+            replies = self.repo.replies(self.cid)
+            self.assertEqual([r["content"] for r in replies], ["亲，这本找到了。"])
+            self.assertTrue(
+                any(
+                    e["event"] == "reply.validation_rejected"
+                    for e in self.logs.recent(str(self.cid))
+                )
+            )
+
+        self.run_async(scenario())
+
+    def test_service_proactively_prompts_then_sends_real_share_only_after_simulated_payment(self):
+        async def scenario():
+            self.confirmed()
+            self.shopping.sync()
+            checkout = self.shopping.views(self.cid)[0]["id"]
+            m = model(
+                AIMessage(content="亲，这本确认可以提供，拍下付款后跟我说一下。"),
+                AIMessage(content="好的亲。"),
+            )
+            graph = build_harness(
+                self.settings, self.repo, self.books, self.logs, InMemorySaver(), model=m
+            )
+            service = AgentService(
+                graph, self.repo, self.books, self.logs, self.settings, self.delivery
+            )
+            await service.run(str(self.cid))
+            self.assertIn("付款", self.repo.replies(self.cid)[-1]["content"])
+            self.assertNotIn("testOnly", self.repo.replies(self.cid)[-1]["content"])
+            self.shopping.simulate_payment(self.cid, checkout)
+            self.repo.query(
+                "UPDATE agent.checkouts SET last_error=%s WHERE id=%s",
+                ("PREVIOUS_TEMPORARY_FAILURE", checkout),
+            )
+            await service.run(str(self.cid))
+            self.assertIn(
+                "https://pan.baidu.com/s/testOnly", self.repo.replies(self.cid)[-1]["content"]
+            )
+            self.assertEqual(len(self.repo.replies(self.cid)), 2)
+            self.assertEqual(self.shopping.views(self.cid)[0]["stage"], "delivered")
+            self.assertIsNone(self.shopping.views(self.cid)[0]["last_error"])
+            # 未付款链接和提取码从未进入模型，包括交付后恢复的检查点。
+            self.assertNotIn("testOnly", str(m._seen))
+            self.assertNotIn("abcd", str(m._seen))
+
+        self.run_async(scenario())
+
+    def test_repeated_policy_violation_fails_closed_without_customer_message(self):
+        async def scenario():
+            self.repo.receive(self.cid, "ask", "好了没")
+            graph = build_harness(
+                self.settings,
+                self.repo,
+                self.books,
+                self.logs,
+                InMemorySaver(),
+                model=model(AIMessage(content="已经下载完成"), AIMessage(content="文件已经下好了")),
+            )
+            service = AgentService(graph, self.repo, self.books, self.logs, self.settings)
+            await service.run(str(self.cid))
+            self.assertFalse(self.repo.replies(self.cid))
+            self.assertEqual(self.repo.conversation(self.cid)["failure_count"], 1)
+
+        self.run_async(scenario())
+
+    def test_archive_during_model_generation_never_commits_late_reply(self):
+        async def scenario():
+            self.repo.receive(self.cid, "hello", "在吗")
+            m = model(AIMessage(content="在的亲。"))
+            m._entered, m._release = asyncio.Event(), asyncio.Event()
+            graph = build_harness(
+                self.settings, self.repo, self.books, self.logs, InMemorySaver(), model=m
+            )
+            service = AgentService(graph, self.repo, self.books, self.logs, self.settings)
+            task = asyncio.create_task(service.run(str(self.cid)))
+            await asyncio.wait_for(m._entered.wait(), timeout=5)
+            await asyncio.to_thread(self.repo.archive, self.cid)
+            m._release.set()
+            await task
+            self.assertFalse(self.repo.replies(self.cid))
+
+        self.run_async(scenario())
+
+    def test_management_and_payment_http_are_authenticated_and_recoverable(self):
+        settings = replace(self.settings, console_token="operator-only")
+        app = create_app(settings, graph_factory=lambda *args: Mock(), books_override=self.books)
+        with (
+            patch.dict(os.environ, {"BOOKFINDER_BDPAN_ENABLED": "0"}),
+            TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
+        ):
+            url = "/api/conversations/" + str(self.cid)
+            self.assertEqual(client.delete(url).status_code, 401)
+            headers = {"Authorization": "Bearer operator-only"}
+            uploaded = client.post(
+                url + "/images", content=media_tests.png(), headers=headers
+            ).json()
+            image_url = url + "/images/" + uploaded["id"]
+            self.assertEqual(
+                client.patch(url, json={"title": "  "}, headers=headers).status_code, 400
+            )
+            self.assertEqual(
+                client.patch(url, json={"title": "改名测试"}, headers=headers).status_code, 200
+            )
+            self.assertTrue(client.delete(url, headers=headers).json()["recoverable"])
+            self.assertEqual(client.get(url, headers=headers).status_code, 404)
+            self.assertEqual(client.get(image_url, headers=headers).status_code, 404)
+            self.assertEqual(
+                len(client.get("/api/conversations?deleted=true", headers=headers).json()), 1
+            )
+            self.assertTrue(client.post(url + "/restore", headers=headers).json()["paused"])
+            self.assertEqual(client.get(image_url, headers=headers).status_code, 200)
+            self.assertEqual(
+                client.post(
+                    url + "/checkouts/" + str(uuid4()) + "/simulate-payment", headers=headers
+                ).status_code,
+                409,
+            )
+
+    @unittest.skipUnless(
+        os.getenv("BOOKFINDER_LIVE_CUSTOMER_FLOW") == "1", "需显式启用真实客服模型验收"
+    )
+    def test_live_deepseek_prompts_payment_without_internal_process_disclosure(self):
+        async def scenario():
+            import httpx
+
+            from bookfinder_shop.agent.harness import build_model
+
+            self.confirmed()
+            self.shopping.sync()
+            config = replace(self.settings, api_key=os.environ["API_KEY_DEEPSEEK"])
+            async with httpx.AsyncClient() as client:
+                m = build_model(config, http_async_client=client)
+                graph = build_harness(
+                    config, self.repo, self.books, self.logs, InMemorySaver(), model=m
+                )
+                service = AgentService(
+                    graph, self.repo, self.books, self.logs, config, self.delivery
+                )
+                await service.run(str(self.cid))
+                replies = self.repo.replies(self.cid)
+                self.assertTrue(replies, "真实模型应主动回复待付款事件")
+                self.assertRegex(replies[-1]["content"], "付款|拍下|下单")
+                validate_customer_text(replies[-1]["content"])
+                self.assertNotIn("https://", replies[-1]["content"])
+                checkout = self.shopping.views(self.cid)[0]["id"]
+                self.shopping.simulate_payment(self.cid, checkout)
+                await service.run(str(self.cid))
+                self.assertIn(
+                    "https://pan.baidu.com/s/testOnly", self.repo.replies(self.cid)[-1]["content"]
+                )
+                self.assertEqual(self.shopping.views(self.cid)[0]["stage"], "delivered")
+                proof = {
+                    "model": config.model,
+                    "self_generated_pdf": True,
+                    "bdpan_backend": "controlled_stub_no_external_calls",
+                    "proactive_payment_prompt": True,
+                    "no_internal_process_disclosure": True,
+                    "no_link_before_payment": True,
+                    "simulated_payment_then_delivery": True,
+                }
+                target = Path("var/runs/agent-flow/live-validation.json")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(json.dumps(proof, indent=2), encoding="utf-8")
+
+        self.run_async(scenario())

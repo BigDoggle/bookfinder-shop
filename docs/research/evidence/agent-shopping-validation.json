@@ -1,0 +1,62 @@
+{
+  "checked_on": "2026-10-27",
+  "scope": "本地未提交工作区；一次性独立PostgreSQL数据库；未部署正式环境",
+  "base_commit": "ecc5bc85e37572836cc2249043d6132ef55589fc",
+  "tests": {
+    "full_suite_total": 161,
+    "full_suite_passed": 149,
+    "full_suite_skipped": 12,
+    "failed": 0,
+    "skipped_scope": "Windows平台相关测试及未启用的真实网盘、既有视觉样本测试",
+    "final_focused_total": 15,
+    "final_focused_passed": 14,
+    "final_focused_opt_in_skipped": 1,
+    "frontend_http_passed": 6,
+    "experiment_boundary_passed": 17
+  },
+  "live_model": {
+    "model": "deepseek-flash",
+    "self_generated_pdf": true,
+    "bdpan_backend": "controlled_stub_no_external_calls",
+    "proactive_payment_prompt": true,
+    "no_internal_process_disclosure": true,
+    "no_link_before_payment": true,
+    "simulated_payment_then_delivery": true
+  },
+  "browser": {
+    "model": "controlled_stub",
+    "bdpan": "controlled_stub",
+    "conversation_renamed": true,
+    "recoverable_delete_and_restore": true,
+    "restore_paused_with_history_intact": true,
+    "proactive_payment_prompt": true,
+    "no_link_before_payment": true,
+    "simulated_payment_confirmation": true,
+    "delivery_after_operator_simulation": true,
+    "customer_message_buttons": 0,
+    "error_text_empty": true
+  },
+  "invariants": [
+    "删除或取消不删除共享文件，发送前重新检查会话状态",
+    "未确认或待验收文件不生成可付款结算",
+    "结算绑定需求版本及具体选择，旧结算不满足新要求",
+    "用户声明已付款不能修改支付记录",
+    "重复模拟付款只生成一次稳定事件及一次交付消息",
+    "付款前分享不进入模型输入和客户消息",
+    "分享准备及模拟付款入队中断可恢复",
+    "不确定分享不自动重建",
+    "内部流程表述、模型自写链接及未核验付款声明被拦截并仅允许一次改写",
+    "发送消息和交付标记原子提交，成功清除已恢复错误"
+  ],
+  "build": {
+    "success": true,
+    "dirty_validation_bundle": true,
+    "bundle_sha256": "76b74775e12a4c91e4fd0a74ac02a19e763917f7d45ef270c5244a393fdfac6c"
+  },
+  "limitations": [
+    "本次不验证真实平台订单、真实收款、店铺消息发送回执",
+    "网盘上游为受控替身，不构成新增实网分享验收",
+    "模拟付款默认关闭，本机调试启动器默认开启",
+    "回复检查覆盖已定义的内部表述与状态边界，不宣称能穷尽所有自然语言表达"
+  ]
+}

@@ -20,6 +20,7 @@ class Settings:
     concurrency: int = 4
     run_worker: bool = False
     console_token: str = field(default="", repr=False)
+    simulated_payment: bool = False
 
     def __post_init__(self):
         if not 1 <= self.concurrency <= 16:
@@ -51,4 +52,5 @@ class Settings:
             concurrency=int(os.getenv("BOOKFINDER_AGENT_CONCURRENCY", "4")),
             run_worker=os.getenv("BOOKFINDER_RUN_WORKER", "0") == "1",
             console_token=os.getenv("BOOKFINDER_CONSOLE_TOKEN", ""),
+            simulated_payment=os.getenv("BOOKFINDER_SIMULATED_PAYMENT", "0") == "1",
         )

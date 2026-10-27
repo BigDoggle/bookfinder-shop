@@ -14,6 +14,8 @@ if (-not $env:API_KEY_DEEPSEEK) { throw '当前进程缺少 API_KEY_DEEPSEEK，�
 $env:ZLIBRARY_LOGIN_FILE = Join-Path $projectRoot '.local/zlibrary-login.dpapi'
 $env:LIBGEN_MCP_EXECUTABLE = Join-Path $projectRoot 'var/tools/libgen-mcp/libgen-mcp.exe'
 $env:BOOKFINDER_RUN_WORKER = '1'
+# 仅本地调试启动器默认开启；正式进程仍须显式配置，不当作平台真实收款。
+if (-not $env:BOOKFINDER_SIMULATED_PAYMENT) { $env:BOOKFINDER_SIMULATED_PAYMENT = '1' }
 # 默认使用官方工具，授权仍由运行服务的系统用户通过官方登录脚本完成。
 $officialCli = Join-Path $env:LOCALAPPDATA 'bdpan/bdpan.exe'
 if (-not $env:BOOKFINDER_BDPAN_ENABLED -and (Test-Path -LiteralPath $officialCli)) {

@@ -1,0 +1,32 @@
+"""发送前检查客服表达；保留模型改写机会，不用替换词伪造业务进展。"""
+
+import re
+
+
+class ReplyPolicyError(ValueError):
+    pass
+
+
+INTERNAL = re.compile(
+    r"Z[ -]?Library|安娜书库|EAPI|任务编号|数据库|接口调用|后台重试|"
+    r"(?:我|我们|后台).{0,10}(?:下载|上传)|"
+    r"(?:已经|已|正在|还在|开始|等待).{0,6}(?:下载|上传)|"
+    r"(?:下载|上传)(?:好了|好啦|完成|成功|失败|进度|中)|"
+    r"(?:文件|资源|PDF).{0,8}(?:下好|下完|传好|传完)|"
+    r"prepare_book|inspect_book_pages|get_download|NEEDS_REVIEW",
+    re.I,
+)
+PAYMENT_CLAIM = re.compile(
+    r"(?:已|确认|查到).{0,8}(?:收到.{0,6}(?:款|付款)|收款|付款成功|支付成功|付款到账)|"
+    r"收到(?:您的?|这笔)?(?:付)?款(?:了|啦|，|。|$)"
+)
+
+
+def validate_customer_text(text, *, payment_verified=False):
+    if INTERNAL.search(text):
+        raise ReplyPolicyError("INTERNAL_PROCESS_DISCLOSURE")
+    # 分享只能由发送层在付款核验后补入，不能由模型猜测或从历史抄出。
+    if re.search(r"https?://|pan\.baidu\.com|提取码\s*[:：]", text, re.I):
+        raise ReplyPolicyError("UNTRUSTED_DELIVERY_REFERENCE")
+    if not payment_verified and PAYMENT_CLAIM.search(text):
+        raise ReplyPolicyError("UNVERIFIED_PAYMENT_CLAIM")
