@@ -365,6 +365,27 @@ nav button.active {
     color: var(--accent)
 }
 
+.pay-action {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 24px 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper)
+}
+
+.pay-action[hidden] {
+    display: none
+}
+
+.pay-action p {
+    margin: 0;
+    color: var(--muted)
+}
+
 .composer {
     margin: 0 24px 12px;
     border: 1px solid #dce1ea;

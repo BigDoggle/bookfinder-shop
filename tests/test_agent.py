@@ -27,7 +27,8 @@ from bookfinder_shop.agent.harness import ALLOWED, DurableSummary, RunContext, b
 from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.service import AgentService
 from bookfinder_shop.agent.settings import Settings
-from bookfinder_shop.agent.telemetry import Telemetry, error_details, sanitize
+from bookfinder_shop.agent.telemetry import Telemetry, compact_exception, error_details, sanitize
+from bookfinder_shop.agent.tools import tool_failure
 from bookfinder_shop.agent.web import create_app
 from bookfinder_shop.books.models import (
     BookMatch,
@@ -110,6 +111,36 @@ class LogTests(unittest.TestCase):
         self.assertNotIn("hidden", json.dumps(value))
         self.assertNotIn("example.invalid", json.dumps(value))
         self.assertEqual(value["input_tokens"], 42)
+
+    def test_compact_exception_drops_traceback_and_validation_input(self):
+        from pydantic import BaseModel, ValidationError
+
+        class Sample(BaseModel):
+            title: str
+
+        noise = "SECRETINPUT" * 80
+        with self.assertRaises(ValidationError) as caught:
+            Sample.model_validate({"blob": noise})
+        text = compact_exception(caught.exception)
+        self.assertNotIn("SECRETINPUT", text)
+        self.assertIn("title", text)
+        frames = "\n".join(
+            f'  File "module{i}.py", line {i}, in run\n    step()' for i in range(30)
+        )
+        text = compact_exception(
+            ValueError("Traceback (most recent call last):\n" + frames + "\nValueError: bad page")
+        )
+        self.assertNotIn("module0.py", text)
+        self.assertIn("module29.py", text)
+        self.assertIn("bad page", text)
+        self.assertLess(len(text), 500)
+        stopped = tool_failure("AUTH_REQUIRED", ValueError("login expired"), True)
+        self.assertEqual(stopped["error"]["action"], "stop")
+        self.assertFalse(stopped["error"]["retryable"])
+        self.assertIn("login expired", stopped["error"]["message"])
+        retry = tool_failure("STALE_OR_INVALID_INPUT", ValueError("页码超出范围"), True)
+        self.assertEqual(retry["error"]["action"], "retry")
+        self.assertIn("页码超出范围", retry["error"]["message"])
 
     def test_exception_keeps_stack_without_message_or_locals(self):
         try:

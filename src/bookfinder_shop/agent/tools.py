@@ -15,7 +15,7 @@ from ..books.models import BookfinderError, BookMetadata, Candidate, MatchStatus
 from .context import RunContext
 from .media import MediaError
 from .status import selection_status
-from .telemetry import error_details
+from .telemetry import compact_exception, error_details
 
 
 def public_item(item):
@@ -39,6 +39,31 @@ def public_item(item):
     return view
 
 
+_STOP_CODES = frozenset(
+    {"AUTH_REQUIRED", "VERIFICATION_REQUIRED", "DOWNLOAD_QUOTA", "BUDGET_EXHAUSTED"}
+)
+
+
+def tool_failure(code, exc, retryable):
+    """把真实错误交回模型。授权和额度不可当参数重试；长文本已压缩。"""
+    stop = code in _STOP_CODES or not retryable
+    hint = "不要重复调用。" if stop else "可以按上述原因改正或稍后重试。"
+    message = compact_exception(exc, limit=640)
+    if hint not in message:
+        room = 700 - len(hint) - 1
+        if len(message) > room:
+            message = message[:room] + "…"
+        message = f"{message} {hint}"
+    return {
+        "error": {
+            "code": code,
+            "retryable": not stop,
+            "action": "stop" if stop else "retry",
+            "message": message,
+        }
+    }
+
+
 def make_tools(repository, books, telemetry, media=None):
     async def invoke(runtime, name, action):
         ctx = runtime.context
@@ -54,7 +79,7 @@ def make_tools(repository, books, telemetry, media=None):
             await asyncio.to_thread(repository.conversation, ctx.cid)
             value = await action(ctx)
         except BookfinderError as exc:
-            value = {"error": exc.error.model_dump(mode="json")}
+            value = tool_failure(exc.error.code.value, exc, exc.error.retryable)
         except (ValueError, LookupError, TimeoutError, portalocker.exceptions.LockException) as exc:
             telemetry.emit(
                 "tool.rejected",
@@ -64,21 +89,17 @@ def make_tools(repository, books, telemetry, media=None):
                 tool=name,
                 **error_details(exc),
             )
-            value = {
-                "error": {
-                    "code": "MEDIA_UNAVAILABLE"
-                    if isinstance(exc, MediaError)
-                    else "BUSY"
-                    if isinstance(exc, portalocker.exceptions.LockException)
-                    else "INVALID_QUERY"
-                    if isinstance(exc, ValidationError)
-                    else "STALE_OR_INVALID_INPUT",
-                    "retryable": isinstance(exc, portalocker.exceptions.LockException),
-                    "message": str(exc)
-                    if isinstance(exc, MediaError)
-                    else "输入、归属或版本无效，请重新核对当前事项和确认消息",
-                }
-            }
+            if isinstance(exc, MediaError):
+                code, retryable = "MEDIA_UNAVAILABLE", True
+            elif isinstance(exc, portalocker.exceptions.LockException):
+                code, retryable = "BUSY", True
+            elif isinstance(exc, ValidationError):
+                code, retryable = "INVALID_QUERY", True
+            elif isinstance(exc, TimeoutError):
+                code, retryable = "TIMEOUT", True
+            else:
+                code, retryable = "STALE_OR_INVALID_INPUT", True
+            value = tool_failure(code, exc, retryable)
         telemetry.emit(
             "tool.completed",
             conversation_id=ctx.cid,

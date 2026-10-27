@@ -218,7 +218,7 @@ class ShoppingCoordinator:
                     "event": "simulated_payment_verified" if paid else "awaiting_payment",
                     "note": "店主确认模拟付款；链接由发送层附加"
                     if paid
-                    else "资源已验收、版本已确认。主动提醒拍下付款，不能声称已收款。",
+                    else "分享已就绪。上一句已经提醒拍下就不要再发一句，不能声称已收款。",
                 },
                 ensure_ascii=False,
             ),

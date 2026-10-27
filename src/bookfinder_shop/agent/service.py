@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from langchain_core.messages import HumanMessage, ToolMessage
 from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 
 from ..books.models import BookfinderError, BookMetadata
 from ..books.review import ReviewService
@@ -18,7 +19,7 @@ from .replies import CustomerReply
 from .reply_policy import ReplyPolicyError, validate_customer_text
 from .shopping import ShoppingCoordinator
 from .status import selection_status
-from .telemetry import TRACE, error_details
+from .telemetry import TRACE, compact_exception, error_details
 from .tools import public_item
 
 
@@ -200,7 +201,26 @@ class AgentService:
             return
         mode = "start" if starting else "resume"
         try:
-            report = await self.invoke_finder(claimed, mode)
+            try:
+                report = await self.invoke_finder(claimed, mode)
+            except ValidationError as exc:
+                # 结论格式错误交回同一子任务改正一次，不把整段校验堆栈塞进上下文。
+                self.telemetry.emit(
+                    "finder.report_rejected",
+                    level="WARNING",
+                    conversation_id=claimed["conversation_id"],
+                    item_id=str(claimed["id"]),
+                )
+                report = await self.invoke_finder(
+                    claimed,
+                    mode,
+                    correction=(
+                        "[结论格式无效，不发给用户] "
+                        + compact_exception(exc)
+                        + "。checked 最多 8 条，image_ids 最多 6 个，note 最多 500 字。"
+                        "请按这些限制重新提交结论，不要重复已经完成的搜索和看页。"
+                    ),
+                )
             # 搜索和准备会写入候选；必须读工具完成后的事项，不能用领取时的空列表。
             fresh = await asyncio.to_thread(
                 self.repo.item, claimed["conversation_id"], claimed["id"]
@@ -350,9 +370,9 @@ class AgentService:
                 return "failed"
         return "ok"
 
-    async def invoke_finder(self, item, mode):
+    async def invoke_finder(self, item, mode, correction=None):
         files = None
-        if mode == "resume":
+        if correction is None and mode == "resume":
             files = []
             for selection in item["selections"]:
                 status = await asyncio.to_thread(selection_status, self.books, selection)
@@ -360,12 +380,17 @@ class AgentService:
         ctx = RunContext.create(item["conversation_id"], uuid4().hex, self.settings)
         ctx.actor = "finder"
         ctx.seen_seq = await asyncio.to_thread(self.repo.latest, item["conversation_id"])
+        content = correction if correction is not None else finder_message(item, mode, files)
         result = await self.finder_graph.ainvoke(
             {
                 "messages": [
                     HumanMessage(
-                        content=finder_message(item, mode, files),
-                        id=f"finder-{ctx.run_id}",
+                        content=content,
+                        id=(
+                            f"finder-correction-{ctx.run_id}"
+                            if correction is not None
+                            else f"finder-{ctx.run_id}"
+                        ),
                     )
                 ]
             },

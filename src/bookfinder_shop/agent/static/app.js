@@ -9,7 +9,7 @@ let current = null,
 // 旧版会话口令只用于升级时换取 HttpOnly Cookie，成功后立即移除。
 let token = sessionStorage.getItem('bookfinder-console-token') || '';
 let attachments = [], sending = false, pendingMessage = null;
-let managing = null, paying = null, simulatedPayment = false, lastShopping = '';
+let managing = null, paying = null, simulatedPayment = false, lastShopping = '', lastPay = '';
 const welcome = $('messages').firstElementChild.cloneNode(true);
 const labels = {
     'input.received': '收到新消息',
@@ -104,6 +104,7 @@ async function select(id) {
     lastView = '';
     lastItems = '';
     lastShopping = '';
+    lastPay = '';
     localStorage.setItem('bookfinder-conversation', id);
     await refreshList();
     await poll();
@@ -201,6 +202,7 @@ async function poll() {
         $('activity').classList.toggle('busy', d.running);
         renderMessages(d);
         renderShopping(d.checkouts || [], id);
+        renderPayAction(d.checkouts || [], id);
         if (d.debug.length) {
             events.push(...d.debug);
             events = events.slice(-600);
@@ -395,12 +397,38 @@ $('archive-conversation').onclick = async () => {
             delete $('messages').dataset.rendered;
             lastView = ''; lastItems = ''; lastDebug = 0; events = []; renderDebug();
             $('items').replaceChildren(); $('shopping').replaceChildren();
+            lastPay = ''; $('pay-action').hidden = true; $('pay-action').replaceChildren();
             $('title').textContent = '开始一次找书对话'; $('subtitle').textContent = '已移至已删除，可从历史中恢复';
             $('activity').textContent = '等待输入'; $('pause').disabled = true;
         }
         await refreshList();
     } catch (error) { showError(error); }
 };
+
+function openPayment(checkout, cid) {
+    paying = {cid, id: checkout.id};
+    $('payment-note').textContent = (checkout.title || '图书') + '，一份找书服务（上下册合计一份）。';
+    $('payment-dialog').showModal();
+}
+
+function renderPayAction(checkouts, cid) {
+    const due = simulatedPayment ? checkouts.filter(x => x.stage === 'awaiting_payment') : [];
+    const version = JSON.stringify([cid, due]);
+    if (version === lastPay) return;
+    lastPay = version;
+    const box = $('pay-action');
+    box.replaceChildren();
+    if (!due.length) {
+        box.hidden = true;
+        return;
+    }
+    box.hidden = false;
+    const checkout = due[0];
+    box.append(el('p', '', (checkout.title || '这本书') + '已确认，点击按钮模拟付款。'));
+    const pay = el('button', '', '模拟付款');
+    pay.onclick = () => openPayment(checkout, cid);
+    box.append(pay);
+}
 
 function renderShopping(checkouts, cid) {
     // 无状态变化时保留按钮 DOM，避免后台轮询恰好替换正在点击的控件。
@@ -418,11 +446,7 @@ function renderShopping(checkouts, cid) {
         if (checkout.last_error) row.append(el('small', '', '错误码：' + checkout.last_error));
         if (checkout.stage === 'awaiting_payment') {
             const pay = el('button', 'quiet', '模拟付款成功'); pay.disabled = !simulatedPayment;
-            pay.onclick = () => {
-                paying = {cid, id: checkout.id};
-                $('payment-note').textContent = (checkout.title || '图书') + '，一份找书服务（上下册合计一份）。';
-                $('payment-dialog').showModal();
-            };
+            pay.onclick = () => openPayment(checkout, cid);
             row.append(pay);
         }
         panel.append(row);

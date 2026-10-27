@@ -76,6 +76,31 @@ def error_details(exc):
     }
 
 
+def compact_exception(exc, limit=700):
+    """交给模型的错误只留原因。长堆栈只保留最后一处位置，校验错误不附带原始输入。"""
+    if hasattr(exc, "errors") and callable(exc.errors):
+        parts = []
+        errors = exc.errors()
+        for err in errors[:6]:
+            loc = ".".join(str(x) for x in err.get("loc", ())) or "input"
+            parts.append(f"{loc}: {str(err.get('msg', ''))[:160]}")
+        omitted = len(errors) - len(parts)
+        text = "；".join(parts)
+        if omitted:
+            text += f"；另有{omitted}项已省略"
+    else:
+        text = str(exc)
+        if "Traceback (most recent call last)" in text:
+            lines = [line.strip() for line in text.splitlines() if line.strip()]
+            frames = [line for line in lines if line.startswith("File ")]
+            tail = lines[-1] if lines else type(exc).__name__
+            text = f"{tail}；最近位置 {frames[-1]}" if frames else tail
+    text = re.sub(r"\s+", " ", sanitize(text)).strip()
+    if len(text) > limit:
+        text = text[: limit - 1] + "…"
+    return text
+
+
 class Telemetry:
     def __init__(self, root: Path):
         root.mkdir(parents=True, exist_ok=True)
