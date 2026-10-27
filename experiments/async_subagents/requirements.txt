@@ -1,0 +1,6 @@
+deepagents==0.7.28
+langgraph==1.2.17
+langgraph-sdk==0.4.9
+langgraph-cli[inmem]==0.4.40
+langgraph-api==0.16.7
+langgraph-runtime-inmem==0.36.7

@@ -209,7 +209,7 @@ class AgentService:
         # 仅有部分成功不必打扰用户；失败需要决策，全部成功才评估完整分册。
         has_failure = any(x.get("state") in {"FAILED", "CANCELLED"} for x in outcomes)
         all_done = len(outcomes) == len(item["selections"]) and all(
-            x.get("file_id") for x in outcomes
+            x.get("file_id") or x.get("review_file_ready") for x in outcomes
         )
         wanted = set(item["expected"].get("volumes", []))
         selected = {v for s in item["selections"] for v in s.get("expected", {}).get("volumes", [])}

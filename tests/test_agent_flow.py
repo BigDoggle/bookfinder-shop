@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import test_agent_media as media_tests
 from fastapi.testclient import TestClient
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from test_agent import model, tool_call
 from test_delivery import FakeBdpan
@@ -25,11 +25,12 @@ from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.service import AgentService
 from bookfinder_shop.agent.settings import Settings
 from bookfinder_shop.agent.shopping import ShoppingCoordinator
+from bookfinder_shop.agent.status import selection_status
 from bookfinder_shop.agent.telemetry import Telemetry
 from bookfinder_shop.agent.web import create_app
 from bookfinder_shop.books.delivery import DeliveryService
 from bookfinder_shop.books.delivery_repository import DeliveryRepository
-from bookfinder_shop.books.models import PrepareResult
+from bookfinder_shop.books.models import PrepareResult, SourceRef
 from bookfinder_shop.books.storage import FileStore
 from bookfinder_shop.books.tools import BookTools
 
@@ -154,6 +155,106 @@ class FlowTests(PostgresTestCase):
         self.repo.query("UPDATE agent.items SET confirmed=NULL WHERE id=%s", (item["id"],))
         self.shopping.sync()
         self.assertEqual(self.client.uploads, 0)
+
+    def review_job(self):
+        item, candidate, fid = self.fixture()
+        job = self.repository.create_or_join(
+            SourceRef(provider="self", adapter="test", record_id=str(uuid4()))
+        )
+        self.repo.query(
+            "UPDATE bookfinder.download_jobs SET state='NEEDS_REVIEW',file_asset_id=%s,"
+            "next_run_at=NULL WHERE id=%s",
+            (fid, job["id"]),
+        )
+        selected = {
+            "candidate_id": candidate,
+            "job_id": str(job["id"]),
+            "file_id": None,
+            "expected": item["expected"],
+        }
+        self.repo.select(self.cid, item["id"], 1, selected)
+        return self.repo.item(self.cid, item["id"]), selected, fid
+
+    def test_pending_review_file_triggers_proactive_cover_without_customer_followup(self):
+        async def scenario():
+            item, selected, fid = self.review_job()
+            status = selection_status(self.books, selected)
+            self.assertIsNone(status["file_id"])
+            self.assertFalse(status["file_available"])
+            self.assertTrue(status["review_file_ready"])
+            seq = self.repo.receive(self.cid, "request", "帮我找这本书")["seq"]
+            self.repo.finish(self.cid, seq, "亲，我核对一下这个版本。", [])
+
+            def present(messages):
+                images = next(
+                    json.loads(m.content)["images"]
+                    for m in reversed(messages)
+                    if isinstance(m, ToolMessage) and m.name == "inspect_book_pages"
+                )
+                return tool_call(
+                    "CustomerReply",
+                    {
+                        "text": "亲，您看是这本上册吗？",
+                        "presentations": [
+                            {
+                                "item_id": str(item["id"]),
+                                "revision": 1,
+                                "candidate_id": selected["candidate_id"],
+                                "image_ids": [images[0]["id"]],
+                            }
+                        ],
+                    },
+                )
+
+            m = model(
+                tool_call(
+                    "inspect_book_pages",
+                    {
+                        "item_id": str(item["id"]),
+                        "revision": 1,
+                        "candidate_id": selected["candidate_id"],
+                        "pages": [3],
+                    },
+                ),
+                present,
+            )
+            graph = build_harness(
+                self.settings, self.repo, self.books, self.logs, InMemorySaver(), model=m
+            )
+            service = AgentService(graph, self.repo, self.books, self.logs, self.settings)
+            service.wake = Mock()
+            await service.check_results()
+            # 没有追加用户消息，后台结果本身必须唤醒 Agent。
+            service.wake.assert_called_once()
+            results = [x for x in self.repo.pending(self.cid, seq) if x["kind"] == "result"]
+            self.assertEqual(len(results), 1)
+            await service.run(str(self.cid))
+            self.assertEqual(len(self.repo.replies(self.cid)[-1]["images"]), 1)
+            self.assertIn("您看", self.repo.replies(self.cid)[-1]["content"])
+            self.assertEqual(self.repository.get_asset(fid)["review_status"], "PENDING")
+            self.assertIsNone(selection_status(self.books, selected)["file_id"])
+            self.assertFalse(self.shopping.views(self.cid))
+            await service.check_results()
+            self.assertEqual(
+                len([x for x in self.repo.pending(self.cid, seq) if x["kind"] == "result"]), 1
+            )
+
+        self.run_async(scenario())
+
+    def test_review_readiness_requires_real_intact_asset_not_only_completed_state(self):
+        item, selected, fid = self.review_job()
+        asset = self.repository.get_asset(fid)
+        self.books.storage.asset_path(asset["sha256"]).write_bytes(b"corrupted")
+        self.assertFalse(selection_status(self.books, selected)["review_file_ready"])
+
+        async def scenario():
+            service = AgentService(None, self.repo, self.books, self.logs, self.settings)
+            service.wake = Mock()
+            await service.check_item(item)
+            service.wake.assert_not_called()
+            self.assertFalse(self.repo.pending(self.cid, 0))
+
+        self.run_async(scenario())
 
     def test_one_natural_confirmation_can_confirm_a_disjoint_upper_lower_bundle(self):
         from copy import deepcopy

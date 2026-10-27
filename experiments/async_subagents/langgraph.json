@@ -1,0 +1,7 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "supervisor": "./graphs.py:supervisor",
+    "book_worker": "./graphs.py:book_worker"
+  }
+}

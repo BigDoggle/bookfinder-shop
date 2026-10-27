@@ -1,0 +1,71 @@
+{
+  "time_utc": "20261027T031615Z",
+  "versions": {
+    "deepagents": "0.7.28",
+    "langgraph": "1.2.17",
+    "langgraph-sdk": "0.4.9",
+    "langgraph-cli": "0.4.40",
+    "langgraph-api": "0.16.7",
+    "langgraph-runtime-inmem": "0.36.7"
+  },
+  "checks": [
+    {
+      "name": "isolated_idle_wakeup_and_continue_chat",
+      "passed": true,
+      "seconds": 9.03,
+      "parent_thread": "01a17b5b-d6ca-7770-99f1-2c5804d64bf9",
+      "child_thread": "01a17b5b-de25-7273-819c-624ad182b8d9",
+      "parent_runs": 5,
+      "notification_count": 1
+    },
+    {
+      "name": "busy_parent_receives_result_at_boundary",
+      "passed": true,
+      "seconds": 7.06,
+      "parent_thread": "01a17b5b-f9ea-7562-970a-fcd8378bc192",
+      "child_thread": "01a17b5b-fdd6-763a-8a10-69e9266757c7",
+      "notification_count": 1
+    },
+    {
+      "name": "parallel_children",
+      "passed": true,
+      "seconds": 5.73,
+      "parent_thread": "01a17b5c-1581-745f-8fa0-c8e729bc8032",
+      "children": [
+        "01a17b5c-17b1-71f1-8828-25d8ba3c0b83",
+        "01a17b5c-1bc8-7329-be5f-8e54c9dbb5e3"
+      ],
+      "observed_statuses": [
+        "busy",
+        "busy"
+      ]
+    },
+    {
+      "name": "update_same_task_interrupts_old_run",
+      "passed": true,
+      "seconds": 5.0,
+      "child_thread": "01a17b5c-2f6f-73a3-806e-6ed4599fadc2",
+      "old_run_status": "interrupted",
+      "latest_result": {
+        "marker": "new",
+        "revision": 2
+      }
+    },
+    {
+      "name": "cancel_no_success_notification",
+      "passed": true,
+      "seconds": 8.06,
+      "child_thread": "01a17b5c-4347-7583-9dea-089977bb1cd5",
+      "run_status": "interrupted",
+      "notification_count": 0
+    },
+    {
+      "name": "failure_wakes_parent",
+      "passed": true,
+      "seconds": 4.7,
+      "child_thread": "01a17b5c-6128-714d-ad29-f80939e0fb6b",
+      "notification_status": "error"
+    }
+  ],
+  "passed": true
+}
