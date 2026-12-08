@@ -2,6 +2,11 @@ name: Check and build
 
 on:
   push:
+    # main 由正式发布工作流调用同一套检查和构建。
+    branches-ignore:
+      - main
+    tags:
+      - '**'
   pull_request:
   workflow_call:
     outputs:

@@ -13,8 +13,8 @@
 | `infra/azure/deploy.py` | 服务器端安装、切换、检查、回退和恢复 |
 | `infra/azure/bookfinder-worker.service` | 发布时渲染的 systemd 模板，不直接复制安装 |
 | `src/bookfinder_shop/runtime.py` | worker 停机处理、心跳与候选版本检查 |
-| `.github/workflows/check.yml` | 推送、PR 或手动发布时的检查、独立测试数据库和构建 |
-| `.github/workflows/release.yml` | 仅允许 main 的手动验证、发布、回退与恢复 |
+| `.github/workflows/check.yml` | 分支、标签和 PR 的检查与构建，也供正式发布复用 |
+| `.github/workflows/release.yml` | 推送 `main` 时自动发布，以及 `main` 的手动验证、发布、回退与恢复 |
 | `scripts/publish_azure.py` | 校验构建产物并通过 Managed Run Command 传输、执行、读取结果 |
 | `scripts/configure_actions.py` | 首次配置托管身份、OIDC、VM 范围角色与仓库变量 |
 
@@ -95,9 +95,9 @@ GitHub Actions 使用每次任务创建、结束即销毁的 PostgreSQL 16 服�
 
 ## GitHub Actions 使用
 
-个人维护可直接在 main 开发和提交，通过检查后再发布；较大实验或暂不能发布的改动使用分支。推送 main 运行检查和构建，不自动部署；正式切换仍通过下述手动 release。
+推送 `main` 会触发 `Production release`。检查和构建成功后，GitHub Actions 通过 Azure OIDC 发布该提交并核对服务健康状态。较大实验或暂不能发布的改动使用其他分支。
 
-工作流需要提交到默认分支 `main`，才会显示手动入口。推送和 PR 执行 `Check and build`：固定依赖安装、代码检查、全部正式测试、保留边界测试、发布包构建和产物上传，产物保留 7 天。
+其他分支、标签推送和 PR 运行 `Check and build`。这套流程安装锁定依赖、检查代码、运行测试并构建发布包，产物保留 7 天。`Production release` 复用同一套流程。
 
 在仓库 Actions 页面选择 `Production release` → `Run workflow`，分支选择 `main`，操作有：
 

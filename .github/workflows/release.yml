@@ -1,7 +1,10 @@
 name: Production release
-run-name: '${{ inputs.operation }} · ${{ github.sha }}'
+run-name: "${{ github.event_name == 'push' && 'deploy' || inputs.operation }} · ${{ github.sha }}"
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       operation:
@@ -24,6 +27,7 @@ concurrency:
 
 jobs:
   guard:
+    if: ${{ github.event_name != 'push' || !github.event.deleted }}
     runs-on: ubuntu-24.04
     steps:
       - name: Only release main
@@ -47,7 +51,7 @@ jobs:
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
       AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
-      OPERATION: ${{ inputs.operation }}
+      OPERATION: ${{ github.event_name == 'push' && 'deploy' || inputs.operation }}
       BUNDLE_SHA: ${{ needs.build.outputs.bundle_sha256 }}
       CONTROLLER_SHA: ${{ needs.build.outputs.controller_sha256 }}
     steps:
