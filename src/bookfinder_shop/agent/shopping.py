@@ -10,11 +10,16 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from ..books.bdpan import DeliveryError
-from .status import selection_status
+from .status import confirmed_files
 
 
 class CheckoutUnavailable(ValueError):
     pass
+
+
+def payment_route(channel):
+    """当前工作台页面是店主测试路线。淘宝、拼多多等后续接入都按正式付款处理。"""
+    return "owner_test" if channel == "console" else "formal"
 
 
 def selection_key(item):
@@ -44,10 +49,22 @@ def checkout_views(repository, cid):
             or selection_key(item) != row["selection_key"]
         ):
             continue
+        real_payment_valid = (
+            row["payment_kind"] == "simulated"
+            and repository.conversation(cid)["channel"] == "console"
+        )
+        if row["payment_kind"] and row["payment_kind"] != "simulated":
+            from ..channels.commerce import commerce_for
+
+            real_payment_valid = commerce_for(
+                repository, repository.conversation(cid)["channel"]
+            ).verified(row["id"])
         stage = (
             "delivered"
             if row["delivered_at"]
             else "paid"
+            if row["paid_at"] and real_payment_valid
+            else "payment_review"
             if row["paid_at"]
             else "awaiting_payment"
             if row["ready_at"]
@@ -65,6 +82,8 @@ def checkout_views(repository, cid):
                 "quantity": 1,
                 "payment_kind": row["payment_kind"],
                 "last_error": row["last_error"],
+                "support_case": row.get("support_case"),
+                "resend_pending": row.get("resend_seq", 0) > row.get("last_resend_seq", 0),
             }
         )
     return views
@@ -78,21 +97,7 @@ class ShoppingCoordinator:
 
     def files(self, item):
         """确认、验收、分册齐全、实际文件可用都成立才进入结算。"""
-        if item["cancelled"] or not item["selections"]:
-            return []
-        confirmed = item["confirmed"] or {}
-        if confirmed.get("revision") != item["revision"] or not all(
-            s["candidate_id"] in confirmed.get("candidates", {}) for s in item["selections"]
-        ):
-            return []
-        wanted = set(item["expected"].get("volumes", []))
-        selected = {v for s in item["selections"] for v in s.get("expected", {}).get("volumes", [])}
-        if not wanted <= selected:
-            return []
-        results = [selection_status(self.books, s) for s in item["selections"]]
-        if any(x.get("state") != "SUCCEEDED" or not x.get("file_id") for x in results):
-            return []
-        return sorted({str(x["file_id"]) for x in results})
+        return confirmed_files(self.books, item)
 
     def current(self, cid, checkout):
         self.repo.conversation(cid)
@@ -142,7 +147,11 @@ class ShoppingCoordinator:
             (item["id"], item["revision"], key),
             one=True,
         )
-        if checkout and checkout["delivered_at"]:
+        if (
+            checkout
+            and checkout["delivered_at"]
+            and checkout["resend_seq"] <= checkout["last_resend_seq"]
+        ):
             return
         files = checkout["file_ids"] if checkout and checkout["ready_at"] else self.files(item)
         if not files:
@@ -199,26 +208,46 @@ class ShoppingCoordinator:
                     self.telemetry.emit(
                         "checkout.failed",
                         conversation_id=cid,
-                        level="WARNING",
+                        level="ERROR" if not exc.retryable else "WARNING",
                         checkout_id=str(checkout["id"]),
                         code=exc.code,
+                        retryable=exc.retryable,
                     )
                     return
         # 稳定事件键兼顾防重复催付与付款后崩溃恢复，不包含分享链接。
         self.notify(checkout)
 
-    def notify(self, checkout):
-        paid = bool(checkout["paid_at"])
-        self.repo.receive(
+    def notify(self, checkout, *, formal_verified=None):
+        channel = self.repo.conversation(checkout["conversation_id"])["channel"]
+        if channel == "xianyu" and formal_verified is None:
+            # 真实通道先查订单，再决定催付或交付，不抢先发一条“请付款”。
+            return None
+        paid = bool(checkout["paid_at"]) if formal_verified is None else formal_verified
+        real = channel == "xianyu" and paid
+        return self.repo.receive(
             checkout["conversation_id"],
-            ("checkout-paid:" if paid else "checkout-ready:") + str(checkout["id"]),
+            ("checkout-paid:" if paid else "checkout-ready:")
+            + str(checkout["id"])
+            + (
+                ":" + str(checkout["resend_seq"])
+                if checkout.get("resend_seq", 0) > checkout.get("last_resend_seq", 0)
+                else ""
+            ),
             json.dumps(
                 {
                     "checkout_id": str(checkout["id"]),
-                    "event": "simulated_payment_verified" if paid else "awaiting_payment",
-                    "note": "店主确认模拟付款；链接由发送层附加"
+                    "event": "platform_payment_verified"
+                    if real
+                    else "simulated_payment_verified"
                     if paid
-                    else "分享已就绪。上一句已经提醒拍下就不要再发一句，不能声称已收款。",
+                    else "awaiting_payment",
+                    "note": "平台订单已核验付款；发送层会再次核验并附加真实链接"
+                    if real
+                    else "店主确认模拟付款；链接由发送层附加"
+                    if paid
+                    else "分享已就绪。由你判断之前有没有提醒客户拍下："
+                    "提醒过就把 CustomerReply.send 设为 false，不要再发；"
+                    "还没有就只提醒一次。不能声称已收款。",
                 },
                 ensure_ascii=False,
             ),
@@ -228,6 +257,9 @@ class ShoppingCoordinator:
     def simulate_payment(self, cid, checkout_id):
         if not self.settings.simulated_payment:
             raise CheckoutUnavailable("SIMULATED_PAYMENT_DISABLED")
+        # 模拟付款只属于店主测试页。正式渠道即使开着这个开关也不能记一笔测试收款。
+        if payment_route(self.repo.conversation(cid)["channel"]) != "owner_test":
+            raise CheckoutUnavailable("FORMAL_ROUTE")
         # 标记支付前复核实物事实；短事务内再核对版本，避免跨需求版本沿用付款。
         row = self.repo.query(
             "SELECT * FROM agent.checkouts WHERE id=%s AND conversation_id=%s",
@@ -274,23 +306,44 @@ class ShoppingCoordinator:
             "checkout.simulated_paid", conversation_id=cid, checkout_id=str(checkout_id)
         )
 
-    def delivery_message(self, cid):
-        if not self.settings.simulated_payment:
+    def delivery_message(self, cid, authorization_seq=None):
+        channel = self.repo.conversation(cid)["channel"]
+        if channel != "xianyu" and (channel != "console" or not self.settings.simulated_payment):
             return "", []
         rows = self.repo.query(
             "SELECT * FROM agent.checkouts WHERE conversation_id=%s AND paid_at IS NOT NULL "
-            "AND ready_at IS NOT NULL AND delivered_at IS NULL ORDER BY created_at",
+            "AND ready_at IS NOT NULL AND (delivered_at IS NULL OR "
+            "resend_seq>last_resend_seq) ORDER BY created_at",
             (cid,),
         )
         text, ids = [], []
         for row in rows:
+            if (
+                channel != "console"
+                and not row["delivered_at"]
+                and (
+                    not row["delivery_requested_seq"]
+                    or (
+                        authorization_seq is not None
+                        and row["delivery_requested_seq"] != authorization_seq
+                    )
+                )
+            ):
+                continue
+            if channel == "xianyu":
+                from ..channels.commerce import commerce_for
+
+                if not commerce_for(self.repo, channel).verified(row["id"]):
+                    continue
+            elif row["payment_kind"] != "simulated":
+                continue
             try:
                 item = self.current(cid, row)
             except (CheckoutUnavailable, LookupError):
                 continue
             if self.delivery is None:
                 raise CheckoutUnavailable("DELIVERY_UNAVAILABLE")
-            lines = ["亲，这是《" + item["expected"].get("title", "您要的书") + "》的网盘链接："]
+            lines = ["这是《" + item["expected"].get("title", "您要的书") + "》的网盘链接："]
             for fid in row["file_ids"]:
                 # 交付时再核对分享有效性；链接从真实服务取得，模型永远看不到未付款链接。
                 try:

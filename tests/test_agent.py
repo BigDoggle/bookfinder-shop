@@ -24,9 +24,11 @@ from test_repository import PostgresTestCase
 
 from bookfinder_shop.agent.auth import COOKIE_NAME, SESSION_SECONDS, issue_session, valid_session
 from bookfinder_shop.agent.harness import ALLOWED, DurableSummary, RunContext, build_harness
+from bookfinder_shop.agent.replies import CustomerReply
 from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.service import AgentService
 from bookfinder_shop.agent.settings import Settings
+from bookfinder_shop.agent.shopping import payment_route
 from bookfinder_shop.agent.telemetry import Telemetry, compact_exception, error_details, sanitize
 from bookfinder_shop.agent.tools import tool_failure
 from bookfinder_shop.agent.web import create_app
@@ -142,6 +144,19 @@ class LogTests(unittest.TestCase):
         self.assertEqual(retry["error"]["action"], "retry")
         self.assertIn("页码超出范围", retry["error"]["message"])
 
+    def test_silent_reply_is_allowed_and_formal_route_is_not_console(self):
+        from pydantic import ValidationError
+
+        silent = CustomerReply.model_validate({"send": False, "text": "", "presentations": []})
+        self.assertFalse(silent.send)
+        spoken = CustomerReply.model_validate({"text": "您可以先拍下，然后我发链接。"})
+        self.assertTrue(spoken.send)
+        with self.assertRaises(ValidationError):
+            CustomerReply.model_validate({"send": True, "text": "  ", "presentations": []})
+        self.assertEqual(payment_route("console"), "owner_test")
+        self.assertEqual(payment_route("taobao"), "formal")
+        self.assertEqual(payment_route("pinduoduo"), "formal")
+
     def test_exception_keeps_stack_without_message_or_locals(self):
         try:
             raise RuntimeError("secret-password")
@@ -166,7 +181,8 @@ class AgentDatabaseTests(PostgresTestCase):
         self.repo = AgentRepository(self.pool)
         self.repo.initialize()
         self.repo.query(
-            "TRUNCATE agent.checkouts, agent.outbox, agent.inbox, "
+            "TRUNCATE agent.xianyu_payment_allocations,agent.xianyu_orders,"
+            "agent.checkouts, agent.outbox, agent.inbox, "
             "agent.media, agent.items, agent.conversations"
         )
         self.cid = self.repo.create()["id"]
@@ -330,7 +346,8 @@ class AgentDatabaseTests(PostgresTestCase):
 
     def test_compaction_archives_history_and_model_can_read_it(self):
         async def scenario():
-            settings = replace(self.settings, input_tokens=4000)
+            # 固定客服规则和工具已超过 4k；本例验证归档回读，不依赖绕过预算检查。
+            settings = replace(self.settings, input_tokens=12000)
             self.repo.receive(self.cid, "one", "请继续核对要求")
 
             def respond(messages):
@@ -435,7 +452,7 @@ class AgentDatabaseTests(PostgresTestCase):
                 ).status_code,
                 403,
             )
-            self.assertIn("找书工作台", client.get("/").text)
+            self.assertIn("找书助手", client.get("/").text)
 
     def test_console_cookie_survives_client_restart_renews_and_logs_out(self):
         settings = replace(
@@ -483,38 +500,39 @@ class AgentDatabaseTests(PostgresTestCase):
                 self.assertEqual(client.delete("/api/auth/session").status_code, 200)
             self.assertEqual(client.get("/api/status").status_code, 401)
 
-    def test_share_endpoint_is_operator_only_and_never_sends_customer_reply(self):
-        from bookfinder_shop.books.bdpan import DeliveryError
-
+    def test_web_routes_ignore_legacy_channel_and_do_not_publish_unbound_files(self):
         settings = replace(
             self.settings, log_root=Path(self.temp.name), console_token="console-test"
         )
 
         def factory(config, repo, books, telemetry, saver):
             return build_harness(
-                config, repo, books, telemetry, saver, model=model(AIMessage(content="好的"))
+                config,
+                repo,
+                books,
+                telemetry,
+                saver,
+                model=model(AIMessage(content="好的")),
+                web_chat=True,
             )
 
         app = create_app(settings, graph_factory=factory, books_override=self.books)
-        with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
+        self.repo.receive(self.cid, "legacy", "旧版待处理输入")
+        with (
+            patch.dict(os.environ, {"BOOKFINDER_XIANYU_ENABLED": "1"}),
+            TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
+        ):
             url = f"/api/files/{uuid4()}/share"
-            self.assertEqual(client.post(url, json={}).status_code, 401)
             headers = {"Authorization": "Bearer console-test"}
-            app.state.delivery = None
-            self.assertEqual(client.post(url, json={}, headers=headers).status_code, 503)
-            app.state.delivery = Mock()
-            app.state.delivery.create_share.return_value = {
-                "share_url": "https://pan.baidu.com/s/testOnly",
-                "customer_delivered": False,
-            }
-            self.assertEqual(
-                client.post(url, json={"period": "7"}, headers=headers).status_code, 422
-            )
-            result = client.post(url, json={"period": 7}, headers=headers)
-            self.assertEqual(result.status_code, 200)
-            self.assertFalse(result.json()["customer_delivered"])
-            app.state.delivery.create_share.side_effect = DeliveryError("BUSY", "稍后重试")
-            self.assertEqual(client.post(url, json={}, headers=headers).status_code, 409)
+            self.assertEqual(client.post(url, json={}, headers=headers).status_code, 404)
+            self.assertEqual(client.get("/xianyu", headers=headers).status_code, 404)
+            self.assertEqual(client.get("/api/xianyu/status", headers=headers).status_code, 404)
+            self.assertEqual(client.get("/static/xianyu.js").status_code, 404)
+            self.assertEqual(client.get("/api/conversations", headers=headers).json(), [])
+            old_url = f"/api/conversations/{self.cid}"
+            self.assertEqual(client.get(old_url, headers=headers).status_code, 404)
+            self.assertEqual(client.delete(old_url, headers=headers).status_code, 404)
+            self.assertEqual(app.state.repo.runnable(), [])
             self.assertEqual(self.repo.replies(self.cid), [])
 
     def test_paused_conversation_does_not_commit_reply(self):
@@ -579,6 +597,15 @@ class AgentDatabaseTests(PostgresTestCase):
                 "get_download",
                 "inspect_book_pages",
                 "view_images",
+                "get_trade_context",
+                "choose_purchase",
+                "record_service_issue",
+                "resend_purchase",
+                "deliver_purchase",
                 "CustomerReply",
+                "stop_finding",
+                "inspect_purchase",
+                "repair_purchase_link",
+                "resolve_service_issue",
             },
         )

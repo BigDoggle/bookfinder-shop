@@ -1,0 +1,126 @@
+{
+  "trials": 24,
+  "statuses": {
+    "passed": 20,
+    "execution_error": 4
+  },
+  "valid_fixtures": 23,
+  "scoring_consistent": true,
+  "effective_output_caps": true,
+  "by_mode": {
+    "archive": {
+      "total": 9,
+      "valid": 8,
+      "passed": 5
+    },
+    "archive_restart": {
+      "total": 6,
+      "valid": 6,
+      "passed": 6
+    },
+    "summary": {
+      "total": 9,
+      "valid": 9,
+      "passed": 9
+    }
+  },
+  "verified_on": "2026-11-29",
+  "raw_run": "var/runs/agent-evaluation/20261129T073342Z-fdd072",
+  "source_sha256": {
+    "tests/test_agent_eval.py": "60924cfc95e4b2848bf825b35342f90c3347e329b1e4c21e5679c641ce0d4b10",
+    "experiments/agent_eval/cases.py": "7de4f3364257591355fcd87005d4331e737543b6b7a50e5271b928e8d0969cdf",
+    "experiments/agent_eval/memory.py": "484a28537421b47e6a8c910fa6a69488f469b2713b1d2ffdc45bd69396424b90",
+    "src/bookfinder_shop/agent/harness.py": "af72b127591995d47df11d8efb4ffa6c5e1417d660d80358d837f667f0cfffc2",
+    "src/bookfinder_shop/agent/memory.py": "6ec5d69d448a23d57c035c4322c799660154d43649c0d89825f702aec164308b",
+    "src/bookfinder_shop/agent/finder.py": "c94c5d20dba0c8a39c67923bc8ac448d401baa932cf56887aa226d3ccb4638b8",
+    "src/bookfinder_shop/agent/service.py": "b1e66f394568998bf69b4a6c07db7d52aa91bde7c6f93518de8f7cd5232f9c36"
+  },
+  "source_changed_during_run": [],
+  "offline_regression": {
+    "passed": 93,
+    "skipped": 4,
+    "total": 97
+  },
+  "remaining_execution_failures": [
+    {
+      "case": "memory-02",
+      "trial": 1,
+      "stage": "question_execution"
+    },
+    {
+      "case": "memory-06",
+      "trial": 2,
+      "stage": "setup_execution"
+    },
+    {
+      "case": "memory-02",
+      "trial": 2,
+      "stage": "question_execution"
+    },
+    {
+      "case": "memory-02",
+      "trial": 3,
+      "stage": "question_execution"
+    }
+  ],
+  "followup_runs": [
+    {
+      "verified_on": "2026-11-29",
+      "raw_run": "var/runs/agent-evaluation/20261129T082446Z-80dc0b",
+      "change": "历史回查充分证据停止规则与会话文件工具描述；未改提问及12000压力窗口",
+      "trials": 24,
+      "passed": 10,
+      "over_search_execution_failures": 2,
+      "balance_affected": 12,
+      "balance_affected_setup": 11,
+      "balance_affected_question": 1,
+      "scoring_consistent": true,
+      "effective_output_caps": true,
+      "source_changed_during_run": [],
+      "offline_regression": {
+        "memory_passed": 15,
+        "agent_passed": 23
+      },
+      "conclusion": "提示词和工具描述已生效，仍未解决memory-02过度检索；HTTP402余额不足阻断后续真实验证"
+    },
+    {
+      "verified_on": "2026-11-29",
+      "raw_run": "var/runs/agent-evaluation/20261129T083411Z-b63d9c",
+      "change": "客服自动工具选择、普通文字封装为原回复协议；未更改温度和思考模式",
+      "trials": 24,
+      "passed": 21,
+      "question_over_search_failures": 2,
+      "setup_summary_failure": 1,
+      "balance_affected": 0,
+      "valid_fixtures": 23,
+      "source_sha256": {
+        "tests/test_agent_eval.py": "65c08b57e6a95ea3cc302428241ad59ab3e81dde3a918510ac68b2c1bd7b0936",
+        "experiments/agent_eval/cases.py": "7de4f3364257591355fcd87005d4331e737543b6b7a50e5271b928e8d0969cdf",
+        "experiments/agent_eval/memory.py": "484a28537421b47e6a8c910fa6a69488f469b2713b1d2ffdc45bd69396424b90",
+        "src/bookfinder_shop/agent/harness.py": "d58461011c5d004629b2a2e2c4d3873809359d4edb9c3e4a7b4e12f26063aa93",
+        "src/bookfinder_shop/agent/prompts.py": "125b79a4cb4e2bbd9074e5bba6172f5f30791ae584ced2d6cb75abde5eb81850",
+        "src/bookfinder_shop/agent/replies.py": "79bf5501e7901ae5f9aaf36d681816448cafc5e7aca82e0e34f155f0b7b44ac4",
+        "src/bookfinder_shop/agent/memory.py": "6ec5d69d448a23d57c035c4322c799660154d43649c0d89825f702aec164308b",
+        "src/bookfinder_shop/agent/finder.py": "c94c5d20dba0c8a39c67923bc8ac448d401baa932cf56887aa226d3ccb4638b8",
+        "src/bookfinder_shop/agent/service.py": "b1e66f394568998bf69b4a6c07db7d52aa91bde7c6f93518de8f7cd5232f9c36"
+      },
+      "source_changed_during_run": [],
+      "scoring_consistent": true,
+      "effective_output_caps": true,
+      "targeted_run": {
+        "raw_run": "var/runs/agent-evaluation/20261129T083217Z-0f3c6d",
+        "passed": 2,
+        "trials": 3
+      },
+      "offline_regression": {
+        "memory_and_adapter_passed": 17,
+        "agent_passed": 23,
+        "reliability_passed": 13,
+        "fixture_passed": 8,
+        "total_passed": 61
+      },
+      "post_run_change": "仅补清候选确认须显式提供presentations的提示词说明，未重跑真实整组",
+      "conclusion": "普通文字出口已可用，memory-02仍不稳定，未验收且未部署"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "scope": "offline_upstream_method_counterexamples",
+  "live_platform_tested": false,
+  "decryption": "stubbed; only handler control flow tested",
+  "versions": {
+    "cv-cat--XianYuApis": "c6c87e6ce20002fc15450790226b70e78adb60b6",
+    "DoLovya--pyxianyu": "6d666037df8d007443c0d8a83df0b928b57d9a0b"
+  },
+  "checks": [
+    {
+      "case": "cv_encoded_text_echo",
+      "verified": true,
+      "observed": "编码分支生成一条回声文本"
+    },
+    {
+      "case": "cv_plain_json_dropped",
+      "verified": true,
+      "observed": "合法 JSON 分支解析后未进入处理逻辑"
+    },
+    {
+      "case": "cv_batch_only_first",
+      "verified": true,
+      "observed": "两条合成输入仅处理第一条"
+    },
+    {
+      "case": "cv_own_message_not_filtered",
+      "verified": true,
+      "observed": "未过滤自己的消息"
+    },
+    {
+      "case": "cv_image_payload_not_forwarded",
+      "verified": true,
+      "observed": "只使用图片提醒文字，没有输出图片引用"
+    },
+    {
+      "case": "cv_malformed_swallowed",
+      "verified": true,
+      "observed": "格式错误被捕获后静默返回，调用者得不到失败信息"
+    },
+    {
+      "case": "cv_send_text",
+      "verified": true,
+      "observed": "生成对应类型的发送结构；未访问平台"
+    },
+    {
+      "case": "cv_no_receipt_text",
+      "verified": true,
+      "observed": "ws.send 完成即返回，无平台确认结果"
+    },
+    {
+      "case": "cv_send_image",
+      "verified": true,
+      "observed": "生成对应类型的发送结构；未访问平台"
+    },
+    {
+      "case": "cv_no_receipt_image",
+      "verified": true,
+      "observed": "ws.send 完成即返回，无平台确认结果"
+    },
+    {
+      "case": "sdk_error_receipt_uuid_fallback",
+      "verified": true,
+      "observed": "合成业务错误仍生成回执，本地 uuid 不能当平台成功"
+    },
+    {
+      "case": "sdk_concurrent_reads_conflict",
+      "verified": true,
+      "observed": "两个等待回执操作直接竞争同一连接的读取权"
+    }
+  ]
+}

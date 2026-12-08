@@ -140,9 +140,16 @@ def main() -> int:
             else:
                 store = FileStore(args.storage_root)
                 if args.command in {"share", "share-reset"}:
+                    from .agent.alerts import FeishuAlerter
                     from .agent.telemetry import Telemetry, error_details
 
-                    logs = Telemetry(Path(os.getenv("BOOKFINDER_LOG_ROOT", "var/logs/agent")))
+                    try:
+                        alerter = FeishuAlerter.from_env()
+                    except ValueError:
+                        alerter = None
+                    logs = Telemetry(
+                        Path(os.getenv("BOOKFINDER_LOG_ROOT", "var/logs/agent")), alerter
+                    )
                     try:
                         client = BdpanClient.from_env()
                         if client is None:
@@ -215,10 +222,16 @@ def main() -> int:
         print(exc.error.model_dump_json(), file=sys.stderr)
     except DeliveryError as exc:
         print(json.dumps({"error": exc.public()}, ensure_ascii=False), file=sys.stderr)
-    except Exception:
+    except Exception as exc:
         # 库异常可能包含连接串、账号或临时下载地址，不回显异常原文。
         print(
-            json.dumps({"error": "配置或执行失败，请检查配置和输入参数"}, ensure_ascii=False),
+            json.dumps(
+                {
+                    "error": "配置或执行失败，请检查配置和输入参数",
+                    "error_type": type(exc).__name__,
+                },
+                ensure_ascii=False,
+            ),
             file=sys.stderr,
         )
     return 1

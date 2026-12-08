@@ -6,6 +6,25 @@ from ..books.matching import match_book
 from ..books.models import BookMetadata, MatchStatus
 
 
+def confirmed_files(books, item):
+    """只返回用户已确认、所需分册齐全且验收通过的文件。"""
+    if item["cancelled"] or not item["selections"]:
+        return []
+    confirmed = item["confirmed"] or {}
+    if confirmed.get("revision") != item["revision"] or not all(
+        s["candidate_id"] in confirmed.get("candidates", {}) for s in item["selections"]
+    ):
+        return []
+    wanted = set(item["expected"].get("volumes", []))
+    selected = {v for s in item["selections"] for v in s.get("expected", {}).get("volumes", [])}
+    if not wanted <= selected:
+        return []
+    results = [selection_status(books, s) for s in item["selections"]]
+    if any(x.get("state") != "SUCCEEDED" or not x.get("file_id") for x in results):
+        return []
+    return sorted({str(x["file_id"]) for x in results})
+
+
 def selection_status(books, selection):
     expected = BookMetadata.model_validate(selection["expected"])
     if selection.get("job_id"):

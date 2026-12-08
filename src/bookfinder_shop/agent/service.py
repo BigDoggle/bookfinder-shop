@@ -16,16 +16,26 @@ from .finder import FindingReport, accept_report, finder_message, sample_covers
 from .harness import RunContext
 from .media import MediaError, MediaStore
 from .replies import CustomerReply
-from .reply_policy import ReplyPolicyError, validate_customer_text
+from .reply_policy import PAYMENT_CLAIM, PRICE_CLAIM, ReplyPolicyError, validate_customer_text
 from .shopping import ShoppingCoordinator
 from .status import selection_status
 from .telemetry import TRACE, compact_exception, error_details
 from .tools import public_item
+from .web_sharing import WebSharing
 
 
 class AgentService:
     def __init__(
-        self, graph, repository, books, telemetry, settings, delivery=None, finder_graph=None
+        self,
+        graph,
+        repository,
+        books,
+        telemetry,
+        settings,
+        delivery=None,
+        finder_graph=None,
+        *,
+        web_chat=False,
     ):
         self.graph, self.repo, self.books = graph, repository, books
         self.telemetry, self.settings = telemetry, settings
@@ -33,15 +43,64 @@ class AgentService:
         self.active = {}
         self.active_finders = {}
         self.limit = asyncio.Semaphore(settings.concurrency)
+        self.finder_limit = asyncio.Semaphore(settings.concurrency)
         self.closed = asyncio.Event()
         self.media = MediaStore(settings.storage_root, repository)
-        self.shopping = ShoppingCoordinator(repository, books, delivery, telemetry, settings)
+        self.web_sharing = WebSharing(repository, books, delivery, telemetry) if web_chat else None
+        self.shopping = (
+            None
+            if web_chat
+            else ShoppingCoordinator(repository, books, delivery, telemetry, settings)
+        )
         self.shopping_task = None
+        # 平台业务范围由连接器核验；缺少连接器时不能恢复平台旧任务。
+        self.channel_guard = None
 
-    def resolve_reply(self, cid, result):
+    async def channel_allowed(self, cid):
+        conversation = await asyncio.to_thread(self.repo.conversation, cid)
+        if self.web_sharing is not None:
+            return conversation["channel"] == "web"
+        if conversation["channel"] == "console":
+            return True
+        if self.channel_guard is None:
+            return False
+        return await self.channel_guard(conversation)
+
+    def resolve_reply(self, cid, result, batch_kinds=()):
         """最终选择显式校验，不能把所有搜索结果误记为已经向用户展示。"""
         reply = CustomerReply.model_validate(result.get("structured_response"))
-        validate_customer_text(reply.text)
+        if not reply.send:
+            # 不发送也正常提交 consumed_seq，避免致谢或表情被反复处理。
+            if reply.presentations:
+                raise ValueError("SILENT_REPLY_HAS_PRESENTATION")
+            return "", [], []
+        price_verified = payment_verified = False
+        if self.web_sharing is None and (
+            PRICE_CLAIM.search(reply.text) or PAYMENT_CLAIM.search(reply.text)
+        ):
+            from ..channels.commerce import commerce_for
+            from .shopping import checkout_views
+
+            channel = self.repo.conversation(cid)["channel"]
+            port = commerce_for(self.repo, channel)
+            if PRICE_CLAIM.search(reply.text):
+                price_verified = any(
+                    q["state"] == "ready" and q["payment_state"] in {"unpaid", "paid"}
+                    for q in port.context(cid).get("quotes", [])
+                )
+            if PAYMENT_CLAIM.search(reply.text):
+                views = checkout_views(self.repo, cid)
+                # 多本有一笔未核验时不能笼统声称全部收款；历史已交付不充当新付款。
+                outstanding = [x for x in views if x["stage"] != "delivered"]
+                payment_verified = bool(outstanding) and all(
+                    x["stage"] == "paid" for x in outstanding
+                )
+        validate_customer_text(
+            reply.text,
+            price_verified=price_verified,
+            payment_verified=payment_verified,
+            web_chat=self.web_sharing is not None,
+        )
         viewed = set()
         for message in result.get("messages", []):
             if isinstance(message, ToolMessage) and message.name in {
@@ -117,7 +176,8 @@ class AgentService:
         await asyncio.gather(self.supervisor, return_exceptions=True)
         # 停止执行前保留已提交的检查点及收件箱，重启后可接手。
         tasks = [*self.active.values(), *self.active_finders.values()]
-        self.shopping.stopped.set()
+        if self.shopping:
+            self.shopping.stopped.set()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -152,7 +212,7 @@ class AgentService:
                 await self.dispatch_finders()
                 if time.monotonic() >= next_check:
                     await self.check_results()
-                    if self.shopping_task is None or self.shopping_task.done():
+                    if self.shopping and (self.shopping_task is None or self.shopping_task.done()):
                         self.shopping_task = asyncio.create_task(self.check_shopping())
                     next_check = time.monotonic() + 5
             except Exception as exc:
@@ -168,6 +228,8 @@ class AgentService:
             self.telemetry.emit("finder.dispatch_failed", level="ERROR", **error_details(exc))
             return
         for item in rows:
+            if len(self.active_finders) >= self.settings.concurrency:
+                break
             iid = str(item["id"])
             if iid in self.active_finders:
                 continue
@@ -187,6 +249,12 @@ class AgentService:
             task.add_done_callback(finished)
 
     async def run_finder(self, item):
+        async with self.finder_limit:
+            await self._run_finder(item)
+
+    async def _run_finder(self, item):
+        if not await self.channel_allowed(item["conversation_id"]):
+            return
         finder = item["finder"]
         epoch = int(finder["epoch"])
         starting = finder["phase"] in {"pending", "running"}
@@ -210,6 +278,7 @@ class AgentService:
                     level="WARNING",
                     conversation_id=claimed["conversation_id"],
                     item_id=str(claimed["id"]),
+                    reason=compact_exception(exc, limit=240),
                 )
                 report = await self.invoke_finder(
                     claimed,
@@ -234,9 +303,7 @@ class AgentService:
                     report = report.model_copy(
                         update={
                             "category": "blocked",
-                            "note": "抽查页数不足"
-                            if sampled == "short"
-                            else "抽查验收未能记录",
+                            "note": "抽查页数不足" if sampled == "short" else "抽查验收未能记录",
                         }
                     )
         except Exception as exc:
@@ -276,9 +343,12 @@ class AgentService:
             json.dumps(payload, ensure_ascii=False),
             "result",
         )
-        if row and not (await asyncio.to_thread(self.repo.conversation, saved["conversation_id"]))[
-            "paused"
-        ]:
+        if (
+            row
+            and not (await asyncio.to_thread(self.repo.conversation, saved["conversation_id"]))[
+                "paused"
+            ]
+        ):
             self.telemetry.emit(
                 "finder.reported",
                 conversation_id=saved["conversation_id"],
@@ -318,11 +388,7 @@ class AgentService:
         plans = []
         for candidate_id in report.candidate_ids:
             selection = next(
-                (
-                    entry
-                    for entry in item["selections"]
-                    if entry["candidate_id"] == candidate_id
-                ),
+                (entry for entry in item["selections"] if entry["candidate_id"] == candidate_id),
                 None,
             )
             asset = await asyncio.to_thread(self.selection_asset, selection) if selection else None
@@ -381,22 +447,25 @@ class AgentService:
         ctx.actor = "finder"
         ctx.seen_seq = await asyncio.to_thread(self.repo.latest, item["conversation_id"])
         content = correction if correction is not None else finder_message(item, mode, files)
-        result = await self.finder_graph.ainvoke(
-            {
-                "messages": [
-                    HumanMessage(
-                        content=content,
-                        id=(
-                            f"finder-correction-{ctx.run_id}"
-                            if correction is not None
-                            else f"finder-{ctx.run_id}"
-                        ),
-                    )
-                ]
-            },
-            {"configurable": {"thread_id": item["finder"]["thread_id"]}, "recursion_limit": 80},
-            context=ctx,
-            durability="sync",
+        result = await asyncio.wait_for(
+            self.finder_graph.ainvoke(
+                {
+                    "messages": [
+                        HumanMessage(
+                            content=content,
+                            id=(
+                                f"finder-correction-{ctx.run_id}"
+                                if correction is not None
+                                else f"finder-{ctx.run_id}"
+                            ),
+                        )
+                    ]
+                },
+                {"configurable": {"thread_id": item["finder"]["thread_id"]}, "recursion_limit": 80},
+                context=ctx,
+                durability="sync",
+            ),
+            timeout=self.settings.timeout,
         )
         return FindingReport.model_validate(result.get("structured_response"))
 
@@ -408,20 +477,40 @@ class AgentService:
 
     async def check_results(self):
         cursor = UUID(int=0)
+        web_chat = self.web_sharing is not None
         while not self.closed.is_set():
             rows = await asyncio.to_thread(
                 self.repo.query,
                 "SELECT i.* FROM agent.items i JOIN "
                 "agent.conversations c ON c.id=i.conversation_id "
-                "WHERE c.deleted_at IS NULL AND NOT i.cancelled AND i.waiting "
+                "WHERE c.deleted_at IS NULL AND NOT c.paused AND NOT i.cancelled "
+                "AND ((NOT %s AND i.waiting) OR (%s AND c.channel='web' AND "
+                "(i.waiting OR (i.confirmed IS NOT NULL AND "
+                "i.web_share_revision IS DISTINCT FROM i.revision)))) "
                 "AND selections<>'[]'::jsonb "
                 "AND i.id>%s ORDER BY i.id LIMIT 100",
-                (cursor,),
+                (web_chat, web_chat, cursor),
             )
             if not rows:
                 break
             for item in rows:
                 try:
+                    if web_chat and await asyncio.to_thread(self.web_sharing.files, item):
+                        row = await asyncio.to_thread(
+                            self.repo.receive,
+                            item["conversation_id"],
+                            f"web-book-ready:{item['id']}:{item['revision']}",
+                            json.dumps(
+                                {
+                                    "event": "web_book_ready",
+                                    "item_id": str(item["id"]),
+                                    "revision": item["revision"],
+                                },
+                            ),
+                            "result",
+                        )
+                        if row:
+                            self.wake(item["conversation_id"])
                     await self.check_item(item)
                 except Exception as exc:
                     self.telemetry.emit(
@@ -518,65 +607,116 @@ class AgentService:
                     config = {"configurable": {"thread_id": cid}, "recursion_limit": 100}
                     correction = None
                     corrections = 0
+                    batch_kinds = ()
                     while True:
+                        if not await self.channel_allowed(cid):
+                            self.telemetry.emit("run.channel_blocked", conversation_id=cid)
+                            return
+                        incoming = correction
+                        correction = None
                         snapshot = await self.graph.aget_state(config)
-                        ctx.seen_seq = snapshot.values.get("consumed_seq", 0)
+                        previous = snapshot.values.get("consumed_seq", 0)
+                        ctx.seen_seq = previous
                         result = await self.graph.ainvoke(
-                            correction or (None if snapshot.next else {"messages": []}),
+                            incoming or (None if snapshot.next else {"messages": []}),
                             config,
                             context=ctx,
                             durability="sync",
                         )
                         seq = result.get("consumed_seq", 0)
-                        correction = None
+                        if incoming is None:
+                            # 只看本轮新吸收的收件箱。改正回复时沿用这一轮，避免把客户消息丢掉。
+                            batch_kinds = tuple(
+                                message.additional_kwargs.get("input_kind")
+                                for message in result.get("messages", [])
+                                if isinstance(message, HumanMessage)
+                                and message.additional_kwargs.get("input_seq", 0) > previous
+                            )
                         try:
                             content, candidate_ids, images = await asyncio.to_thread(
-                                self.resolve_reply, cid, result
+                                self.resolve_reply, cid, result, batch_kinds
                             )
                         except (ValueError, LookupError) as exc:
                             if corrections >= 1:
                                 raise
                             corrections += 1
+                            reason = (
+                                str(exc)
+                                if isinstance(exc, ReplyPolicyError)
+                                else "INVALID_PRESENTATION"
+                            )
                             self.telemetry.emit(
                                 "reply.validation_rejected",
                                 conversation_id=cid,
                                 run_id=run_id,
-                                reason=str(exc)
-                                if isinstance(exc, ReplyPolicyError)
-                                else "INVALID_PRESENTATION",
+                                reason=reason,
+                            )
+                            feedback = (
+                                (
+                                    "回复中有内部流程、交易引导、自拟链接或无效候选图片。"
+                                    "网页只提供免费找书。"
+                                    if self.web_sharing is not None
+                                    else "回复包含内部流程、未核验付款/链接，或候选图片引用无效。"
+                                )
+                                + "对用户只能说找到、未找到、核对版本等真实业务事实；"
+                                "即使客户追问，也不能说文件下载/上传/下好了。不要自行输出网址或提取码。"
+                                "请核对当前版本，只选真正展示的候选、已查看且属于它的图片。必要时重新查看；"
+                                "无法核对就用普通文字澄清，不能虚构图片。"
                             )
                             correction = {
                                 "messages": [
                                     HumanMessage(
                                         content="[内部回复校验反馈，不发给用户] "
-                                        "回复包含内部流程、未核验付款/链接，或候选图片引用无效。"
-                                        "对客户只能说找到、未找到、核对版本等真实业务事实；"
-                                        "即使客户追问，也不能说文件下载/上传/下好了。不要自行输出网址或提取码。"
-                                        "请核对当前版本，只选真正展示的候选、已查看且属于它的图片。必要时重新查看；"
-                                        "无法核对就用普通文字澄清，不能虚构图片。使用CustomerReply重新输出。",
+                                        + feedback
+                                        + "使用CustomerReply重新输出。",
                                         id="reply-correction-" + run_id,
                                     )
                                 ]
                             }
                             continue
-                        delivery_text, checkout_ids = await asyncio.to_thread(
-                            self.shopping.delivery_message, cid
-                        )
-                        if delivery_text:
-                            content, candidate_ids, images = delivery_text, [], []
+                        checkout_ids, web_shares = (), ()
+                        if self.web_sharing is not None:
+                            share_text, web_shares = await asyncio.to_thread(
+                                self.web_sharing.compose, cid, seq
+                            )
+                            content = "\n\n".join(filter(None, (content, share_text)))
+                        else:
+                            delivery_text, checkout_ids = await asyncio.to_thread(
+                                self.shopping.delivery_message, cid, seq
+                            )
+                            if delivery_text:
+                                content, candidate_ids, images = delivery_text, [], []
                         if await asyncio.to_thread(
-                            self.repo.finish, cid, seq, content, candidate_ids, images, checkout_ids
+                            self.repo.finish,
+                            cid,
+                            seq,
+                            content,
+                            candidate_ids,
+                            images,
+                            checkout_ids,
+                            web_shares=web_shares,
                         ):
                             self.telemetry.emit(
-                                "reply.committed",
+                                "reply.committed" if content else "reply.withheld",
                                 conversation_id=cid,
                                 run_id=run_id,
                                 through_seq=seq,
                                 characters=len(content),
                             )
-                            if checkout_ids:
+                            if web_shares:
                                 self.telemetry.emit(
-                                    "checkout.delivered",
+                                    "web_share.committed",
+                                    conversation_id=cid,
+                                    share_count=sum(bool(fids) for _, fids in web_shares),
+                                )
+                            if checkout_ids:
+                                channel = (await asyncio.to_thread(self.repo.conversation, cid))[
+                                    "channel"
+                                ]
+                                self.telemetry.emit(
+                                    "checkout.delivered"
+                                    if channel == "console"
+                                    else "checkout.delivery_queued",
                                     conversation_id=cid,
                                     checkout_count=len(checkout_ids),
                                 )

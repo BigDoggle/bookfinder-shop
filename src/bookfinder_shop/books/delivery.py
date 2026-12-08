@@ -43,14 +43,14 @@ class DeliveryService:
     def __init__(self, books, repository, client: BdpanClient):
         self.books, self.repository, self.client = books, repository, client
 
-    def create_share(self, file_id: UUID, *, period: int = 7) -> dict:
+    def create_share(self, file_id: UUID, *, period: int = 7, force: bool = False) -> dict:
         if type(period) is not int or period not in {1, 7, 30}:
             raise DeliveryError("INVALID_INPUT", "分享有效期只能为 1、7 或 30 天")
         logger.info("delivery.started file_id=%s period=%s", file_id, period)
         try:
             # 单节点所有 CLI 调用共用账号锁，避免重复上传及刷新 CLI 授权状态的竞争。
             with self.books.storage.lock("accounts", "bdpan", timeout=1):
-                return self._create_share(file_id, period)
+                return self._create_share(file_id, period, force=force)
         except portalocker.exceptions.LockException:
             raise DeliveryError(
                 "BUSY", "网盘正在处理其他文件，请稍后重试", retryable=True
@@ -59,7 +59,7 @@ class DeliveryService:
             logger.warning("delivery.failed file_id=%s code=%s", file_id, exc.code)
             raise
 
-    def _create_share(self, file_id, period):
+    def _create_share(self, file_id, period, *, force=False):
         asset = self.books.repository.get_asset(file_id)
         if not asset or asset["review_status"] != "ACCEPTED":
             raise DeliveryError("FILE_NOT_ACCEPTED", "文件不存在或尚未通过验收")
@@ -118,6 +118,7 @@ class DeliveryService:
             previous["share_state"] == "READY"
             and previous["share_period"] == period
             and previous["share_expires_at"] > now + timedelta(minutes=5)
+            and not force
         ):
             logger.info("delivery.reused file_id=%s", file_id)
             return self._result(file_id, previous, reused=True)

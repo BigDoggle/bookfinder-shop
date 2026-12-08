@@ -23,6 +23,10 @@ dependencies = [
     "langgraph-checkpoint-postgres==3.2.0",
     "fastapi==0.162.0",
     "uvicorn>=0.54,<0.55",
+    "websockets>=15,<18",
+    "msgpack>=1.1,<2",
+    "cryptography>=46,<51",
+    "qrcode>=8,<9",
 ]
 
 [project.scripts]

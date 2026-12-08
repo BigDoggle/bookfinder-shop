@@ -41,7 +41,10 @@ class LeaseGuard:
                 ):
                     self.lost.set()
                     return
-            except Exception:
+            except Exception as exc:
+                logger.warning(
+                    "下载租约续期失败 job_id=%s type=%s", self.job["id"], type(exc).__name__
+                )
                 self.lost.set()
                 return
 
@@ -117,23 +120,32 @@ class DownloadWorker:
                     job,
                     ToolError(code=ErrorCode.IO_ERROR, message="本机文件读写失败", retryable=True),
                 )
-            except Exception:
+            except Exception as exc:
                 # 不输出异常正文；连接串、临时下载地址可能出现在库异常中。
-                logger.error("下载执行失败 job_id=%s code=INTERNAL", job["id"])
                 self._failure(
                     job,
                     ToolError(code=ErrorCode.INTERNAL, message="下载执行临时失败", retryable=True),
+                    error_type=type(exc).__name__,
                 )
         return job["id"]
 
-    def _failure(self, job: dict, error: ToolError):
+    def _failure(self, job: dict, error: ToolError, error_type=None):
         current = self.repository.get_job(job["id"])
         retry = (
             error.retryable
             and current["attempt_count"] < self.max_attempts
             and datetime.now(UTC) < current["deadline_at"]
         )
-        logger.warning("下载执行未完成 job_id=%s code=%s retry=%s", job["id"], error.code, retry)
+        # 未预期异常和最终失败记错误，才会进入告警；预算内的自动重试仍只记警告。
+        log = logger.warning if retry and error.code != ErrorCode.INTERNAL else logger.error
+        log(
+            "下载执行未完成 job_id=%s code=%s retry=%s attempt=%s error_type=%s",
+            job["id"],
+            error.code,
+            retry,
+            current["attempt_count"],
+            error_type or error.code,
+        )
         self.repository.finish_attempt(
             job["id"],
             job["lease_token"],
@@ -169,7 +181,13 @@ class DownloadWorker:
                     with self.storage.open_asset(asset):
                         if self.repository.attach_asset(job["id"], job["lease_token"], asset["id"]):
                             return
-                except OSError:
+                except OSError as exc:
+                    logger.info(
+                        "已有文件暂不可复用 job_id=%s type=%s errno=%s",
+                        job["id"],
+                        type(exc).__name__,
+                        getattr(exc, "errno", None),
+                    )
                     continue
             adapter = self.sources.get(source.adapter)
             if not adapter:

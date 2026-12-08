@@ -56,7 +56,7 @@ class MediaAgentTests(PostgresTestCase):
         self.repo = AgentRepository(self.pool)
         self.repo.initialize()
         self.repo.query(
-            "TRUNCATE agent.checkouts, "
+            "TRUNCATE agent.xianyu_payment_allocations,agent.xianyu_orders,agent.checkouts, "
             "agent.outbox,agent.inbox,agent.media,agent.items,agent.conversations"
         )
         self.cid = self.repo.create()["id"]
@@ -158,9 +158,10 @@ class MediaAgentTests(PostgresTestCase):
             patch.dict(os.environ, {"BOOKFINDER_BDPAN_ENABLED": "0"}),
             TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
         ):
-            url = f"/api/conversations/{self.cid}"
-            self.assertEqual(client.post(url + "/images", content=png()).status_code, 401)
             headers = {"Authorization": "Bearer test-secret"}
+            cid = client.post("/api/conversations", headers=headers).json()["id"]
+            url = f"/api/conversations/{cid}"
+            self.assertEqual(client.post(url + "/images", content=png()).status_code, 401)
             image = client.post(url + "/images", content=png(), headers=headers)
             self.assertEqual(image.status_code, 200)
             # 真实图片预览用 Object URL；页面 CSP 必须允许 blob:，不能只允许已上传图片。
@@ -168,17 +169,17 @@ class MediaAgentTests(PostgresTestCase):
                 "img-src 'self' data: blob:", client.get("/").headers["content-security-policy"]
             )
             mid = image.json()["id"]
-            self.repo.pause(self.cid, True)
+            self.repo.pause(cid, True)
             body = {"external_id": str(uuid4()), "media_ids": [mid]}
             self.assertEqual(
                 client.post(url + "/messages", json=body, headers=headers).status_code, 200
             )
-            self.assertEqual(self.repo.history(self.cid)[0]["media_ids"], [mid])
+            self.assertEqual(self.repo.history(cid)[0]["media_ids"], [mid])
             self.assertEqual(client.get(url + "/images/" + mid).status_code, 401)
             content = client.get(url + "/images/" + mid, headers=headers)
             self.assertEqual(content.headers["content-type"], "image/jpeg")
             self.assertNotIn("exif", Image.open(io.BytesIO(content.content)).info)
-            other = self.repo.create()["id"]
+            other = client.post("/api/conversations", headers=headers).json()["id"]
             foreign = f"/api/conversations/{other}"
             self.assertEqual(
                 client.get(foreign + "/images/" + mid, headers=headers).status_code, 404
@@ -220,7 +221,8 @@ class MediaAgentTests(PostgresTestCase):
             patch.dict(os.environ, {"BOOKFINDER_BDPAN_ENABLED": "0"}),
             TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
         ):
-            url = f"/api/conversations/{self.cid}/images"
+            cid = client.post("/api/conversations").json()["id"]
+            url = f"/api/conversations/{cid}/images"
             response = client.post(url, content=data, headers={"Content-Type": "image/png"})
             self.assertEqual(response.status_code, 200)
             saved = client.get(url + "/" + response.json()["id"])

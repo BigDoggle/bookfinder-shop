@@ -1,4 +1,4 @@
-"""同源聊天调试台；默认只监听本机，远程访问必须显式配置访问令牌。"""
+"""网页找书助手；默认只监听本机，远程访问须配置访问口令。"""
 
 import asyncio
 import hmac
@@ -12,14 +12,13 @@ from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
 from pydantic import BaseModel, Field, model_validator
 
 from ..books.adapters.zlibrary import ZLibraryDownloadSource
-from ..books.bdpan import BdpanClient, DeliveryError
+from ..books.bdpan import BdpanClient
 from ..books.delivery import DeliveryService
 from ..books.delivery_repository import DeliveryRepository
 from ..books.repository import BookRepository
@@ -28,6 +27,7 @@ from ..books.tools import BookTools
 from ..books.worker import DownloadWorker
 from ..cli import credentials, search_service
 from ..runtime import WorkerRuntime
+from .alerts import FeishuAlerter
 from .auth import COOKIE_NAME, set_session, valid_session
 from .finder import build_finder
 from .harness import build_harness
@@ -35,7 +35,6 @@ from .media import MAX_UPLOAD, MediaError, MediaStore
 from .repository import AgentRepository
 from .service import AgentService
 from .settings import Settings
-from .status import selection_status
 from .telemetry import Telemetry, error_details
 
 
@@ -60,15 +59,21 @@ class RenameInput(BaseModel):
     title: str = Field(min_length=1, max_length=80)
 
 
-class ShareInput(BaseModel):
-    period: int = Field(default=7, strict=True)
+def conversation_card(row):
+    return {key: row[key] for key in ("id", "title", "paused", "channel")}
 
 
 def create_app(settings=None, *, graph_factory=build_harness, books_override=None):
     @asynccontextmanager
     async def lifespan(app):
         config = settings or Settings.from_env()
-        telemetry = Telemetry(config.log_root)
+        try:
+            alerter = FeishuAlerter.from_env(directory=config.log_root / "alert-outbox")
+            alert_state = "ready" if alerter else "disabled"
+        except ValueError:
+            alerter = None
+            alert_state = "misconfigured"
+        telemetry = Telemetry(config.log_root, alerter)
         try:
             # 驱动与 HTTP SDK 不应自行输出请求正文或连接信息；诊断由结构化日志负责。
             import logging
@@ -77,7 +82,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                 logging.getLogger(name).setLevel(logging.CRITICAL)
             with ConnectionPool(config.database_url, min_size=1, max_size=12, timeout=10) as pool:
                 await asyncio.to_thread(pool.wait, 10)
-                repo = AgentRepository(pool)
+                repo = AgentRepository(pool, channel="web")
                 await asyncio.to_thread(repo.initialize)
                 book_repo = BookRepository(pool)
                 # 用户显式运行控制台即初始化缺少的业务表，不修改已有字段。
@@ -123,7 +128,14 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     await checkpoints.wait(10)
                     saver = AsyncPostgresSaver(checkpoints)
                     await saver.setup()
-                    graph = graph_factory(config, repo, books, telemetry, saver)
+                    graph = graph_factory(
+                        config,
+                        repo,
+                        books,
+                        telemetry,
+                        saver,
+                        **({"web_chat": True} if graph_factory is build_harness else {}),
+                    )
                     finder = build_finder(config, repo, books, telemetry, saver)
                     service = AgentService(
                         graph,
@@ -133,9 +145,14 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                         config,
                         app.state.delivery,
                         finder_graph=finder,
+                        web_chat=True,
                     )
                     app.state.settings, app.state.repo = config, repo
                     app.state.telemetry, app.state.service = telemetry, service
+                    telemetry.emit(
+                        "alerts." + alert_state,
+                        level="ERROR" if alert_state == "misconfigured" else "INFO",
+                    )
                     app.state.books = books
                     app.state.media = MediaStore(config.storage_root, repo)
                     telemetry.emit(
@@ -198,7 +215,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
             telemetry.close()
 
     app = FastAPI(
-        title="Bookfinder Agent Console",
+        title="找书助手",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -248,10 +265,15 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         request.app.state.telemetry.emit(
             "http.failed", level="ERROR", route=request.url.path, **error_details(exc)
         )
-        return JSONResponse({"error": "执行失败，请查看调试日志"}, status_code=500)
+        return JSONResponse({"error": "这次请求没有完成，请稍后再试"}, status_code=500)
 
     static = Path(str(files(__package__).joinpath("static")))
-    app.mount("/static", StaticFiles(directory=static), name="static")
+
+    @app.get("/static/{name}")
+    async def assets(name: str):
+        if name not in {"app.js", "style.css"}:
+            raise HTTPException(404)
+        return FileResponse(static / name)
 
     @app.get("/")
     async def index():
@@ -274,17 +296,8 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         }
 
     @app.get("/api/status")
-    async def status(request: Request):
-        config = request.app.state.settings
-        return {
-            "model": config.model,
-            "key_configured": bool(config.api_key),
-            "active_runs": len(request.app.state.service.active),
-            "storage": "PostgreSQL",
-            "mode": "真实模型 / 独立聊天入口",
-            "bdpan_enabled": request.app.state.delivery is not None,
-            "simulated_payment_enabled": config.simulated_payment,
-        }
+    async def status():
+        return {"connected": True}
 
     @app.post("/api/auth/session")
     async def login(request: Request):
@@ -302,11 +315,12 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
 
     @app.get("/api/conversations")
     async def conversations(request: Request, deleted: bool = False):
-        return await asyncio.to_thread(request.app.state.repo.conversations, deleted)
+        rows = await asyncio.to_thread(request.app.state.repo.conversations, deleted)
+        return [conversation_card(row) for row in rows]
 
     @app.post("/api/conversations")
     async def create(request: Request):
-        return await asyncio.to_thread(request.app.state.repo.create)
+        return conversation_card(await asyncio.to_thread(request.app.state.repo.create))
 
     @app.patch("/api/conversations/{cid}")
     async def rename_conversation(cid: UUID, body: RenameInput, request: Request):
@@ -317,7 +331,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         except ValueError:
             raise HTTPException(400, "标题需为1～80个字符") from None
         request.app.state.telemetry.emit("conversation.renamed", conversation_id=cid)
-        return row
+        return conversation_card(row)
 
     @app.delete("/api/conversations/{cid}")
     async def delete_conversation(cid: UUID, request: Request):
@@ -338,56 +352,46 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
         except LookupError:
             raise HTTPException(404, "已删除会话不存在") from None
         request.app.state.telemetry.emit("conversation.restored", conversation_id=cid)
-        return row
-
-    @app.post("/api/conversations/{cid}/checkouts/{checkout_id}/simulate-payment")
-    async def simulate_payment(cid: UUID, checkout_id: UUID, request: Request):
-        try:
-            await asyncio.to_thread(
-                request.app.state.service.shopping.simulate_payment, cid, checkout_id
-            )
-        except LookupError:
-            raise HTTPException(404, "会话或结算不存在") from None
-        except ValueError:
-            raise HTTPException(
-                409, "仅支持已开启的模拟付款；需当前版本已确认、已验收、分享就绪且会话未暂停"
-            ) from None
-        request.app.state.service.wake(cid)
-        return {"payment_kind": "simulated", "real_payment_verified": False}
-
-    @app.post("/api/files/{file_id}/share")
-    async def create_share(file_id: UUID, body: ShareInput, request: Request):
-        # 仅工作台管理员入口，不加入 Agent 工具、不写聊天历史，不能视为已核验付款。
-        delivery = request.app.state.delivery
-        if delivery is None:
-            return JSONResponse({"error": "尚未启用官方网盘工具"}, status_code=503)
-        try:
-            return await asyncio.to_thread(delivery.create_share, file_id, period=body.period)
-        except DeliveryError as exc:
-            code = 409 if exc.code in {"BUSY", "SHARE_UNCERTAIN", "REMOTE_CONFLICT"} else 400
-            return JSONResponse({"error": exc.public()}, status_code=code)
+        return conversation_card(row)
 
     @app.get("/api/conversations/{cid}")
-    async def detail(cid: UUID, request: Request, after: int = 0):
+    async def detail(cid: UUID, request: Request):
         repo = request.app.state.repo
         try:
             conversation = await asyncio.to_thread(repo.conversation, cid)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
+        messages, replies, items = await asyncio.gather(
+            asyncio.to_thread(repo.history, cid),
+            asyncio.to_thread(repo.replies, cid),
+            asyncio.to_thread(repo.items, cid),
+        )
         return {
-            "conversation": conversation,
-            "messages": await asyncio.to_thread(repo.history, cid),
-            "replies": await asyncio.to_thread(repo.replies, cid),
-            "items": await asyncio.to_thread(repo.items, cid),
-            "debug": request.app.state.telemetry.recent(cid, after),
+            "conversation": {
+                "title": conversation["title"],
+                "paused": conversation["paused"],
+                "has_error": bool(conversation["last_error"]),
+                "pending": any(
+                    not item["cancelled"]
+                    and (item.get("finder") or {}).get("phase")
+                    in {"pending", "running", "resume", "checking", "waiting_file"}
+                    for item in items
+                ),
+            },
+            "messages": [
+                {key: msg[key] for key in ("seq", "content", "media_ids")} for msg in messages
+            ],
+            "replies": [
+                {key: reply[key] for key in ("input_seq", "content", "images")} for reply in replies
+            ],
             "running": str(cid) in request.app.state.service.active,
-            "checkouts": await asyncio.to_thread(request.app.state.service.shopping.views, cid),
         }
 
     @app.post("/api/conversations/{cid}/messages")
     async def receive(cid: UUID, body: MessageInput, request: Request):
         repo = request.app.state.repo
         try:
+            await asyncio.to_thread(repo.conversation, cid)
             row = await asyncio.to_thread(
                 repo.receive, cid, str(body.external_id), body.content, media_ids=body.media_ids
             )
@@ -447,28 +451,16 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
 
     @app.post("/api/conversations/{cid}/mode")
     async def mode(cid: UUID, body: ModeInput, request: Request):
-        await asyncio.to_thread(request.app.state.repo.pause, cid, body.paused)
+        try:
+            await asyncio.to_thread(request.app.state.repo.pause, cid, body.paused)
+        except LookupError:
+            raise HTTPException(404, "会话不存在") from None
         request.app.state.telemetry.emit(
             "conversation.mode_changed", conversation_id=cid, paused=body.paused
         )
         if not body.paused:
             request.app.state.service.wake(cid)
         return {"paused": body.paused}
-
-    @app.get("/api/conversations/{cid}/items/{iid}/status")
-    async def item_status(cid: UUID, iid: UUID, request: Request):
-        try:
-            item = await asyncio.to_thread(request.app.state.repo.item, cid, iid)
-        except LookupError:
-            raise HTTPException(404, "事项不存在") from None
-        return {
-            "item_id": iid,
-            "revision": item["revision"],
-            "downloads": [
-                await asyncio.to_thread(selection_status, request.app.state.books, s)
-                for s in item["selections"]
-            ],
-        }
 
     return app
 

@@ -97,6 +97,16 @@ class SearchService:
                 "来源内部异常 source=%s type=%s frames=%s", adapter.name, type(exc).__name__, frames
             )
             error = ToolError(code=ErrorCode.INTERNAL, message="书库适配器执行失败")
+            return SourceSearchResult(
+                source=adapter.name, status="FAILED", error=error, attempts=attempt
+            )
+        logger.error(
+            "来源检索结束 source=%s code=%s attempts=%s retryable=%s",
+            adapter.name,
+            error.code,
+            attempt,
+            error.retryable,
+        )
         return SourceSearchResult(
             source=adapter.name, status="FAILED", error=error, attempts=attempt
         )

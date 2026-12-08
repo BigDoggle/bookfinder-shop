@@ -22,6 +22,11 @@ from .tools import make_tools
 FINDER_PROMPT = """你只负责一个找书事项，不接触客户，不写客服话术。
 输入是已保存的要求。未知作者或版次保持为空，不要补成确定事实。
 明确匹配时搜索并安排准备，然后返回 waiting_file。
+prepare_book 只安排后台任务。continuation.action=wait_for_file 时，用 FindingReport 提交
+waiting_file 并结束本次执行，不在本次运行中等待下载完成，也不循环调用 get_download。
+运行层保留任务、候选和检查点，文件可查看或最终失败后会用同一 thread 恢复你。
+mode=resume 时先看输入 files 的最新快照：可读就继续抽查，失败按 error 处理；
+仍需等待才再次返回 waiting_file。不要为了返回结论而重新搜索或重复准备已有任务。
 存在多个难以区分的版本时返回 need_input，不要把候选都下载。
 没有符合要求的结果时返回 not_found。无法继续时返回 blocked。
 文件可查看后，调用 inspect_book_pages 读取 page_count，再抽样查看真实页图。
@@ -53,8 +58,11 @@ def sample_covers(page_count, pages):
     if total <= 10:
         return viewed == set(range(1, total + 1))
     latter = max(5, (total + 1) // 2)
-    return len(viewed) >= 8 and 1 in viewed and bool(viewed & {2, 3, 4}) and any(
-        page >= latter for page in viewed
+    return (
+        len(viewed) >= 8
+        and 1 in viewed
+        and bool(viewed & {2, 3, 4})
+        and any(page >= latter for page in viewed)
     )
 
 
@@ -65,17 +73,30 @@ class FinderVision(AgentMiddleware):
         self.media, self.telemetry = media, telemetry
 
     async def awrap_model_call(self, request, handler):
-        request = await attach_viewed_images(
-            request, self.media, self.telemetry, MAX_MODEL_IMAGES
-        )
+        request = await attach_viewed_images(request, self.media, self.telemetry, MAX_MODEL_IMAGES)
         return await handler(request)
 
 
 class FindingReport(BaseModel):
+    """提交当前阶段结论并结束本次子 Agent 执行。
+
+    waiting_file 是正常交还控制权，任务与检查点保留，文件就绪或最终失败后会恢复执行。
+    它不是找书失败，也不需要在提交前反复查询直到文件完成。
+    """
+
     model_config = ConfigDict(extra="forbid")
     item_id: UUID
     revision: int = Field(ge=1)
-    category: Literal["waiting_file", "ready_to_confirm", "need_input", "not_found", "blocked"]
+    category: Literal["waiting_file", "ready_to_confirm", "need_input", "not_found", "blocked"] = (
+        Field(
+            description=(
+                "waiting_file：后台已安排但文件未就绪，正常结束本次执行并等待事件恢复；"
+                "ready_to_confirm：已完成真实页图抽查，可交主客服确认；"
+                "need_input：识别目标仍有必须向用户澄清的信息；"
+                "not_found：没有符合要求的候选；blocked：当前因错误等原因无法继续。"
+            )
+        )
+    )
     candidate_ids: list[str] = Field(default_factory=list, max_length=8)
     image_ids: list[str] = Field(default_factory=list, max_length=6)
     checked: list[str] = Field(default_factory=list, max_length=8)

@@ -1,36 +1,68 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>找书工作台 · Agent Console</title>
-  <link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>找书助手</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="/"><span class="brand-icon">书</span><strong>找书工作台</strong><span class="tag">Agent Console</span></a>
-    <div class="top-actions"><span id="connection" class="connection">连接中</span><button id="history" class="quiet">历史</button><button id="quick-new" class="quiet">新会话</button><button id="toggle-debug" class="quiet">调试信息</button><button id="access" class="quiet">访问设置</button></div>
-  </header>
-  <div class="workspace">
-    <aside class="sidebar"><div class="section-heading"><span>测试会话</span><span id="session-count">0</span></div>
-      <button id="new-chat" class="new-chat">＋ 新建会话</button><nav id="conversations" aria-label="会话列表"></nav>
-      <div class="sidebar-footer"><span class="dot"></span><span id="model">DeepSeek</span><small>持久会话 · PostgreSQL</small></div>
-    </aside>
-    <main class="chat"><div class="chat-heading"><div><h1 id="title">开始一次找书对话</h1><p id="subtitle">真实模型与找书工具，内部执行信息独立展示</p></div><button id="pause" class="quiet" disabled>暂停自动处理</button></div>
-      <div id="messages" class="messages" aria-live="polite"><section class="welcome"><span class="welcome-mark">找</span><h2>从一本书开始</h2><p>输入书名、版次或 ISBN，测试客服如何理解需求。<br>处理中也可以继续补充消息。</p><div class="suggestions"><button data-prompt="帮我找天津大学《化工原理》第四版，上下册 PDF">化工原理 · 第四版</button><button data-prompt="帮我找《国际组织》第二版">国际组织 · 第二版</button></div></section></div>
-      <div id="pay-action" class="pay-action" hidden></div>
-      <div id="activity" class="activity" role="status">等待输入</div>
-      <form id="composer" class="composer"><div id="attachments" class="attachments"></div><input id="image-files" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden><textarea id="input" rows="2" maxlength="8000" aria-label="发送给客服的消息" placeholder="输入找书需求，也可以在处理中继续补充…"></textarea><div class="composer-bottom"><button id="choose-images" type="button" class="quiet">＋ 图片</button><span>Enter 发送 · Shift + Enter 换行</span><button id="send" type="submit">发送 ↑</button></div></form>
-      <div id="error" class="error" role="alert"></div>
-    </main>
-    <aside class="inspector"><div class="inspector-heading"><h2>执行观察</h2><span class="tag">仅调试可见</span></div><div class="tabs" role="tablist"><button id="tab-events" class="selected" role="tab" aria-selected="true">事件日志</button><button id="tab-items" role="tab" aria-selected="false">找书事项</button></div>
-      <div class="metrics"><div><span id="metric-model">0</span><small>模型调用</small></div><div><span id="metric-tools">0</span><small>工具调用</small></div><div><span id="metric-errors">0</span><small>异常</small></div></div>
-      <section id="shopping" class="shopping" aria-label="购物流程调试"></section>
-      <div id="events" class="events"><p class="empty">运行后在这里查看模型与工具事件、耗时和安全诊断信息。</p></div><div id="items" class="items" hidden></div>
-      <div class="inspector-footer"><button id="open-share" class="quiet" disabled>网盘分享测试</button><br>运行日志写入服务端 events.jsonl<br>不展示 API Key、账号凭据或模型推理</div>
-    </aside>
-  </div>
-  <dialog id="access-dialog"><form id="access-form"><h2>调试台访问设置</h2><p>填写工作台口令后，默认保持登录 30 天。<br>再次访问自动续期；这里不填写 DeepSeek API Key。</p><label for="console-token">控制台访问令牌</label><input id="console-token" type="password" autocomplete="off"><div class="dialog-actions"><button id="logout" type="button" class="quiet">退出登录</button><button id="close-dialog" type="button" class="quiet">取消</button><button type="submit">连接</button></div></form></dialog>
-  <dialog id="history-dialog"><h2>历史会话</h2><div class="dialog-actions"><button id="history-active" class="quiet">正常会话</button><button id="history-deleted" class="quiet">已删除</button></div><div id="history-list" class="history-list"></div><div class="dialog-actions"><button id="close-history" class="quiet">关闭</button></div></dialog>
-  <dialog id="manage-dialog"><form id="manage-form"><h2>管理测试会话</h2><label for="conversation-title">会话名称</label><input id="conversation-title" maxlength="80" required><p>删除后可在“历史 → 已删除”恢复；共享文件不会删除。恢复后保持暂停。</p><div class="dialog-actions"><button id="archive-conversation" type="button" class="quiet">删除会话</button><button id="close-manage" type="button" class="quiet">取消</button><button type="submit">保存名称</button></div></form></dialog>
-  <dialog id="payment-dialog"><form id="payment-form"><h2>模拟付款 · 仅店主测试</h2><p id="payment-note"></p><p>此操作仅记录模拟付款，不代表真实订单或平台收款。确认后会在当前聊天发送真实网盘链接。</p><div class="dialog-actions"><button id="close-payment" type="button" class="quiet">取消</button><button id="confirm-payment" type="submit">确认模拟付款</button></div></form></dialog>
-  <dialog id="share-dialog"><form id="share-form"><h2>网盘分享测试 · 仅店主使用</h2><p>只接受已通过验收的文件编号。这里创建链接，不向客户发送，也不代表已核验付款。</p><label for="share-file-id">文件编号 file_id</label><input id="share-file-id" required autocomplete="off" placeholder="已验收文件的 UUID"><label for="share-period">有效期</label><select id="share-period"><option value="7">7 天</option><option value="1">1 天</option><option value="30">30 天</option></select><div class="dialog-actions"><button type="button" id="close-share" class="quiet">关闭</button><button type="submit" id="create-share">准备分享</button></div><div id="share-result" role="status"></div></form></dialog>
-</body></html>
+  <aside id="sidebar" class="sidebar" aria-label="会话历史">
+    <a class="brand" href="/"><span aria-hidden="true">书</span>找书助手</a>
+    <button id="new-chat" class="new-chat" type="button">＋ 新建对话</button>
+    <nav id="conversations" aria-label="最近对话"></nav>
+    <div class="sidebar-footer"><button id="history" class="quiet">已删除</button><button id="access" class="quiet">访问设置</button></div>
+  </aside>
+  <main class="chat">
+    <header class="chat-header">
+      <button id="toggle-sidebar" class="quiet" aria-label="会话列表" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <span id="title">新对话</span><button id="resume" class="quiet" hidden>恢复处理</button>
+    </header>
+    <div id="messages" class="messages" role="log" aria-label="对话消息">
+      <section class="welcome">
+        <h1>今天想找什么书？</h1>
+        <p>发书名、ISBN 或封面，我来帮你找。</p>
+        <div class="suggestions">
+          <button data-prompt="帮我找天津大学《化工原理》第四版，上下册 PDF">化工原理 · 第四版 ↗</button>
+          <button data-prompt="帮我找马工程教材《国际组织》第二版">国际组织 · 第二版 ↗</button>
+        </div>
+      </section>
+    </div>
+    <div class="chat-bottom">
+      <p id="activity" class="activity" role="status" hidden></p>
+      <form id="composer" class="composer">
+        <div id="attachments" class="attachments" hidden></div>
+        <input id="image-files" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+        <textarea id="input" rows="2" maxlength="8000" aria-label="消息" placeholder="输入书名，或发一张封面…"></textarea>
+        <div class="composer-actions"><button id="choose-images" class="quiet" type="button">＋ 图片</button><button id="send" class="send" type="submit" aria-label="发送消息">↑</button></div>
+      </form>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p class="composer-hint">Enter 发送 · Shift + Enter 换行</p>
+    </div>
+  </main>
+  <dialog id="access-dialog">
+    <form id="access-form">
+      <h2>访问找书助手</h2>
+      <p>输入访问口令，登录有效期为 30 天。</p>
+      <label for="console-token">访问口令</label>
+      <input id="console-token" type="password" autocomplete="current-password" required>
+      <p id="access-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions"><button id="logout" class="quiet" type="button">退出登录</button><button id="close-access" class="quiet" type="button">取消</button><button type="submit">继续</button></div>
+    </form>
+  </dialog>
+  <dialog id="history-dialog">
+    <h2>已删除的对话</h2><div id="history-list"></div>
+    <div class="dialog-actions"><button id="close-history" class="quiet">关闭</button></div>
+  </dialog>
+  <dialog id="manage-dialog">
+    <form id="manage-form">
+      <h2>管理对话</h2>
+      <label for="conversation-title">对话名称</label>
+      <input id="conversation-title" maxlength="80" required>
+      <p id="manage-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions"><button id="archive-conversation" class="danger" type="button">删除</button><button id="close-manage" class="quiet" type="button">取消</button><button type="submit">保存名称</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

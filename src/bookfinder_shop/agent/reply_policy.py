@@ -20,13 +20,26 @@ PAYMENT_CLAIM = re.compile(
     r"(?:已|确认|查到).{0,8}(?:收到.{0,6}(?:款|付款)|收款|付款成功|支付成功|付款到账)|"
     r"收到(?:您的?|这笔)?(?:付)?款(?:了|啦|，|。|$)"
 )
+PRICE_CLAIM = re.compile(
+    r"已(?:经)?(?:给您)?(?:改好|改为|改成)|(?:价格|金额|总价).{0,5}改好了(?!再)|改价成功"
+)
+WEB_TRADE_REQUEST = re.compile(
+    r"(?<![不无])(?:请|先|需要|可以|麻烦|记得|之后|再)"
+    r"[^，。；！？]{0,8}(?:付款|支付|拍下|下单|转账|扫码付)|"
+    r"(?:付款|支付|下单)(?:后|之后|完成后)|"
+    r"(?:收费|金额|价格|费用|共).{0,5}(?:[0-9一二三四五六七八九十]+元|[￥¥])"
+)
 
 
-def validate_customer_text(text, *, payment_verified=False):
+def validate_customer_text(text, *, payment_verified=False, price_verified=False, web_chat=False):
     if INTERNAL.search(text):
         raise ReplyPolicyError("INTERNAL_PROCESS_DISCLOSURE")
     # 分享只能由发送层在付款核验后补入，不能由模型猜测或从历史抄出。
     if re.search(r"https?://|pan\.baidu\.com|提取码\s*[:：]", text, re.I):
         raise ReplyPolicyError("UNTRUSTED_DELIVERY_REFERENCE")
+    if web_chat and WEB_TRADE_REQUEST.search(text):
+        raise ReplyPolicyError("WEB_TRADE_REQUEST")
     if not payment_verified and PAYMENT_CLAIM.search(text):
         raise ReplyPolicyError("UNVERIFIED_PAYMENT_CLAIM")
+    if not price_verified and PRICE_CLAIM.search(text):
+        raise ReplyPolicyError("UNVERIFIED_PRICE_CLAIM")

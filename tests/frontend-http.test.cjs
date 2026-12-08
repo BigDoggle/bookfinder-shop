@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../src/bookfinder_shop/agent/static/app.js'), 'utf8');
-const apiSource = source.slice(source.indexOf('async function api('), source.indexOf('\nfunction showError'));
+const apiSource = source.slice(source.indexOf('async function api('), source.indexOf('\nfunction sidebar'));
 
 function harness(fetch) {
     const context = {fetch, token: '', sessionStorage: {removeItem() {}},

@@ -1,0 +1,109 @@
+{
+  "checked_on": "2026-10-28",
+  "repositories": [
+    {
+      "repo": "cv-cat/XianYuApis",
+      "commit": "c6c87e6ce20002fc15450790226b70e78adb60b6",
+      "reviewed_files": [
+        "goofish_live.py",
+        "goofish_apis.py",
+        "utils/goofish_utils.py",
+        "requirements.txt",
+        "Dockerfile"
+      ],
+      "method_lines": {
+        "goofish_live.py": {
+          "send_msg": 126,
+          "main": 257,
+          "handle_message": 293
+        },
+        "goofish_apis.py": {
+          "qrcode_login": 96,
+          "get_token": 295,
+          "refresh_token": 348
+        },
+        "utils/goofish_utils.py": {
+          "decrypt": 58
+        }
+      },
+      "validation": "static_review; cv-cat and pyxianyu also offline_selected_method_probes"
+    },
+    {
+      "repo": "DoLovya/pyxianyu",
+      "commit": "6d666037df8d007443c0d8a83df0b928b57d9a0b",
+      "reviewed_files": [
+        "src/pyxianyu/xianyu_live.py",
+        "src/pyxianyu/apis/auth_api.py",
+        "src/pyxianyu/apis/media_api.py",
+        "src/pyxianyu/utils/xianyu_utils.py",
+        "pyproject.toml"
+      ],
+      "method_lines": {
+        "src/pyxianyu/xianyu_live.py": {
+          "_send_lwp_and_wait": 178,
+          "_wait_for_mid": 223,
+          "send_msg": 242,
+          "main": 423,
+          "handle_message": 461
+        },
+        "src/pyxianyu/apis/auth_api.py": {
+          "get_token": 8,
+          "refresh_token": 51
+        },
+        "src/pyxianyu/apis/media_api.py": {},
+        "src/pyxianyu/utils/xianyu_utils.py": {
+          "decrypt": 62
+        }
+      },
+      "validation": "static_review; cv-cat and pyxianyu also offline_selected_method_probes"
+    },
+    {
+      "repo": "shaxiu/XianyuAutoAgent",
+      "commit": "540bbc26cf02ee6348d997843942776a9be9460b",
+      "reviewed_files": [
+        "main.py",
+        "XianyuApis.py"
+      ],
+      "method_lines": {
+        "main.py": {
+          "refresh_token": 60,
+          "send_msg": 112,
+          "handle_message": 356,
+          "main": 609
+        },
+        "XianyuApis.py": {
+          "get_token": 140
+        }
+      },
+      "validation": "static_review; cv-cat and pyxianyu also offline_selected_method_probes"
+    },
+    {
+      "repo": "ityongsheng/xianyu-auto",
+      "commit": "bbea674df6af3000eb7d5f119f01c947d5fc4dc2",
+      "reviewed_files": [
+        "XianyuAutoAsync.py",
+        "reply_server.py",
+        "utils/image_uploader.py"
+      ],
+      "method_lines": {
+        "XianyuAutoAsync.py": {
+          "refresh_token": 4045,
+          "send_msg": 8948,
+          "get_api_reply": 10782,
+          "handle_message": 11140,
+          "main": 12138,
+          "send_image_from_file": 12898
+        },
+        "reply_server.py": {
+          "send_message_api": 1939
+        },
+        "utils/image_uploader.py": {}
+      },
+      "validation": "static_review; cv-cat and pyxianyu also offline_selected_method_probes"
+    }
+  ],
+  "additional_readme_only": [
+    "xie-good/xianyu-agent",
+    "zhinianboke/xianyu-auto-reply"
+  ]
+}

@@ -3,14 +3,7 @@
     default_sni @PUBLIC_ADDRESS@
 }
 
-# 由安装入口替换 @PUBLIC_ADDRESS@；应用仍只监听回环地址。
-https://@PUBLIC_ADDRESS@ {
-    tls {
-        issuer acme {
-            dir https://acme-v02.api.letsencrypt.org/directory
-            profile shortlived
-        }
-    }
+(bookfinder_chat) {
     header X-Robots-Tag "noindex, nofollow"
     # 图片仅在专用上传入口允许 10MiB，与应用的单张上限一致。
     @image_upload {
@@ -33,4 +26,19 @@ https://@PUBLIC_ADDRESS@ {
         }
         reverse_proxy 127.0.0.1:8765
     }
+}
+
+# 保留已有 IP 入口及其短期证书，域名使用 Caddy 的自动 HTTPS。
+https://@PUBLIC_ADDRESS@ {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+        }
+    }
+    import bookfinder_chat
+}
+
+books.bigdoggy.cn {
+    import bookfinder_chat
 }

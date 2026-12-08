@@ -8,7 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 
 
-def main():
+def run():
     root = Path(__file__).resolve().parents[1]
     config = root / ".local/agent-database.dpapi"
     command = (
@@ -57,6 +57,23 @@ def main():
         subprocess.run(
             [*prefix, "dropdb", "-p", "55432", database], check=True, capture_output=True
         )
+
+
+def main():
+    # 短命的 createdb 退出后，WSL 可能空闲关机，导致长测试中途丢失数据库。
+    # 保持本次发行版驻留，结束后只停止自己启动的客户端，不停止共享数据库。
+    keeper = subprocess.Popen(
+        ["wsl", "-d", "Ubuntu-20.04", "-u", "root", "--", "tail", "-f", "/dev/null"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    try:
+        return run()
+    finally:
+        keeper.terminate()
+        keeper.wait(timeout=10)
 
 
 if __name__ == "__main__":

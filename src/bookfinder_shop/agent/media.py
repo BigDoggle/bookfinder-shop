@@ -64,7 +64,8 @@ class MediaStore:
                         image.close()
         except MediaError:
             raise
-        except Exception:
+        except Exception as exc:
+            logger.warning("图片无法读取 type=%s", type(exc).__name__)
             raise MediaError("图片无法读取，请换一张清晰图片") from None
 
     def path(self, digest):

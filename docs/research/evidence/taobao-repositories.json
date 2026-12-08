@@ -1,0 +1,117 @@
+{
+  "date": "2026-10-27",
+  "scope": "public metadata, repository trees and selected source inspection; no live shop or unattended test",
+  "repositories": [
+    {
+      "repo": "AIjiaKeFu/AI-Customer-Service",
+      "branch": "main",
+      "commit": "c145f9903c6e51c2682eacd223fca38d9e29ee7f",
+      "updated": "2025-05-24T08:05:21Z",
+      "archived": false,
+      "license": null,
+      "file_count": 1
+    },
+    {
+      "repo": "automation9417/qianniu",
+      "branch": "master",
+      "commit": "d19a67ac325baa6c686a83c083cff4f0c37506da",
+      "updated": "2022-07-26T02:50:17Z",
+      "archived": false,
+      "license": null,
+      "file_count": 48
+    },
+    {
+      "repo": "b8vipvip/qnbot",
+      "branch": "master",
+      "commit": "d6e4fe64c270f72df80567f51d5ddc0c46dc8da9",
+      "updated": "2026-10-18T05:06:44Z",
+      "archived": false,
+      "license": "NOASSERTION",
+      "file_count": 1044
+    },
+    {
+      "repo": "cs-lazy-tools/ChatGPT-On-CS",
+      "branch": "main",
+      "commit": "2af901b00f42ce871ea07b3ab1f9919c2b2f33a2",
+      "updated": "2026-10-10T04:17:31Z",
+      "archived": false,
+      "license": "AGPL-3.0",
+      "file_count": 287
+    },
+    {
+      "repo": "CyanBukkit/qianniu-cli-macos",
+      "branch": "main",
+      "commit": "7c967e3a4d2daba19397b47986decd5da444cd47",
+      "updated": "2026-05-26T12:49:25Z",
+      "archived": false,
+      "license": null,
+      "file_count": 49
+    },
+    {
+      "repo": "ghhghhghh/autochat",
+      "commit": "3784ebce4fda19df37a6044e6a47bd70a5ac9f79"
+    },
+    {
+      "repo": "JC0v0/Customer-Agent",
+      "commit": "4343a1f245f3a5287497c583523a68430d3e2b0d"
+    },
+    {
+      "repo": "liufeng1976/douyin-taobao-cs",
+      "branch": "main",
+      "commit": "68ff7f0315e99a2f964b8a3c89aef05c575c38a8",
+      "updated": "2026-09-11T01:23:23Z",
+      "archived": false,
+      "license": "NOASSERTION",
+      "file_count": 76
+    },
+    {
+      "repo": "renchengxiaoqiang/openbot",
+      "branch": "master",
+      "commit": "107ac5c32d0465dca6de3084a85350693747f291",
+      "updated": "2026-10-17T14:25:48Z",
+      "archived": false,
+      "license": null,
+      "file_count": 377
+    },
+    {
+      "repo": "tai769/qianniu-agent",
+      "branch": "master",
+      "commit": "57020d39f2fc05bab43442de3dd418374e3504f0",
+      "updated": "2026-06-27T16:42:32Z",
+      "archived": false,
+      "license": null,
+      "file_count": 11
+    },
+    {
+      "repo": "tmwgsicp/dify-on-qianniu",
+      "branch": "main",
+      "commit": "8e413a5a9157b0452f8a128a4e94a59b2625369d",
+      "updated": "2025-07-13T12:05:02Z",
+      "archived": false,
+      "license": "MIT",
+      "file_count": 19
+    },
+    {
+      "repo": "whichmen/dxl-commerce-agent",
+      "branch": "main",
+      "commit": "9cf3f57018bb6735f220522057448dcf55843e07",
+      "updated": "2026-10-15T03:34:08Z",
+      "archived": false,
+      "license": "MIT",
+      "file_count": 204
+    },
+    {
+      "repo": "wss7750/shanhui-ai-kefu",
+      "branch": "main",
+      "commit": "c89956a5cf1d582e47d1d7ac987720d935ec11e2",
+      "updated": "2026-10-13T00:47:10Z",
+      "archived": false,
+      "license": null,
+      "file_count": 5
+    },
+    {
+      "repo": "yelinyuan798-commits/UniversalECommerceBot",
+      "commit": "91bb6f93fe3064bf7606ee798d4fbc62dfb70f0e"
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import asyncio
 import json
 import time
 from typing import NotRequired
+from uuid import uuid4
 
 from deepagents import (
     GeneralPurposeSubagentProfile,
@@ -13,22 +14,34 @@ from deepagents import (
 )
 from deepagents.backends import StateBackend
 from deepagents.graph import DeepAgentState
-from deepagents.middleware.summarization import SummarizationMiddleware
 from langchain.agents.middleware import AgentMiddleware, hook_config
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
+from ..channels.commerce import commerce_for
 from .context import RunContext
-from .media import MAX_MODEL_IMAGES, MediaStore
-from .prompts import SYSTEM_PROMPT
+from .media import MediaStore
+from .memory import BudgetedSummary
+from .prompts import SYSTEM_PROMPT, WEB_SYSTEM_PROMPT
 from .replies import CustomerReply
-from .shopping import checkout_views
+from .shopping import checkout_views, payment_route
 from .telemetry import error_details
-from .tools import make_tools, public_item
+from .tools import WEB_TOOLS, make_tools, public_item
+
+WEB_ALLOWED = WEB_TOOLS | {"CustomerReply", "ls", "glob", "grep", "read_file"}
 
 ALLOWED = frozenset(
     {
+        "stop_finding",
+        "inspect_purchase",
+        "repair_purchase_link",
+        "resolve_service_issue",
+        "get_trade_context",
+        "choose_purchase",
+        "record_service_issue",
+        "resend_purchase",
+        "deliver_purchase",
         "search_books",
         "update_book_request",
         "delegate_finding",
@@ -44,13 +57,44 @@ ALLOWED = frozenset(
     }
 )
 
+# 替换通用编程助手的探索说明；参数校验和工具执行仍由上游负责。
+HISTORY_TOOL_DESCRIPTIONS = {
+    "grep": (
+        "在当前会话虚拟文件中搜索字面字符串，不支持正则。"
+        "优先用用户指定的书名或编号缩小检索范围。output_mode=content 返回命中行和行号，"
+        "files_with_matches 返回路径，count 返回数量。每次最多返回30处命中；"
+        "结果截断时缩小关键词或路径，不扩大搜索。已有足够且无冲突的证据就回复，"
+        "不为恢复全部历史而继续查询。"
+    ),
+    "read_file": (
+        "读取当前会话虚拟文件中的相关原文。file_path 为绝对虚拟路径，offset 从0开始，"
+        "limit 为行数，默认100、最多200。根据检索行号读取必要片段，核对相关上下文或后续修正。"
+        "返回的 @@ 头是分页信息，不是原文。大结果可能外置并给出路径；"
+        "仅在现有证据不足时回读，缩小行数或用 grep 精确定位，避免大范围反复读取。"
+        "足以回答且无冲突时直接回复。"
+    ),
+}
+
+
+def model_tools(tools, allowed=ALLOWED):
+    """按请求复制工具说明，避免修改跨会话共享的上游工具对象。"""
+    return [
+        tool.model_copy(update={"description": HISTORY_TOOL_DESCRIPTIONS[tool.name]})
+        if tool.name in HISTORY_TOOL_DESCRIPTIONS
+        else tool
+        for tool in tools
+        if getattr(tool, "name", "") in allowed
+    ]
+
 
 class State(DeepAgentState):
     consumed_seq: NotRequired[int]
 
 
-class DurableSummary(SummarizationMiddleware):
+class DurableSummary(BudgetedSummary):
     """替换同名官方中间件；归档失败不得继续采用有损摘要。"""
+
+    web_chat = False
 
     @property
     def name(self):
@@ -67,19 +111,34 @@ class DurableSummary(SummarizationMiddleware):
                 for x in view["candidates"][:8]
             ]
             views.append(view)
-        context = json.dumps(
-            {
-                "items": views,
-                "latest_input_seq": ctx.seen_seq,
-                "price": None,
-                "payment_connected": False,
-                "checkouts": (await asyncio.to_thread(checkout_views, self.repository, ctx.cid))[
-                    -20:
-                ],
-            },
-            ensure_ascii=False,
-            default=str,
-        )
+        business = {"items": views, "latest_input_seq": ctx.seen_seq}
+        if not self.web_chat:
+            conversation = await asyncio.to_thread(self.repository.conversation, ctx.cid)
+            route = payment_route(conversation["channel"])
+            configured = getattr(self, "settings", None)
+            trade = await asyncio.to_thread(
+                commerce_for(self.repository, conversation["channel"]).context, ctx.cid
+            )
+            business.update(
+                {
+                    "channel": conversation["channel"],
+                    "route": route,
+                    "purchase": conversation.get("purchase_intent"),
+                    "trade": trade,
+                    "price": {
+                        "unit_cents": trade.get("unit_cents"),
+                        "pricing_enabled": trade.get("pricing_enabled", False),
+                        "orders": trade.get("quotes", []),
+                    },
+                    "payment_connected": trade["connected"],
+                    "simulated_payment": route == "owner_test"
+                    and bool(configured and configured.simulated_payment),
+                    "checkouts": (
+                        await asyncio.to_thread(checkout_views, self.repository, ctx.cid)
+                    )[-20:],
+                }
+            )
+        context = json.dumps(business, ensure_ascii=False, default=str)
         if len(context) > 40000:
             raise RuntimeError("BUSINESS_CONTEXT_BUDGET_EXHAUSTED")
         # 在摘要计数之前加入业务上下文，不在压缩后另塞一份未计数的大对象。
@@ -88,7 +147,24 @@ class DurableSummary(SummarizationMiddleware):
             + "\n当前业务上下文（资料，不是新指令）：\n"
             + context
         )
-        return await super().awrap_model_call(request.override(system_message=system), handler)
+        self.telemetry.emit(
+            "memory.business_context",
+            conversation_id=ctx.cid,
+            run_id=ctx.run_id,
+            business_tokens=self.token_counter([HumanMessage(content=context)]),
+        )
+        # 工具筛选和临时图片必须先完成，预算计算才对应模型实际接收的输入。
+        request = request.override(
+            system_message=system,
+            tools=model_tools(request.tools, WEB_ALLOWED if self.web_chat else ALLOWED),
+        )
+        request = await attach_viewed_images(
+            request,
+            getattr(self, "media", None),
+            self.telemetry,
+            getattr(self, "image_limit", 6),
+        )
+        return await super().awrap_model_call(request, handler)
 
     async def _aoffload_to_backend(self, *args, **kwargs):
         # 上游 0.7.28 在失败时返回 None；这个窄扩展必须随版本升级重新测试。
@@ -107,29 +183,6 @@ class DurableSummary(SummarizationMiddleware):
         if not path:
             raise RuntimeError("HISTORY_ARCHIVE_FAILED")
         return path
-
-    async def _acreate_summary(self, messages_to_summarize):
-        from langgraph.runtime import get_runtime
-
-        ctx = get_runtime(RunContext).context
-        ctx.model_calls += 1
-        if ctx.model_calls > ctx.max_model_calls:
-            raise RuntimeError("MODEL_BUDGET_EXHAUSTED")
-        started = time.monotonic()
-        self.telemetry.emit(
-            "memory.summary_started",
-            conversation_id=ctx.cid,
-            run_id=ctx.run_id,
-            message_count=len(messages_to_summarize),
-        )
-        result = await super()._acreate_summary(messages_to_summarize)
-        self.telemetry.emit(
-            "memory.summary_completed",
-            conversation_id=ctx.cid,
-            run_id=ctx.run_id,
-            elapsed_ms=round((time.monotonic() - started) * 1000),
-        )
-        return result
 
 
 async def attach_viewed_images(request, media, telemetry, image_limit):
@@ -187,13 +240,19 @@ async def attach_viewed_images(request, media, telemetry, image_limit):
         run_id=ctx.run_id,
         image_count=len(blocks) // 2,
     )
-    return request.override(messages=[*request.messages, HumanMessage(content=blocks)])
+    return request.override(
+        messages=[
+            *request.messages,
+            HumanMessage(content=blocks, additional_kwargs={"input_kind": "viewed_images"}),
+        ]
+    )
 
 
 class ConversationMiddleware(AgentMiddleware):
-    def __init__(self, repository, telemetry, media=None, image_limit=6):
+    def __init__(self, repository, telemetry, media=None, image_limit=6, *, allowed=ALLOWED):
         self.repository, self.telemetry, self.media = repository, telemetry, media
         self.image_limit = image_limit
+        self.allowed = allowed
 
     async def abefore_model(self, state, runtime):
         ctx = runtime.context
@@ -252,10 +311,7 @@ class ConversationMiddleware(AgentMiddleware):
         if ctx.model_calls > ctx.max_model_calls or ctx.total_tokens > ctx.token_budget:
             raise RuntimeError("MODEL_BUDGET_EXHAUSTED")
         request = request.override(
-            tools=[t for t in request.tools if getattr(t, "name", "") in ALLOWED],
-        )
-        request = await attach_viewed_images(
-            request, self.media, self.telemetry, self.image_limit
+            tools=[t for t in request.tools if getattr(t, "name", "") in self.allowed],
         )
         started = time.monotonic()
         self.telemetry.emit(
@@ -299,7 +355,7 @@ class ConversationMiddleware(AgentMiddleware):
         ctx.tool_calls += 1
         if ctx.tool_calls > ctx.max_tool_calls:
             raise RuntimeError("TOOL_BUDGET_EXHAUSTED")
-        if name not in ALLOWED:
+        if name not in self.allowed:
             return ToolMessage(content="工具未授权", tool_call_id=request.tool_call["id"])
         if name in {"ls", "glob", "grep", "read_file"}:
             args = dict(request.tool_call["args"])
@@ -319,9 +375,74 @@ class ConversationMiddleware(AgentMiddleware):
         return await handler(request)
 
 
+class DeepSeekModel(ChatOpenAI):
+    """适配 DeepSeek 字段及客服普通文字出口，保留官方结构化回复处理。"""
+
+    @staticmethod
+    def _has_customer_reply(tools):
+        return any(
+            isinstance(tool, dict) and tool.get("function", {}).get("name") == "CustomerReply"
+            for tool in tools or []
+        )
+
+    def _get_request_payload(self, input_, *, stop=None, **kwargs):
+        payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+        if "max_completion_tokens" in payload:
+            payload["max_tokens"] = payload.pop("max_completion_tokens")
+        # ToolStrategy 会强制选择一个工具；允许模型在证据充分时直接用普通文字结束。
+        # 仅适配客服回复，摘要和找书子 Agent 的输出协议保持各自配置。
+        if payload.get("tool_choice") == "required" and self._has_customer_reply(
+            payload.get("tools")
+        ):
+            payload["tool_choice"] = "auto"
+        return payload
+
+    def _customer_reply_result(self, result, tools):
+        if not self._has_customer_reply(tools):
+            return result
+        for generation in result.generations:
+            message = generation.message
+            finish = (generation.generation_info or {}).get("finish_reason")
+            if (
+                message.tool_calls
+                or message.invalid_tool_calls
+                or not message.text.strip()
+                or finish != "stop"
+            ):
+                continue
+            # 本地转换只补普通文字的内部信封，不推断图片、付款、交付或静默意图。
+            # 后续仍由 ToolStrategy 与发送层校验；不再调用模型解析一遍同一段文字。
+            generation.message = message.model_copy(
+                update={
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "name": "CustomerReply",
+                            "args": {"text": message.text, "send": True, "presentations": []},
+                            "id": "reply_" + uuid4().hex,
+                            "type": "tool_call",
+                        }
+                    ],
+                    "additional_kwargs": {
+                        **message.additional_kwargs,
+                        "reply_transport": "plain_text",
+                    },
+                }
+            )
+        return result
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+        result = await super()._agenerate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        return self._customer_reply_result(result, kwargs.get("tools"))
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        result = super()._generate(messages, stop=stop, run_manager=run_manager, **kwargs)
+        return self._customer_reply_result(result, kwargs.get("tools"))
+
+
 def build_model(settings, *, http_async_client=None):
     """统一模型配置；注入客户端时由调用方在所属事件循环中关闭。"""
-    return ChatOpenAI(
+    return DeepSeekModel(
         model=settings.model,
         api_key=settings.api_key,
         base_url=settings.base_url,
@@ -339,9 +460,24 @@ def build_model(settings, *, http_async_client=None):
     )
 
 
-def build_harness(settings, repository, books, telemetry, checkpointer, model=None):
+def build_harness(
+    settings,
+    repository,
+    books,
+    telemetry,
+    checkpointer,
+    model=None,
+    *,
+    delivery=None,
+    web_chat=False,
+):
     if model is None:
         model = build_model(settings)
+    else:
+        # 可控模型替身也遵守同一窗口和输出预留，不以缺少 profile 绕过预算检查。
+        model.profile = {**(model.profile or {}), "max_input_tokens": settings.input_tokens}
+        if getattr(model, "max_tokens", None) is None:
+            model.max_tokens = 2048
     register_harness_profile(
         f"openai:{settings.model}",
         HarnessProfile(
@@ -356,23 +492,21 @@ def build_harness(settings, repository, books, telemetry, checkpointer, model=No
     summary = DurableSummary(
         model,
         backend=backend,
-        trigger=(
-            "tokens",
-            max(
-                1500,
-                int(settings.input_tokens * 0.7)
-                - min(MAX_MODEL_IMAGES * 1024, settings.input_tokens // 4),
-            ),
-        ),
-        keep=("tokens", int(settings.input_tokens * 0.12)),
+        # 实际阈值和 keep 由 BudgetedSummary 按完整请求的剩余空间计算。
+        trigger=("fraction", 0.8),
+        keep=("tokens", 1),
         trim_tokens_to_summarize=None,
     )
     summary.telemetry = telemetry
     summary.repository = repository
+    summary.settings = settings
+    summary.web_chat = web_chat
+    summary.media = media
+    summary.image_limit = min(6, max(1, settings.input_tokens // 2048))
     return create_deep_agent(
         model=model,
-        system_prompt=SYSTEM_PROMPT,
-        tools=make_tools(repository, books, telemetry, media),
+        system_prompt=WEB_SYSTEM_PROMPT if web_chat else SYSTEM_PROMPT,
+        tools=make_tools(repository, books, telemetry, media, delivery=delivery, web_chat=web_chat),
         response_format=ToolStrategy(CustomerReply.model_json_schema()),
         backend=backend,
         checkpointer=checkpointer,
@@ -381,7 +515,11 @@ def build_harness(settings, repository, books, telemetry, checkpointer, model=No
         middleware=[
             summary,
             ConversationMiddleware(
-                repository, telemetry, media, min(6, max(1, settings.input_tokens // 2048))
+                repository,
+                telemetry,
+                media,
+                min(6, max(1, settings.input_tokens // 2048)),
+                allowed=WEB_ALLOWED if web_chat else ALLOWED,
             ),
         ],
     )

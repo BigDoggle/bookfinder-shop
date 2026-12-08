@@ -16,6 +16,20 @@ from uuid import uuid4
 SENSITIVE = re.compile(
     r"password|secret|cookie|authorization|api.?key|token|dsn|database_url", re.I
 )
+MEMORY_METRICS = frozenset(
+    {
+        "fixed_tokens",
+        "system_tokens",
+        "tool_schema_tokens",
+        "business_tokens",
+        "message_tokens",
+        "total_tokens",
+        "retained_tokens",
+        "summary_tokens",
+        "before_tokens",
+        "after_tokens",
+    }
+)
 TRACE = ContextVar("agent_trace", default=(None, None))
 
 
@@ -46,6 +60,9 @@ def sanitize(value):
                 "cache_creation",
                 "reasoning",
             }
+            and not (
+                str(k) in MEMORY_METRICS and isinstance(v, (int, float)) and not isinstance(v, bool)
+            )
             else sanitize(v)
             for k, v in value.items()
         }
@@ -102,8 +119,9 @@ def compact_exception(exc, limit=700):
 
 
 class Telemetry:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, alerter=None):
         root.mkdir(parents=True, exist_ok=True)
+        self.alerter = alerter
         self.logger = logging.getLogger("bookfinder.agent." + uuid4().hex)
         self.logger.setLevel(os.getenv("BOOKFINDER_LOG_LEVEL", "INFO").upper())
         self.logger.propagate = False
@@ -141,6 +159,13 @@ class Telemetry:
             self.logger.log(
                 getattr(logging, level), json.dumps(row, ensure_ascii=False, default=str)
             )
+        if (level == "ERROR" or fields.get("notify") is True) and self.alerter is not None:
+            try:
+                self.alerter.notify(row)
+            except Exception as exc:
+                logging.getLogger("bookfinder.alerts").warning(
+                    "飞书告警未能开始 type=%s", type(exc).__name__
+                )
         return row
 
     def recent(self, conversation_id, after=0):
@@ -152,6 +177,8 @@ class Telemetry:
             ][-200:]
 
     def close(self):
+        if self.alerter is not None:
+            self.alerter.close()
         self.book_logger.removeHandler(self.bridge)
         for handler in self.logger.handlers[:]:
             handler.close()

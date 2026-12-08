@@ -112,7 +112,9 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
         good, bad = AsyncMock(name="good"), AsyncMock(name="bad")
         good.name, bad.name = "good", "bad"
         good.search.side_effect, bad.search.side_effect = slow, fail
-        result = await SearchService([good, bad]).search_books(SearchQuery(title="化工原理"))
+        with self.assertLogs("bookfinder_shop.books.search", level="ERROR") as captured:
+            result = await SearchService([good, bad]).search_books(SearchQuery(title="化工原理"))
+        self.assertTrue(any("code=AUTH_REQUIRED" in line for line in captured.output))
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual([x.status for x in result.sources], ["OK", "FAILED"])
         self.assertEqual(bad.search.await_count, 1)
@@ -163,8 +165,11 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
         adapter = AsyncMock()
         adapter.name = "test"
         adapter.search.side_effect = RuntimeError("cookie=private-secret")
-        result = await SearchService([adapter]).search_books(SearchQuery(title="教材"))
+        with self.assertLogs("bookfinder_shop.books.search", level="ERROR") as captured:
+            result = await SearchService([adapter]).search_books(SearchQuery(title="教材"))
         self.assertNotIn("private-secret", result.model_dump_json())
+        self.assertNotIn("private-secret", "\n".join(captured.output))
+        self.assertTrue(any("type=RuntimeError" in line for line in captured.output))
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):

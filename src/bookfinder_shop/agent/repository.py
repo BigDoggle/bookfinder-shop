@@ -10,8 +10,9 @@ from ..books.models import BookMetadata
 
 
 class AgentRepository:
-    def __init__(self, pool):
+    def __init__(self, pool, *, channel=None):
         self.pool = pool
+        self.channel = channel
 
     def query(self, sql, params=(), *, one=False):
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -27,12 +28,17 @@ class AgentRepository:
 
     def create(self):
         return self.query(
-            "INSERT INTO agent.conversations(id) VALUES (%s) RETURNING *", (uuid4(),), one=True
+            "INSERT INTO agent.conversations(id,channel) VALUES (%s,%s) RETURNING *",
+            (uuid4(), self.channel or "console"),
+            one=True,
         )
 
     def conversation(self, cid):
         row = self.query(
-            "SELECT * FROM agent.conversations WHERE id=%s AND deleted_at IS NULL", (cid,), one=True
+            "SELECT * FROM agent.conversations WHERE id=%s AND deleted_at IS NULL "
+            "AND channel=COALESCE(%s,channel)",
+            (cid, self.channel),
+            one=True,
         )
         if not row:
             raise LookupError("会话不存在")
@@ -41,8 +47,9 @@ class AgentRepository:
     def conversations(self, deleted=False):
         return self.query(
             "SELECT * FROM agent.conversations WHERE (deleted_at IS NOT NULL)=%s "
+            "AND channel=COALESCE(%s,channel) "
             "ORDER BY created_at DESC LIMIT 100",
-            (deleted,),
+            (deleted, self.channel),
         )
 
     def rename(self, cid, title):
@@ -51,8 +58,8 @@ class AgentRepository:
             raise ValueError("标题需为1～80个字符")
         row = self.query(
             "UPDATE agent.conversations SET title=%s,custom_title=true "
-            "WHERE id=%s AND deleted_at IS NULL RETURNING *",
-            (title, cid),
+            "WHERE id=%s AND deleted_at IS NULL AND channel=COALESCE(%s,channel) RETURNING *",
+            (title, cid, self.channel),
             one=True,
         )
         if not row:
@@ -63,8 +70,8 @@ class AgentRepository:
         # 与 finish 的行锁串行化；即使模型仍在返回，也不能提交删除后的回复。
         row = self.query(
             "UPDATE agent.conversations SET deleted_at=COALESCE(deleted_at,now()),paused=true "
-            "WHERE id=%s RETURNING id",
-            (cid,),
+            "WHERE id=%s AND channel=COALESCE(%s,channel) RETURNING id",
+            (cid, self.channel),
             one=True,
         )
         if not row:
@@ -74,8 +81,9 @@ class AgentRepository:
         # 恢复后保持暂停，由店主显式继续，避免旧任务突然向客户发消息。
         row = self.query(
             "UPDATE agent.conversations SET deleted_at=NULL,paused=true "
-            "WHERE id=%s AND deleted_at IS NOT NULL RETURNING *",
-            (cid,),
+            "WHERE id=%s AND deleted_at IS NOT NULL "
+            "AND channel=COALESCE(%s,channel) RETURNING *",
+            (cid, self.channel),
             one=True,
         )
         if not row:
@@ -171,6 +179,14 @@ class AgentRepository:
                 changed = BookMetadata.model_validate(
                     row["expected"]
                 ) != BookMetadata.model_validate(expected)
+                if (
+                    changed
+                    and cur.execute(
+                        "SELECT 1 FROM agent.checkouts WHERE item_id=%s AND paid_at IS NOT NULL",
+                        (iid,),
+                    ).fetchone()
+                ):
+                    raise ValueError("PAID_PURCHASE_USE_SUPPORT")
                 new_revision = revision + int(changed)
                 result = cur.execute(
                     "UPDATE agent.items SET expected=%s,revision=%s,candidates=%s,"
@@ -197,6 +213,17 @@ class AgentRepository:
             ).fetchone()
             if not row:
                 raise ValueError("事项已修改或取消")
+            if cur.execute(
+                "SELECT 1 FROM agent.checkouts WHERE item_id=%s AND paid_at IS NOT NULL",
+                (iid,),
+            ).fetchone() and not any(
+                all(
+                    old.get(k) == selection.get(k)
+                    for k in ("candidate_id", "job_id", "file_id", "expected")
+                )
+                for old in row["selections"]
+            ):
+                raise ValueError("PAID_PURCHASE_USE_SUPPORT")
             selections = [
                 s
                 for s in row["selections"]
@@ -283,20 +310,66 @@ class AgentRepository:
             "SELECT i.* FROM agent.items i JOIN agent.conversations c "
             "ON c.id=i.conversation_id WHERE c.deleted_at IS NULL AND NOT c.paused "
             "AND NOT i.cancelled AND i.finder->>'phase' "
-            "IN ('pending','resume','running','checking') ORDER BY i.updated_at LIMIT 50"
+            "IN ('pending','resume','running','checking') AND c.channel=COALESCE(%s,c.channel) "
+            "ORDER BY i.updated_at LIMIT 50",
+            (self.channel,),
         )
 
     def cancel(self, cid, iid, revision):
-        return self.query(
-            "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"
-            "confirmed=NULL,"
-            "updated_at=now() WHERE id=%s AND conversation_id=%s AND revision=%s "
-            "RETURNING id",
-            (iid, cid, revision),
-            one=True,
-        )
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            item = cur.execute(
+                "SELECT id FROM agent.items WHERE id=%s AND conversation_id=%s AND revision=%s "
+                "FOR UPDATE",
+                (iid, cid, revision),
+            ).fetchone()
+            if not item:
+                raise ValueError("ITEM_STALE")
+            if cur.execute(
+                "SELECT 1 FROM agent.checkouts WHERE item_id=%s AND paid_at IS NOT NULL",
+                (iid,),
+            ).fetchone():
+                raise ValueError("PAID_PURCHASE_USE_SUPPORT")
+            return cur.execute(
+                "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"
+                "confirmed=NULL,updated_at=now() WHERE id=%s RETURNING id",
+                (iid,),
+            ).fetchone()
 
-    def finish(self, cid, seq, content, candidates, images=(), checkout_ids=()):
+    def stop_web_finding(self, cid, refs, seq):
+        if not 1 <= len(refs) <= 20 or len(dict(refs)) != len(refs):
+            raise ValueError("STOP_ITEMS_INVALID")
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            if (
+                not cur.execute(
+                    "SELECT id FROM agent.conversations WHERE id=%s AND channel='web' "
+                    "AND NOT paused AND deleted_at IS NULL FOR UPDATE",
+                    (cid,),
+                ).fetchone()
+                or not cur.execute(
+                    "SELECT 1 FROM agent.inbox WHERE conversation_id=%s AND seq=%s AND kind='user'",
+                    (cid, seq),
+                ).fetchone()
+            ):
+                raise ValueError("STOP_MESSAGE_INVALID")
+            # 整批取消一起提交，避免部分引用过期时误停其他书。
+            for iid, revision in sorted(refs):
+                item = cur.execute(
+                    "SELECT revision,cancelled FROM agent.items "
+                    "WHERE conversation_id=%s AND id=%s FOR UPDATE",
+                    (cid, iid),
+                ).fetchone()
+                if item and item["cancelled"] and item["revision"] == revision + 1:
+                    continue
+                if not item or item["cancelled"] or item["revision"] != revision:
+                    raise ValueError("ITEM_STALE")
+                cur.execute(
+                    "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"
+                    "confirmed=NULL,updated_at=now() WHERE id=%s",
+                    (iid,),
+                )
+        return {"stopped": [str(iid) for iid, _ in refs]}
+
+    def finish(self, cid, seq, content, candidates, images=(), checkout_ids=(), *, web_shares=()):
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 "SELECT * FROM agent.conversations WHERE id=%s FOR UPDATE", (cid,)
@@ -307,6 +380,30 @@ class AgentRepository:
             ).fetchone()["seq"]
             if not row or row["paused"] or row["deleted_at"] or latest > seq:
                 return False
+            if web_shares and (
+                row["channel"] != "web" or not content or row["processed_seq"] >= seq
+            ):
+                return False
+            for item, file_ids in sorted(web_shares, key=lambda share: share[0]["id"]):
+                current = cur.execute(
+                    "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s FOR UPDATE",
+                    (item["id"], cid),
+                ).fetchone()
+                if (
+                    not current
+                    or current["cancelled"]
+                    or current["web_share_revision"] == item["revision"]
+                    or any(current[k] != item[k] for k in ("revision", "confirmed", "selections"))
+                ):
+                    return False
+                if file_ids:
+                    valid = cur.execute(
+                        "SELECT count(*) AS n FROM bookfinder.file_assets WHERE id=ANY(%s) "
+                        "AND review_status='ACCEPTED' AND storage_status='AVAILABLE'",
+                        (file_ids,),
+                    ).fetchone()["n"]
+                    if valid != len(file_ids):
+                        return False
             for checkout_id in checkout_ids:
                 checkout = cur.execute(
                     "SELECT * FROM agent.checkouts WHERE id=%s AND conversation_id=%s FOR UPDATE",
@@ -316,10 +413,24 @@ class AgentRepository:
                     not checkout
                     or not checkout["paid_at"]
                     or not checkout["ready_at"]
-                    or checkout["payment_kind"] != "simulated"
-                    or checkout["delivered_at"]
+                    or (
+                        row["channel"] != "console"
+                        and not checkout["delivered_at"]
+                        and not checkout["delivery_requested_seq"]
+                    )
+                    or (row["channel"], checkout["payment_kind"])
+                    not in {("console", "simulated"), ("xianyu", "xianyu")}
+                    or (
+                        checkout["delivered_at"]
+                        and checkout["resend_seq"] <= checkout["last_resend_seq"]
+                    )
                 ):
                     return False
+                if row["channel"] == "xianyu":
+                    from ..channels.commerce import commerce_for
+
+                    if not commerce_for(self, row["channel"]).verified(checkout_id):
+                        return False
                 item = cur.execute(
                     "SELECT * FROM agent.items WHERE id=%s FOR UPDATE", (checkout["item_id"],)
                 ).fetchone()
@@ -341,8 +452,8 @@ class AgentRepository:
             if content:
                 inserted = cur.execute(
                     "INSERT INTO agent.outbox"
-                    "(id,conversation_id,input_seq,content,candidates,images,state) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,'sent') ON CONFLICT DO NOTHING RETURNING id",
+                    "(id,conversation_id,input_seq,content,candidates,images,state,checkout_ids) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id",
                     (
                         uuid5(UUID(str(cid)), f"reply:{seq}"),
                         cid,
@@ -350,14 +461,25 @@ class AgentRepository:
                         content,
                         Jsonb(candidates),
                         Jsonb(list(images)),
+                        "sent" if row["channel"] in {"web", "console"} else "pending",
+                        list(checkout_ids),
                     ),
                 ).fetchone()
-                if checkout_ids and not inserted:
+                if (checkout_ids or web_shares) and not inserted:
                     return False
-                for checkout_id in checkout_ids:
+                for item, _ in web_shares:
+                    # 与回复在同一事务提交，避免重启后重复发出同一版链接。
                     cur.execute(
-                        "UPDATE agent.checkouts SET delivered_at=now(),last_error=NULL WHERE id=%s",
-                        (checkout_id,),
+                        "UPDATE agent.items SET web_share_revision=%s WHERE id=%s",
+                        (item["revision"], item["id"]),
+                    )
+                for checkout_id in checkout_ids if row["channel"] == "console" else ():
+                    cur.execute(
+                        "UPDATE agent.checkouts SET "
+                        "delivered_at=COALESCE(delivered_at,now()),last_error=NULL, "
+                        "last_resend_seq=GREATEST(last_resend_seq,LEAST(resend_seq,%s)) "
+                        "WHERE id=%s",
+                        (seq, checkout_id),
                     )
             cur.execute(
                 "UPDATE agent.conversations SET processed_seq=%s,failure_count=0,"
@@ -385,9 +507,11 @@ class AgentRepository:
         return self.query(
             "SELECT c.id FROM agent.conversations c WHERE NOT paused "
             "AND deleted_at IS NULL AND failure_count<3 "
+            "AND c.channel=COALESCE(%s,c.channel) "
             "AND (retry_at IS NULL OR retry_at<=now()) AND EXISTS "
             "(SELECT 1 FROM agent.inbox i WHERE i.conversation_id=c.id "
-            "AND i.seq>c.processed_seq) ORDER BY created_at LIMIT 100"
+            "AND i.seq>c.processed_seq) ORDER BY created_at LIMIT 100",
+            (self.channel,),
         )
 
     def replies(self, cid):

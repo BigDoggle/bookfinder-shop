@@ -28,6 +28,7 @@ from bookfinder_shop.agent.settings import Settings
 from bookfinder_shop.agent.shopping import ShoppingCoordinator
 from bookfinder_shop.agent.status import selection_status
 from bookfinder_shop.agent.telemetry import Telemetry
+from bookfinder_shop.agent.tools import file_continuation
 from bookfinder_shop.agent.web import create_app
 from bookfinder_shop.books.delivery import DeliveryService
 from bookfinder_shop.books.delivery_repository import DeliveryRepository
@@ -37,6 +38,41 @@ from bookfinder_shop.books.tools import BookTools
 
 
 class FindingReportTests(unittest.TestCase):
+    def test_background_file_wait_and_ready_are_distinct(self):
+        for state in ("QUEUED", "RUNNING", "WAITING_RETRY"):
+            with self.subTest(state=state):
+                self.assertEqual(
+                    file_continuation([{"state": state}], actor="finder")["action"],
+                    "wait_for_file",
+                )
+        self.assertEqual(
+            file_continuation(
+                [{"state": "NEEDS_REVIEW", "review_file_ready": True}], actor="finder"
+            )["action"],
+            "inspect_file",
+        )
+        # 有待验收记录不代表磁盘文件可读，不能误导模型继续看页或等待下载。
+        self.assertEqual(
+            file_continuation(
+                [{"state": "NEEDS_REVIEW", "review_file_ready": False}], actor="finder"
+            )["action"],
+            "check_file_state",
+        )
+
+    def test_partial_failure_is_not_hidden_by_another_pending_volume(self):
+        self.assertEqual(
+            file_continuation(
+                [{"state": "QUEUED"}, {"state": "FAILED", "error": {"code": "AUTH_REQUIRED"}}],
+                actor="finder",
+            )["action"],
+            "handle_failure",
+        )
+        self.assertEqual(file_continuation([], actor="finder")["action"], "prepare_file")
+        self.assertEqual(
+            file_continuation([{"file_id": "cached-file"}], actor="finder")["action"],
+            "inspect_file",
+        )
+
     def test_stale_or_unknown_candidate_cannot_confirm(self):
         item_id = uuid4()
         item = {"id": item_id, "revision": 2, "candidates": [{"id": "known"}]}
@@ -62,6 +98,12 @@ class FindingReportTests(unittest.TestCase):
 
 
 class ReplyPolicyTests(unittest.TestCase):
+    def test_web_allows_free_service_explanation_but_blocks_transaction_instructions(self):
+        validate_customer_text("可以免费帮你找，不需要付款。", web_chat=True)
+        for text in ["请拍下商品再给你链接。", "这本需要扫码付款。", "付款后就发链接。"]:
+            with self.subTest(text=text), self.assertRaises(ReplyPolicyError):
+                validate_customer_text(text, web_chat=True)
+
     def test_blocks_internal_phrases_urls_and_unverified_payment(self):
         for text in [
             "文件已经下好了",
@@ -95,7 +137,8 @@ class FlowTests(PostgresTestCase):
         self.repo = AgentRepository(self.pool)
         self.repo.initialize()
         self.repo.query(
-            "TRUNCATE agent.checkouts,agent.outbox,agent.inbox,"
+            "TRUNCATE agent.xianyu_payment_allocations,agent.xianyu_orders,"
+            "agent.checkouts,agent.outbox,agent.inbox,"
             "agent.media,agent.items,agent.conversations"
         )
         self.cid = self.repo.create()["id"]
@@ -622,6 +665,75 @@ class FlowTests(PostgresTestCase):
         with self.assertRaises(ValueError):
             self.shopping.simulate_payment(self.cid, checkout)
 
+    def test_formal_channel_cannot_use_console_simulated_payment(self):
+        self.confirmed()
+        self.shopping.sync()
+        checkout = self.shopping.views(self.cid)[0]["id"]
+        self.repo.query("UPDATE agent.conversations SET channel='taobao' WHERE id=%s", (self.cid,))
+        with self.assertRaises(ValueError) as caught:
+            self.shopping.simulate_payment(self.cid, checkout)
+        self.assertEqual(str(caught.exception), "FORMAL_ROUTE")
+        paid = self.repo.query("SELECT paid_at FROM agent.checkouts", one=True)["paid_at"]
+        self.assertIsNone(paid)
+        self.assertEqual(self.repo.create()["channel"], "console")
+
+    def test_background_and_user_messages_can_end_silently_without_reactivation(self):
+        async def scenario():
+            seq = self.repo.receive(
+                self.cid, "share-ready", '{"event":"awaiting_payment"}', "result"
+            )["seq"]
+            silent = tool_call(
+                "CustomerReply", {"text": "", "send": False, "presentations": []}, "silent"
+            )
+            graph = build_harness(
+                self.settings,
+                self.repo,
+                self.books,
+                self.logs,
+                InMemorySaver(),
+                model=model(silent),
+            )
+            await AgentService(graph, self.repo, self.books, self.logs, self.settings).run(
+                str(self.cid)
+            )
+            self.assertEqual(self.repo.replies(self.cid), [])
+            self.assertEqual(self.repo.conversation(self.cid)["processed_seq"], seq)
+            self.assertFalse(self.repo.runnable())
+
+            user_seq = self.repo.receive(self.cid, "thanks", "好的，谢谢")["seq"]
+            graph = build_harness(
+                self.settings,
+                self.repo,
+                self.books,
+                self.logs,
+                InMemorySaver(),
+                model=model(
+                    tool_call(
+                        "CustomerReply",
+                        {"text": "", "send": False, "presentations": []},
+                        "silent-user",
+                    ),
+                    AIMessage(content="您可以先拍下，然后我发链接。"),
+                ),
+            )
+            await AgentService(graph, self.repo, self.books, self.logs, self.settings).run(
+                str(self.cid)
+            )
+            replies = self.repo.replies(self.cid)
+            self.assertEqual(replies, [])
+            self.assertEqual(self.repo.conversation(self.cid)["processed_seq"], user_seq)
+            self.assertFalse(self.repo.runnable())
+            self.assertTrue(any(row["event"] == "reply.withheld" for row in self.logs.events))
+            self.assertFalse(
+                any(
+                    row["event"] == "reply.validation_rejected"
+                    and row.get("reason") == "USER_REQUIRES_REPLY"
+                    for row in self.logs.events
+                )
+            )
+
+        self.run_async(scenario())
+
     def test_restart_recovers_paid_event_and_deleted_conversation_gets_no_notice(self):
         item, _ = self.confirmed()
         self.shopping.sync()
@@ -759,16 +871,18 @@ class FlowTests(PostgresTestCase):
 
         self.run_async(scenario())
 
-    def test_management_and_payment_http_are_authenticated_and_recoverable(self):
+    def test_web_conversation_management_is_authenticated_and_recoverable(self):
         settings = replace(self.settings, console_token="operator-only")
         app = create_app(settings, graph_factory=lambda *args: Mock(), books_override=self.books)
         with (
             patch.dict(os.environ, {"BOOKFINDER_BDPAN_ENABLED": "0"}),
             TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
         ):
-            url = "/api/conversations/" + str(self.cid)
-            self.assertEqual(client.delete(url).status_code, 401)
             headers = {"Authorization": "Bearer operator-only"}
+            row = client.post("/api/conversations", headers=headers).json()
+            self.assertEqual(row["channel"], "web")
+            url = "/api/conversations/" + row["id"]
+            self.assertEqual(client.delete(url).status_code, 401)
             uploaded = client.post(
                 url + "/images", content=media_tests.png(), headers=headers
             ).json()
@@ -791,8 +905,60 @@ class FlowTests(PostgresTestCase):
                 client.post(
                     url + "/checkouts/" + str(uuid4()) + "/simulate-payment", headers=headers
                 ).status_code,
-                409,
+                404,
             )
+
+    def test_web_shares_accepted_book_once_without_a_checkout(self):
+        self.repo = AgentRepository(self.pool, channel="web")
+        self.cid = self.repo.create()["id"]
+        item, fid = self.confirmed(accepted=False)
+
+        async def scenario():
+            m = model(
+                tool_call("CustomerReply", {"send": False}),
+                tool_call("CustomerReply", {"send": False}),
+                tool_call("CustomerReply", {"send": False}),
+            )
+            graph = build_harness(
+                self.settings,
+                self.repo,
+                self.books,
+                self.logs,
+                InMemorySaver(),
+                model=m,
+                web_chat=True,
+            )
+            service = AgentService(
+                graph,
+                self.repo,
+                self.books,
+                self.logs,
+                self.settings,
+                self.delivery,
+                web_chat=True,
+            )
+            await service.run(str(self.cid))
+            self.assertEqual(self.repo.replies(self.cid), [])
+            self.repo.query(
+                "UPDATE bookfinder.file_assets SET review_status='ACCEPTED' WHERE id=%s", (fid,)
+            )
+            # 模拟稍后验收完成；后台发现并唤醒会话，无须用户再发一条。
+            await service.check_results()
+            if task := service.active.get(str(self.cid)):
+                await task
+            self.assertEqual(len(self.repo.replies(self.cid)), 1)
+            self.assertIn("https://pan.baidu.com/s/", self.repo.replies(self.cid)[0]["content"])
+            self.assertEqual(self.repo.item(self.cid, item["id"])["web_share_revision"], 1)
+            self.repo.receive(self.cid, "thanks", "谢谢")
+            await service.run(str(self.cid))
+            self.assertEqual(len(self.repo.replies(self.cid)), 1)
+            self.assertEqual(self.repo.query("SELECT id FROM agent.checkouts"), [])
+            prompt = str(m._seen)
+            self.assertIn("你是网页里的找书助手", prompt)
+            self.assertNotIn("simulated_payment", prompt)
+            self.assertNotIn("https://pan.baidu.com", prompt)
+
+        self.run_async(scenario())
 
     @unittest.skipUnless(
         os.getenv("BOOKFINDER_LIVE_CUSTOMER_FLOW") == "1", "需显式启用真实客服模型验收"
