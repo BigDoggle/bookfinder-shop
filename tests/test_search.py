@@ -198,7 +198,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(requests), 1)
         self.assertNotIn("dummy-secret", repr(self.credentials()))
 
-    async def test_zlibrary_normalizes_results_without_session_or_links(self):
+    async def test_zlibrary_uses_source_page_without_session_or_download_links(self):
         def handle(request):
             if request.url.path.endswith("/login"):
                 return httpx.Response(
@@ -217,8 +217,16 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                             "title": "化工原理（第四版）上册",
                             "extension": "pdf",
                             "filesize": "1000",
+                            "href": "/book/abcDEF/real-book.html?token=internal-token#anchor",
                             "downloadLink": "https://hidden.example?token=secret",
-                        }
+                        },
+                        {
+                            "id": 8,
+                            "hash": "other",
+                            "title": "教材",
+                            "href": "https://other.example/book/8",
+                        },
+                        {"id": 9, "hash": "other", "title": "教材"},
                     ],
                 },
             )
@@ -232,9 +240,20 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         )
         result = await adapter.search(SearchQuery(title="化工原理"))
         serialized = result[0].model_dump_json()
-        for secret in ("private-key", "dummy-secret", "hidden.example", "downloadLink"):
+        for secret in (
+            "private-key",
+            "dummy-secret",
+            "hidden.example",
+            "downloadLink",
+            "internal-token",
+        ):
             self.assertNotIn(secret, serialized)
         self.assertEqual(result[0].source.resource_key, "zlibrary:7:pdf")
+        self.assertEqual(
+            result[0].public_links, ("https://library.example/book/abcDEF/real-book.html",)
+        )
+        self.assertEqual(result[1].public_links, ())
+        self.assertEqual(result[2].public_links, ())
 
     async def test_verification_page_not_misreported_as_network_or_empty(self):
         adapter = ZLibraryAdapter(

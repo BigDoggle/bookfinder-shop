@@ -2,7 +2,6 @@
 
 import asyncio
 import hashlib
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
@@ -10,6 +9,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 from pydantic import ValidationError
 
+from ..links import public_https_url
 from ..models import (
     BookfinderError,
     Candidate,
@@ -181,12 +181,14 @@ class ZLibraryAdapter:
                 metadata = catalog_metadata(row)
                 size = row.get("filesize")
                 record_id, record_hash = str(row["id"]), str(row["hash"])
-                # 只返回详情页地址，不请求短期下载 URL 或任何账号信息。
-                links = (
-                    (f"{self.credentials.origin}/book/{record_id}/{record_hash}",)
-                    if record_id.isdigit() and re.fullmatch(r"[A-Za-z0-9]{5,32}", record_hash)
-                    else ()
-                )
+                # 详情页标识与下载用 id/hash 不同，仅采用书源返回的同站 href。
+                href = row.get("href")
+                if isinstance(href, str) and href.startswith("/book/"):
+                    href = self.credentials.origin + href
+                page = public_https_url(href)
+                links = ()
+                if page and page.hostname == host and page.path.startswith("/book/"):
+                    links = (page._replace(query="", fragment="").geturl(),)
                 candidates.append(
                     Candidate(
                         metadata=metadata,
