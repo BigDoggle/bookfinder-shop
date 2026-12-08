@@ -27,7 +27,7 @@ from .prompts import SYSTEM_PROMPT, WEB_SYSTEM_PROMPT
 from .replies import CustomerReply
 from .shopping import checkout_views, payment_route
 from .telemetry import error_details
-from .tools import WEB_TOOLS, make_tools, public_item
+from .tools import WEB_TOOLS, make_tools, public_item, web_item
 
 WEB_ALLOWED = WEB_TOOLS | {"CustomerReply", "ls", "glob", "grep", "read_file"}
 
@@ -105,6 +105,9 @@ class DurableSummary(BudgetedSummary):
         items = await asyncio.to_thread(self.repository.items, ctx.cid)
         views = []
         for item in items[-20:]:
+            if self.web_chat:
+                views.append(web_item(item))
+                continue
             view = public_item(item)
             view["candidates"] = [
                 {"id": x["id"], "metadata": x["candidate"]["metadata"], "match": x["match"]}

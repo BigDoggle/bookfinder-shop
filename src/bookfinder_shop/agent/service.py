@@ -628,9 +628,6 @@ class AgentService:
                                 self.resolve_reply, cid, result, batch_kinds
                             )
                         except (ValueError, LookupError) as exc:
-                            if corrections >= 1:
-                                raise
-                            corrections += 1
                             reason = (
                                 str(exc)
                                 if isinstance(exc, ReplyPolicyError)
@@ -642,17 +639,20 @@ class AgentService:
                                 run_id=run_id,
                                 reason=reason,
                             )
+                            if corrections >= 1:
+                                raise
+                            corrections += 1
                             feedback = (
-                                (
-                                    "回复中有内部流程、交易引导、自拟链接或无效候选图片。"
-                                    "网页只提供免费找书。"
-                                    if self.web_chat
-                                    else "回复包含内部流程、未核验付款/链接，或候选图片引用无效。"
+                                "text 只写书名、版次、分册等书目信息，不写网址、占位符或图片。"
+                                "把 source_available 为 true 的候选编号填到 presentations，"
+                                "由系统附上真实来源。"
+                                if self.web_chat
+                                else (
+                                    "回复包含内部流程、未核验付款/链接，或候选图片引用无效。"
+                                    "对用户只能说找到、未找到、核对版本等真实业务事实；"
+                                    "不要自行输出网址或提取码。请核对当前版本，只选真正展示的候选、"
+                                    "已查看且属于它的图片。无法核对时用普通文字澄清。"
                                 )
-                                + "对用户只能说找到、未找到、核对版本等真实业务事实；"
-                                "即使客户追问，也不能说文件下载/上传/下好了。不要自行输出网址或提取码。"
-                                "请核对当前版本，只选真正展示的候选、已查看且属于它的图片。必要时重新查看；"
-                                "无法核对就用普通文字澄清，不能虚构图片。"
                             )
                             correction = {
                                 "messages": [

@@ -11,6 +11,7 @@ from langchain.tools import ToolRuntime, tool
 from pydantic import ValidationError
 
 from ..books.bdpan import DeliveryError
+from ..books.links import public_https_url
 from ..books.matching import match_book, normalized
 from ..books.models import BookfinderError, BookMetadata, Candidate, MatchStatus, SearchQuery
 from .context import RunContext
@@ -38,6 +39,26 @@ def public_item(item):
     if finder:
         view["finder"] = {"phase": finder.get("phase"), "revision": finder.get("revision")}
     return view
+
+
+def web_item(item):
+    """模型只看书目信息与来源是否可用，网址由发送层从原始候选取出。"""
+    return {
+        "id": str(item["id"]),
+        "expected": item["expected"],
+        "revision": item["revision"],
+        "candidates": [
+            {
+                "id": entry["id"],
+                "metadata": entry["candidate"]["metadata"],
+                "match": entry["match"],
+                "source_available": any(
+                    public_https_url(url) for url in entry["candidate"].get("public_links", ())
+                ),
+            }
+            for entry in public_item(item)["candidates"][:8]
+        ],
+    }
 
 
 _STOP_CODES = frozenset(
@@ -253,6 +274,8 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                 item_id_value,
                 rev,
             )
+            if web_chat:
+                return {"item": web_item(item), "search_status": [s.status for s in result.sources]}
             return {
                 "item": public_item(item),
                 "sources": [

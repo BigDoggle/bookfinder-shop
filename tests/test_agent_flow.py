@@ -1016,10 +1016,12 @@ class FlowTests(PostgresTestCase):
                 next(x.content for x in reversed(messages) if isinstance(x, ToolMessage))
             )
             item = result["item"]
+            self.assertTrue(item["candidates"][0]["source_available"])
+            self.assertNotIn(url, json.dumps(result))
             return tool_call(
                 "CustomerReply",
                 {
-                    "text": "找到《化工原理》的来源。",
+                    "text": "已找到《化工原理》，可前往来源页查看下载入口。",
                     "presentations": [
                         {
                             "item_id": item["id"],
