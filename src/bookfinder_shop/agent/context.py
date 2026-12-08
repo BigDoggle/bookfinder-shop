@@ -14,6 +14,8 @@ class RunContext:
     seen_seq: int = 0
     # main 吸收用户收件箱；finder 只相信已保存的事项版本。
     actor: str = "main"
+    finding_item_id: str | None = None
+    finding_revision: int | None = None
     model_calls: int = 0
     tool_calls: int = 0
     total_tokens: int = 0

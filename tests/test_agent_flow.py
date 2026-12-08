@@ -8,17 +8,19 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
 import test_agent_media as media_tests
 from fastapi.testclient import TestClient
+from langchain.tools import ToolRuntime
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from test_agent import model, tool_call
 from test_delivery import FakeBdpan
 from test_repository import PostgresTestCase
 
+from bookfinder_shop.agent.context import RunContext
 from bookfinder_shop.agent.finder import FindingReport, accept_report, sample_covers
 from bookfinder_shop.agent.harness import build_harness
 from bookfinder_shop.agent.reply_policy import ReplyPolicyError, validate_customer_text
@@ -28,11 +30,20 @@ from bookfinder_shop.agent.settings import Settings
 from bookfinder_shop.agent.shopping import ShoppingCoordinator
 from bookfinder_shop.agent.status import selection_status
 from bookfinder_shop.agent.telemetry import Telemetry
-from bookfinder_shop.agent.tools import file_continuation
+from bookfinder_shop.agent.tools import file_continuation, make_tools
 from bookfinder_shop.agent.web import create_app
 from bookfinder_shop.books.delivery import DeliveryService
 from bookfinder_shop.books.delivery_repository import DeliveryRepository
-from bookfinder_shop.books.models import PrepareResult, SourceRef
+from bookfinder_shop.books.models import (
+    BookMatch,
+    Candidate,
+    MatchStatus,
+    PrepareResult,
+    SearchHit,
+    SearchQuery,
+    SearchResult,
+    SourceRef,
+)
 from bookfinder_shop.books.storage import FileStore
 from bookfinder_shop.books.tools import BookTools
 
@@ -388,6 +399,63 @@ class FlowTests(PostgresTestCase):
 
         self.run_async(scenario())
         self.assertEqual(queued["finder"]["thread_id"], f"finder:{item['id']}")
+
+    def test_finder_search_refinement_keeps_user_requirements_and_can_resume(self):
+        async def scenario():
+            item, _, _ = self.review_job()
+            self.repo.queue_finder(self.cid, item["id"], item["revision"])
+            correct = Candidate.model_validate(item["candidates"][0]["candidate"])
+            wrong = correct.model_copy(
+                update={
+                    "metadata": correct.metadata.model_copy(update={"volumes": ("下册",)}),
+                    "source": correct.source.model_copy(update={"record_id": "other-volume"}),
+                }
+            )
+            ambiguous = BookMatch(status=MatchStatus.MATCH)
+            broader = SearchQuery(title=correct.metadata.title, limit=8)
+            lookup = AsyncMock(
+                return_value=SearchResult(
+                    sources=(),
+                    candidates=tuple(
+                        SearchHit(candidate=c, match=ambiguous) for c in (wrong, correct)
+                    ),
+                )
+            )
+            ctx = RunContext.create(self.cid, "finder-refinement", self.settings)
+            ctx.actor = "finder"
+            ctx.finding_item_id = str(item["id"])
+            ctx.finding_revision = item["revision"]
+            runtime = ToolRuntime(
+                state={},
+                context=ctx,
+                config={},
+                stream_writer=Mock(),
+                tool_call_id="search",
+                store=None,
+            )
+            with patch.object(self.books, "search_books", lookup):
+                search = next(
+                    t
+                    for t in make_tools(self.repo, self.books, self.logs)
+                    if t.name == "search_books"
+                )
+                result = await search.coroutine(query=broader, runtime=runtime)
+            lookup.assert_awaited_once_with(broader)
+            self.assertEqual(result["item"]["expected"], item["expected"])
+            self.assertEqual(
+                [c["candidate"]["source"]["record_id"] for c in result["item"]["candidates"]],
+                [correct.source.record_id],
+            )
+            self.assertEqual(len(self.repo.items(self.cid)), 1)
+            saved = self.repo.item(self.cid, item["id"])
+            self.assertEqual(saved["revision"], saved["finder"]["revision"])
+            self.repo.claim_finder(saved["id"], saved["finder"]["epoch"], ["pending"], "running")
+            self.repo.complete_finder(saved["id"], saved["finder"]["epoch"], "waiting_file", True)
+            service = AgentService(None, self.repo, self.books, self.logs, self.settings)
+            await service.check_item(self.repo.item(self.cid, item["id"]))
+            self.assertEqual(self.repo.item(self.cid, item["id"])["finder"]["phase"], "resume")
+
+        self.run_async(scenario())
 
     def test_finder_sample_records_content_review_before_waking_main(self):
         from bookfinder_shop.agent.media import MediaStore

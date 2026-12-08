@@ -445,6 +445,8 @@ class AgentService:
                 files.append({"candidate_id": selection["candidate_id"], **status})
         ctx = RunContext.create(item["conversation_id"], uuid4().hex, self.settings)
         ctx.actor = "finder"
+        ctx.finding_item_id = str(item["id"])
+        ctx.finding_revision = item["revision"]
         ctx.seen_seq = await asyncio.to_thread(self.repo.latest, item["conversation_id"])
         content = correction if correction is not None else finder_message(item, mode, files)
         result = await asyncio.wait_for(

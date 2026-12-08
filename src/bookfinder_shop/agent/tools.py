@@ -107,6 +107,14 @@ def file_continuation(results, *, actor):
     return {"action": action, "message": message}
 
 
+def expected_part(expected, metadata):
+    # 多册需求可分别准备，每个候选只覆盖自己的分册。
+    volumes = metadata.volumes
+    if volumes and (not expected.volumes or set(volumes) <= set(expected.volumes)):
+        return expected.model_copy(update={"volumes": volumes})
+    return expected
+
+
 def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_chat=False):
     async def invoke(runtime, name, action):
         ctx = runtime.context
@@ -181,14 +189,28 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
         item_id: str | None = None,
         revision: int | None = None,
     ) -> dict:
-        """按书名/ISBN、edition、volumes、format搜索。修改已有事项必须传其item_id和revision。"""
+        """按书名/ISBN、edition、volumes、format搜索。子任务的检索词可调整，已保存的需求保持原样。"""
 
         async def execute(ctx):
             q = query.model_copy(update={"limit": min(query.limit, 8)})
             expected = BookMetadata.model_validate(q.model_dump(exclude={"limit"})).model_dump(
                 mode="json"
             )
-            if item_id:
+            if ctx.actor == "finder":
+                if (
+                    not ctx.finding_item_id
+                    or (item_id is not None and item_id != ctx.finding_item_id)
+                    or (revision is not None and revision != ctx.finding_revision)
+                ):
+                    raise ValueError("finding_scope")
+                item_id_value, rev = UUID(ctx.finding_item_id), ctx.finding_revision
+                current = await asyncio.to_thread(repository.item, ctx.cid, item_id_value)
+                if current["revision"] != rev or current["cancelled"]:
+                    raise ValueError("stale")
+                # 放宽搜索词只影响查书源，不重写需求或改变等待中的任务版本。
+                expected = current["expected"]
+            elif item_id:
+                item_id_value, rev = UUID(item_id), revision
                 current = await asyncio.to_thread(repository.item, ctx.cid, UUID(item_id))
                 if current["revision"] != revision:
                     raise ValueError("stale")
@@ -203,14 +225,19 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                 else:
                     item_id_value, rev = None, None
             result = await books.search_books(q)
+            requested = BookMetadata.model_validate(expected)
             candidates = []
             for hit in result.candidates[:8]:
                 raw = hit.candidate.model_dump(mode="json")
+                match = hit.match
+                if ctx.actor == "finder":
+                    metadata = hit.candidate.metadata
+                    match = match_book(metadata, expected_part(requested, metadata))
                 candidates.append(
                     {
                         "id": str(uuid5(UUID(str(ctx.cid)), json.dumps(raw, sort_keys=True))),
                         "candidate": raw,
-                        "match": hit.match.model_dump(mode="json"),
+                        "match": match.model_dump(mode="json"),
                     }
                 )
             op = (
@@ -223,8 +250,8 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                 op,
                 expected,
                 candidates,
-                UUID(item_id) if item_id else item_id_value,
-                revision if item_id else rev,
+                item_id_value,
+                rev,
             )
             return {
                 "item": public_item(item),
@@ -271,16 +298,7 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                 raise ValueError("candidate")
             candidate = Candidate.model_validate(entry["candidate"])
             expected = BookMetadata.model_validate(item["expected"])
-            # 上下册候选逐册核对，不要求单个 PDF 同时包含全部分册。
-            requested = set(expected.volumes)
-            actual = set(candidate.metadata.volumes)
-            part = expected.model_copy(
-                update={
-                    "volumes": candidate.metadata.volumes
-                    if actual and (not requested or actual <= requested)
-                    else expected.volumes
-                }
-            )
+            part = expected_part(expected, candidate.metadata)
             match = match_book(candidate.metadata, part)
             confirmation = None
             if confirmation_seq is not None:

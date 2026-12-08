@@ -20,7 +20,7 @@ from .media import MAX_MODEL_IMAGES, MediaStore
 from .tools import make_tools
 
 FINDER_PROMPT = """你只负责一个找书事项，不接触客户，不写客服话术。
-输入是已保存的要求。未知作者或版次保持为空，不要补成确定事实。
+输入是已保存的要求。可以调整搜索词，候选仍须满足原要求。未知作者或版次保持为空。
 明确匹配时搜索并安排准备，然后返回 waiting_file。
 prepare_book 只安排后台任务。continuation.action=wait_for_file 时，用 FindingReport 提交
 waiting_file 并结束本次执行，不在本次运行中等待下载完成，也不循环调用 get_download。
