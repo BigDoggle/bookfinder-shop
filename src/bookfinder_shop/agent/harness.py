@@ -14,6 +14,7 @@ from deepagents import (
 )
 from deepagents.backends import StateBackend
 from deepagents.graph import DeepAgentState
+from deepagents.middleware.patch_tool_calls import PatchToolCallsMiddleware
 from langchain.agents.middleware import AgentMiddleware, hook_config
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import HumanMessage, RemoveMessage, SystemMessage, ToolMessage
@@ -95,6 +96,7 @@ class DurableSummary(BudgetedSummary):
     """替换同名官方中间件；归档失败不得继续采用有损摘要。"""
 
     web_chat = False
+    patch_tool_calls = PatchToolCallsMiddleware()
 
     @property
     def name(self):
@@ -102,6 +104,12 @@ class DurableSummary(BudgetedSummary):
 
     async def awrap_model_call(self, request, handler):
         ctx = request.runtime.context
+        # 从旧检查点直接恢复到模型节点时，框架的 before_agent 钩子可能已执行过。
+        patched = self.patch_tool_calls.before_agent(
+            {"messages": request.messages}, request.runtime
+        )
+        if patched:
+            request = request.override(messages=patched["messages"][1:])
         items = await asyncio.to_thread(self.repository.items, ctx.cid)
         views = []
         for item in items[-20:]:
@@ -257,11 +265,14 @@ class ConversationMiddleware(AgentMiddleware):
         self.image_limit = image_limit
         self.allowed = allowed
 
+    @hook_config(can_jump_to=["end"])
     async def abefore_model(self, state, runtime):
         ctx = runtime.context
-        if (await asyncio.to_thread(self.repository.conversation, ctx.cid))["paused"]:
+        conversation = await asyncio.to_thread(self.repository.conversation, ctx.cid)
+        if conversation["paused"]:
             raise RuntimeError("CONVERSATION_PAUSED")
-        cursor = state.get("consumed_seq", 0)
+        # 会话已提交的回复进度是重建检查点时的下限，避免旧消息被当成新输入。
+        cursor = max(state.get("consumed_seq", 0), conversation["processed_seq"])
         pending = await asyncio.to_thread(self.repository.pending, ctx.cid, cursor)
         ctx.seen_seq = pending[-1]["seq"] if pending else cursor
         if not pending:
@@ -273,6 +284,22 @@ class ConversationMiddleware(AgentMiddleware):
             count=len(pending),
             through_seq=ctx.seen_seq,
         )
+        # 已取消或修改的任务结果可能仍在收件箱中，消费序号照常推进。
+        accepted = []
+        for row in pending:
+            if row["kind"] == "result" and row["external_id"].startswith("lookup:"):
+                current = await asyncio.to_thread(
+                    self.repository.lookup_event_current, ctx.cid, row["external_id"]
+                )
+                if not current:
+                    continue
+            accepted.append(row)
+        if not accepted:
+            return {
+                "consumed_seq": ctx.seen_seq,
+                "structured_response": {"send": False},
+                "jump_to": "end",
+            }
         messages = [
             HumanMessage(
                 content=(
@@ -294,7 +321,7 @@ class ConversationMiddleware(AgentMiddleware):
                     "media_ids": x.get("media_ids", []),
                 },
             )
-            for x in pending
+            for x in accepted
         ]
         return {"messages": messages, "consumed_seq": ctx.seen_seq}
 
@@ -302,10 +329,17 @@ class ConversationMiddleware(AgentMiddleware):
     async def aafter_model(self, state, runtime):
         ctx = runtime.context
         if await asyncio.to_thread(self.repository.latest, ctx.cid) > state.get("consumed_seq", 0):
-            # 这次生成只基于旧输入，尚未执行其工具；删除并在下一模型边界吸收新消息。
-            last = state["messages"][-1]
+            # 结构化回复会随 AI 消息附带 ToolMessage，整组移除才不会留下半个工具回合。
+            messages = state["messages"]
+            start = len(messages) - 1
+            while start > 0 and isinstance(messages[start], ToolMessage):
+                start -= 1
             self.telemetry.emit("model.superseded", conversation_id=ctx.cid, run_id=ctx.run_id)
-            return {"messages": [RemoveMessage(id=last.id)], "jump_to": "model"}
+            return {
+                "messages": [RemoveMessage(id=message.id) for message in messages[start:]],
+                "structured_response": None,
+                "jump_to": "model",
+            }
         return None
 
     async def awrap_model_call(self, request, handler):

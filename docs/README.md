@@ -2,9 +2,9 @@
 
 | 文档 | 用途 |
 | --- | --- |
-| [产品需求](product/prd.md) | 网页聊天、找书和文件分享的整体范围 |
+| [产品需求](product/prd.md) | 网页聊天、找书和来源链接的整体范围 |
 | [找书模块设计](design/book-finding.md) | Agent 与工具的职责、下载恢复与文件复用、字段说明和并发规则 |
-| [Agent 模块设计](design/agent-design.md) | 已确认的 Deep Agents Harness、DeepSeek 配置、Memory、工具、追加输入、通知和落库边界；当前实现见开发说明 |
+| [Agent 模块设计](design/agent-design.md) | Router、Worker、任务状态、结果回传和会话记忆 |
 | [异步子 Agent 验证](research/async-subagents-validation.md) | 独立上下文、后台通知、并行、更新与取消的官方运行机制实测及接入限制 |
 | [记忆评测复核](research/agent-memory-evaluation.md) | 摘要可见与归档回查的样例前提、真实模型输入输出、判分边界及未通过原因 |
 | [淘宝客服接入调研](research/taobao-integration.md) | 官方能力、14 个 GitHub 候选与通道 SDK，以及 Linux 无桌面和 Windows 云端无人值守路线 |

@@ -24,6 +24,7 @@ from ..cli import search_service
 from .alerts import FeishuAlerter
 from .auth import load_visitor_secret, session_visitor, set_session, visitor_cookie_name
 from .harness import build_harness
+from .lookup import build_lookup_worker
 from .media import MAX_UPLOAD, MediaError, MediaStore
 from .repository import AgentRepository
 from .service import AgentService
@@ -56,7 +57,13 @@ def conversation_card(row):
     return {key: row[key] for key in ("id", "title", "paused", "channel")}
 
 
-def create_app(settings=None, *, graph_factory=build_harness, books_override=None):
+def create_app(
+    settings=None,
+    *,
+    graph_factory=build_harness,
+    books_override=None,
+    lookup_factory=build_lookup_worker,
+):
     @asynccontextmanager
     async def lifespan(app):
         config = settings or Settings.from_env()
@@ -73,7 +80,11 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
 
             for name in ("httpx", "httpcore", "openai", "psycopg.pool"):
                 logging.getLogger(name).setLevel(logging.CRITICAL)
-            with ConnectionPool(config.database_url, min_size=1, max_size=12, timeout=10) as pool:
+            # 每个 Router 和 Worker 运行持有独立锁连接，留出连接处理短事务。
+            pool_size = max(12, config.concurrency * 2 + 4)
+            with ConnectionPool(
+                config.database_url, min_size=1, max_size=pool_size, timeout=10
+            ) as pool:
                 await asyncio.to_thread(pool.wait, 10)
                 repo = AgentRepository(pool, channel="web")
                 await asyncio.to_thread(repo.initialize)
@@ -130,6 +141,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                         telemetry,
                         config,
                         web_chat=True,
+                        lookup_graph=lookup_factory(config, repo, books, telemetry, saver),
                     )
                     app.state.settings, app.state.repo = config, repo
                     app.state.telemetry, app.state.service = telemetry, service
@@ -282,9 +294,10 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
             conversation = await asyncio.to_thread(repo.conversation, cid)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
-        messages, replies = await asyncio.gather(
+        messages, replies, lookup_pending = await asyncio.gather(
             asyncio.to_thread(repo.history, cid),
             asyncio.to_thread(repo.replies, cid),
+            asyncio.to_thread(repo.lookup_pending, cid),
         )
         return {
             "conversation": {
@@ -298,7 +311,8 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
             "replies": [
                 {key: reply[key] for key in ("input_seq", "content", "images")} for reply in replies
             ],
-            "running": str(cid) in request.app.state.service.active,
+            "running": str(cid) in request.app.state.service.active
+            or (lookup_pending and not conversation["paused"]),
         }
 
     @app.post("/api/conversations/{cid}/messages")

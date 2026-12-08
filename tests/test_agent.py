@@ -247,7 +247,10 @@ class AgentDatabaseTests(PostgresTestCase):
     def test_running_model_absorbs_followup_and_drops_old_answer(self):
         async def scenario():
             self.repo.receive(self.cid, "one", "找第四版")
-            m = model(AIMessage(content="第四版有的"), AIMessage(content="好的，按第五版找。"))
+            m = model(
+                tool_call("CustomerReply", {"text": "第四版有的"}, "old-reply"),
+                AIMessage(content="好的，按第五版找。"),
+            )
             m._entered, m._release = asyncio.Event(), asyncio.Event()
             g = self.graph(m)
             task = asyncio.create_task(
@@ -262,7 +265,10 @@ class AgentDatabaseTests(PostgresTestCase):
             m._release.set()
             result = await asyncio.wait_for(task, 10)
             self.assertEqual(result["structured_response"]["text"], "好的，按第五版找。")
-            self.assertNotIn("第四版有的", [x.content for x in result["messages"]])
+            # 第二次模型调用不得收到已撤回回复的工具调用或工具结果。
+            for message in m._seen[-1]:
+                self.assertNotEqual(getattr(message, "tool_call_id", None), "old-reply")
+                self.assertNotIn("old-reply", [x["id"] for x in getattr(message, "tool_calls", ())])
             self.assertTrue(any("第五版" in x.text for x in m._seen[-1]))
             self.assertEqual(result["consumed_seq"], self.repo.latest(self.cid))
 

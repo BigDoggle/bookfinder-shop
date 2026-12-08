@@ -1,5 +1,7 @@
 """会话业务记录；短事务不跨模型或书库网络请求。"""
 
+import hashlib
+import json
 from importlib.resources import files
 from uuid import UUID, uuid4, uuid5
 
@@ -172,6 +174,167 @@ class AgentRepository:
         if not row:
             raise LookupError("事项不属于当前会话")
         return row
+
+    @staticmethod
+    def _lock_lookup_conversation(cur, cid, *, active=True):
+        row = cur.execute(
+            "SELECT paused,deleted_at FROM agent.conversations WHERE id=%s "
+            "AND channel='web' AND account_id IS NOT NULL FOR UPDATE",
+            (cid,),
+        ).fetchone()
+        return bool(row and not row["deleted_at"] and (not active or not row["paused"]))
+
+    def change_lookup(
+        self, cid, seen_seq, *, instruction=None, image_ids=None, iid=None, revision=None
+    ):
+        """串行核对访客输入、任务归属并排队；未提交新说明时取消指定任务。"""
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            if not self._lock_lookup_conversation(cur, cid):
+                raise LookupError("会话已暂停或不存在")
+            if cur.execute(
+                "SELECT 1 FROM agent.inbox WHERE conversation_id=%s AND kind='user' "
+                "AND seq>%s LIMIT 1",
+                (cid, seen_seq),
+            ).fetchone():
+                raise ValueError("NEW_INPUT_PENDING")
+            item = None
+            if iid:
+                item = cur.execute(
+                    "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s "
+                    "AND finder->>'kind'='book_lookup' AND NOT cancelled FOR UPDATE",
+                    (iid, cid),
+                ).fetchone()
+                if not item or item["revision"] != revision:
+                    raise ValueError("LOOKUP_STALE")
+            if instruction is None:
+                if not item:
+                    raise ValueError("取消必须指定当前任务")
+                return cur.execute(
+                    "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"
+                    "updated_at=now() WHERE id=%s RETURNING *",
+                    (iid,),
+                ).fetchone()
+
+            if image_ids is None:
+                references = item["finder"]["image_ids"] if item else []
+            else:
+                references = list(dict.fromkeys(str(mid) for mid in image_ids))
+            if len(references) > 4 or (
+                references
+                and cur.execute(
+                    "SELECT count(DISTINCT m.id) AS n FROM agent.media m "
+                    "JOIN agent.inbox i ON i.conversation_id=m.conversation_id "
+                    "AND i.media_ids ? m.id::text WHERE m.conversation_id=%s "
+                    "AND m.kind='upload' AND i.kind='user' AND i.seq<=%s AND m.id=ANY(%s)",
+                    (cid, seen_seq, [UUID(mid) for mid in references]),
+                ).fetchone()["n"]
+                != len(references)
+            ):
+                raise ValueError("图片须出现在当前对话已接收的用户消息中")
+            if (
+                item
+                and item["finder"].get("instruction") == instruction
+                and item["finder"]["image_ids"] == references
+                and item["finder"].get("status") != "unavailable"
+            ):
+                return item
+            task = {
+                "kind": "book_lookup",
+                "phase": "pending",
+                "image_ids": references,
+                "instruction": instruction,
+            }
+            if item:
+                return cur.execute(
+                    "UPDATE agent.items SET expected='{}',finder=%s,candidates='[]',"
+                    "waiting=true,revision=revision+1,updated_at=now() WHERE id=%s RETURNING *",
+                    (Jsonb(task), iid),
+                ).fetchone()
+            existing = cur.execute(
+                "SELECT * FROM agent.items WHERE conversation_id=%s AND NOT cancelled "
+                "AND finder->>'kind'='book_lookup' AND finder->>'instruction'=%s "
+                "AND finder->'image_ids'=%s "
+                "ORDER BY updated_at DESC LIMIT 1",
+                (cid, instruction, Jsonb(references)),
+            ).fetchone()
+            if existing:
+                return existing
+            digest = hashlib.sha256(json.dumps([instruction, references]).encode())
+            operation = f"lookup:{seen_seq}:{digest.hexdigest()}"
+            return cur.execute(
+                "INSERT INTO agent.items(id,conversation_id,operation_id,expected,finder) "
+                "VALUES (%s,%s,%s,'{}',%s) ON CONFLICT(conversation_id,operation_id) "
+                "DO UPDATE SET operation_id=excluded.operation_id RETURNING *",
+                (uuid5(UUID(str(cid)), operation), cid, operation, Jsonb(task)),
+            ).fetchone()
+
+    def due_lookups(self):
+        return self.query(
+            "SELECT i.id,i.conversation_id FROM agent.items i "
+            "JOIN agent.conversations c ON c.id=i.conversation_id "
+            "WHERE c.channel='web' AND c.account_id IS NOT NULL AND NOT c.paused "
+            "AND c.deleted_at IS NULL AND NOT i.cancelled AND i.finder->>'kind'='book_lookup' "
+            "AND i.finder->>'phase' IN ('pending','running') ORDER BY i.updated_at LIMIT 50"
+        )
+
+    def lookup_pending(self, cid):
+        return bool(
+            self.query(
+                "SELECT 1 FROM agent.items WHERE conversation_id=%s AND NOT cancelled "
+                "AND finder->>'kind'='book_lookup' "
+                "AND finder->>'phase' IN ('pending','running') LIMIT 1",
+                (cid,),
+                one=True,
+            )
+        )
+
+    def claim_lookup(self, cid, iid, claim):
+        # 调用者持有任务级 advisory lock。running 可在原连接退出后接手。
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            if not self._lock_lookup_conversation(cur, cid):
+                return None
+            return cur.execute(
+                "UPDATE agent.items SET finder=finder || %s "
+                "WHERE id=%s AND conversation_id=%s AND NOT cancelled "
+                "AND finder->>'kind'='book_lookup' AND finder->>'phase' IN ('pending','running') "
+                "RETURNING *",
+                (Jsonb({"phase": "running", "claim": claim}), iid, cid),
+            ).fetchone()
+
+    def report_lookup(self, cid, iid, revision, claim, report, candidates):
+        """保存已核验结果并可靠唤醒 Router，旧执行不能污染新版本。"""
+        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+            if not self._lock_lookup_conversation(cur, cid, active=False):
+                return None
+            if not cur.execute(
+                "UPDATE agent.items SET finder=finder || %s,candidates=%s,"
+                "waiting=false,updated_at=now() WHERE id=%s AND conversation_id=%s "
+                "AND revision=%s AND NOT cancelled AND finder->>'kind'='book_lookup' "
+                "AND finder->>'phase'='running' AND finder->>'claim'=%s RETURNING id",
+                (
+                    Jsonb({"phase": "reported", **report}),
+                    Jsonb(candidates),
+                    iid,
+                    cid,
+                    revision,
+                    claim,
+                ),
+            ).fetchone():
+                return None
+            event = {"item_id": str(iid), "revision": revision, **report}
+            return cur.execute(
+                "INSERT INTO agent.inbox(conversation_id,external_id,kind,content) "
+                "VALUES (%s,%s,'result',%s) ON CONFLICT DO NOTHING RETURNING seq",
+                (cid, f"lookup:{iid}:{revision}", json.dumps(event, ensure_ascii=False)),
+            ).fetchone()
+
+    def lookup_event_current(self, cid, external_id):
+        try:
+            _, iid, revision = external_id.split(":")
+            item = self.item(cid, UUID(iid))
+            return not item["cancelled"] and item["revision"] == int(revision)
+        except (LookupError, ValueError):
+            return False
 
     def save_search(self, cid, op, expected, candidates, iid=None, revision=None):
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -352,6 +515,18 @@ class AgentRepository:
             ).fetchone()["seq"]
             if not row or row["paused"] or row["deleted_at"] or latest > seq:
                 return False
+            if row["channel"] == "web":
+                for ref in candidates:
+                    iid, revision, candidate = ref.split(":")
+                    item = cur.execute(
+                        "SELECT candidates FROM agent.items WHERE id=%s AND conversation_id=%s "
+                        "AND revision=%s AND NOT cancelled FOR UPDATE",
+                        (iid, cid, int(revision)),
+                    ).fetchone()
+                    if not item or not any(
+                        entry["id"] == candidate for entry in item["candidates"]
+                    ):
+                        return False
             for checkout_id in checkout_ids:
                 checkout = cur.execute(
                     "SELECT * FROM agent.checkouts WHERE id=%s AND conversation_id=%s FOR UPDATE",

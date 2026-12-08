@@ -4,11 +4,12 @@ import asyncio
 import hashlib
 import json
 import time
+from typing import Annotated
 from uuid import UUID, uuid5
 
 import portalocker
 from langchain.tools import ToolRuntime, tool
-from pydantic import ValidationError
+from pydantic import Field, StringConstraints, ValidationError
 
 from ..books.bdpan import DeliveryError
 from ..books.links import public_https_url
@@ -41,12 +42,44 @@ def public_item(item):
     return view
 
 
+def lookup_instruction(item):
+    task = item["finder"]
+    if "instruction" in task:
+        return task["instruction"]
+    # 旧网页任务仍可恢复；历史字段只作为线索交给 Worker 重新理解。
+    labels = {
+        "title": "书名",
+        "authors": "作者线索",
+        "institution": "机构线索",
+        "edition": "版次",
+        "language": "语言",
+        "volumes": "分册",
+        "isbns": "ISBN",
+        "format": "格式",
+    }
+    lines = []
+    for field, label in labels.items():
+        value = item["expected"].get(field)
+        if value:
+            lines.append(f"{label} {'、'.join(value) if isinstance(value, list) else value}")
+    if task.get("hint"):
+        lines.append(task["hint"])
+    return "请按旧任务线索找书。" + "；".join(lines)
+
+
 def web_item(item):
     """模型只看书目信息与来源是否可用，网址由发送层从原始候选取出。"""
+    task = item.get("finder") or {}
+    status = instruction = None
+    if task.get("kind") == "book_lookup":
+        status = "cancelled" if item["cancelled"] else task.get("status", task["phase"])
+        instruction = lookup_instruction(item)
     return {
         "id": str(item["id"]),
-        "expected": item["expected"],
+        "instruction": instruction,
         "revision": item["revision"],
+        "status": status,
+        "question": task.get("question") if status == "need_input" else None,
         "candidates": [
             {
                 "id": entry["id"],
@@ -64,7 +97,9 @@ def web_item(item):
 _STOP_CODES = frozenset(
     {"AUTH_REQUIRED", "VERIFICATION_REQUIRED", "DOWNLOAD_QUOTA", "BUDGET_EXHAUSTED"}
 )
-WEB_TOOLS = frozenset({"search_books", "view_images"})
+WEB_TOOLS = frozenset(
+    {"submit_book_lookup", "cancel_book_lookup", "get_book_lookup", "view_images"}
+)
 
 
 def tool_failure(code, exc, retryable):
@@ -132,6 +167,15 @@ def expected_part(expected, metadata):
     if volumes and (not expected.volumes or set(volumes) <= set(expected.volumes)):
         return expected.model_copy(update={"volumes": volumes})
     return expected
+
+
+def search_entry(cid, candidate, match):
+    raw = candidate.model_dump(mode="json")
+    return {
+        "id": str(uuid5(UUID(str(cid)), json.dumps(raw, sort_keys=True))),
+        "candidate": raw,
+        "match": match.model_dump(mode="json"),
+    }
 
 
 def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_chat=False):
@@ -249,18 +293,11 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
             requested = BookMetadata.model_validate(expected)
             candidates = []
             for hit in result.candidates[:8]:
-                raw = hit.candidate.model_dump(mode="json")
                 match = hit.match
                 if ctx.actor == "finder":
                     metadata = hit.candidate.metadata
                     match = match_book(metadata, expected_part(requested, metadata))
-                candidates.append(
-                    {
-                        "id": str(uuid5(UUID(str(ctx.cid)), json.dumps(raw, sort_keys=True))),
-                        "candidate": raw,
-                        "match": match.model_dump(mode="json"),
-                    }
-                )
+                candidates.append(search_entry(ctx.cid, hit.candidate, match))
             op = (
                 f"{ctx.seen_seq}:"
                 + hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()
@@ -274,8 +311,6 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                 item_id_value,
                 rev,
             )
-            if web_chat:
-                return {"item": web_item(item), "search_status": [s.status for s in result.sources]}
             return {
                 "item": public_item(item),
                 "sources": [
@@ -516,6 +551,63 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
             return {"images": images}
 
         return await invoke(runtime, "view_images", execute)
+
+    @tool
+    async def submit_book_lookup(
+        runtime: ToolRuntime[RunContext],
+        instruction: Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1200)
+        ],
+        image_ids: Annotated[list[UUID] | None, Field(max_length=4)] = None,
+        item_id: UUID | None = None,
+        revision: int | None = None,
+    ) -> dict:
+        """用自然语言分派一项找书任务。更新同一项须传 item_id、revision 和完整任务说明。
+
+        instruction 可引用或概括用户的描述，保留书目线索、偏好和未确定的信息。
+        用户发封面时填相关 image_ids，更新时省略则保留原图，传空列表则移除原图。
+        查找中无需反复查询，后台会把结果送到本对话。明确请求重试不可用任务时传当前编号及版本。
+        """
+
+        async def execute(ctx):
+            if (item_id is None) != (revision is None):
+                raise ValueError("更新必须提供任务编号与版本")
+            item = await asyncio.to_thread(
+                repository.change_lookup,
+                ctx.cid,
+                ctx.seen_seq,
+                instruction=instruction,
+                image_ids=image_ids,
+                iid=item_id,
+                revision=revision,
+            )
+            return {"item": web_item(item)}
+
+        return await invoke(runtime, "submit_book_lookup", execute)
+
+    @tool
+    async def cancel_book_lookup(
+        item_id: UUID, revision: int, runtime: ToolRuntime[RunContext]
+    ) -> dict:
+        """取消用户明确不再需要的找书任务。多项任务之间有歧义时先向用户确认。"""
+
+        async def execute(ctx):
+            item = await asyncio.to_thread(
+                repository.change_lookup, ctx.cid, ctx.seen_seq, iid=item_id, revision=revision
+            )
+            return {"item": web_item(item)}
+
+        return await invoke(runtime, "cancel_book_lookup", execute)
+
+    @tool
+    async def get_book_lookup(item_id: UUID, runtime: ToolRuntime[RunContext]) -> dict:
+        """用户询问指定书的进展时查询该任务。等待结果时无需主动轮询。"""
+
+        async def execute(ctx):
+            item = await asyncio.to_thread(repository.item, ctx.cid, item_id)
+            return {"item": web_item(item)}
+
+        return await invoke(runtime, "get_book_lookup", execute)
 
     @tool
     async def delegate_finding(
@@ -768,7 +860,7 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
         return await invoke(runtime, "resolve_service_issue", execute)
 
     if web_chat:
-        return [search_books, view_images]
+        return [submit_book_lookup, cancel_book_lookup, get_book_lookup, view_images]
 
     return [
         stop_finding,

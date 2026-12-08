@@ -82,6 +82,9 @@ CREATE INDEX IF NOT EXISTS items_conversation ON agent.items(conversation_id);
 ALTER TABLE agent.items ADD COLUMN IF NOT EXISTS waiting boolean NOT NULL DEFAULT true;
 -- 找书子任务的 thread、阶段和代次；不复制下载进度。
 ALTER TABLE agent.items ADD COLUMN IF NOT EXISTS finder jsonb;
+CREATE INDEX IF NOT EXISTS items_lookup_due ON agent.items(updated_at)
+    WHERE finder->>'kind'='book_lookup' AND NOT cancelled
+    AND finder->>'phase' IN ('pending','running');
 CREATE TABLE IF NOT EXISTS agent.outbox (
     id uuid PRIMARY KEY,
     conversation_id uuid NOT NULL REFERENCES agent.conversations(id),

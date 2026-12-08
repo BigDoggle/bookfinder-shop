@@ -15,6 +15,7 @@ from ..books.models import BookfinderError, BookMetadata
 from ..books.review import ReviewService
 from .finder import FindingReport, accept_report, finder_message, sample_covers
 from .harness import RunContext
+from .lookup import LookupWorker
 from .media import MediaError, MediaStore
 from .replies import CustomerReply
 from .reply_policy import PAYMENT_CLAIM, PRICE_CLAIM, ReplyPolicyError, validate_customer_text
@@ -36,6 +37,7 @@ class AgentService:
         finder_graph=None,
         *,
         web_chat=False,
+        lookup_graph=None,
     ):
         self.graph, self.repo, self.books = graph, repository, books
         self.telemetry, self.settings = telemetry, settings
@@ -47,6 +49,9 @@ class AgentService:
         self.closed = asyncio.Event()
         self.media = MediaStore(settings.storage_root, repository)
         self.web_chat = web_chat
+        self.lookup_worker = (
+            LookupWorker(lookup_graph, repository, telemetry, settings) if lookup_graph else None
+        )
         self.shopping = (
             None
             if web_chat
@@ -217,8 +222,7 @@ class AgentService:
             try:
                 for row in await asyncio.to_thread(self.repo.runnable):
                     self.wake(row["id"])
-                if not self.web_chat:
-                    await self.dispatch_finders()
+                await self.dispatch_finders()
                 if not self.web_chat and time.monotonic() >= next_check:
                     await self.check_results()
                     if self.shopping and (self.shopping_task is None or self.shopping_task.done()):
@@ -229,10 +233,11 @@ class AgentService:
             await asyncio.sleep(0.5)
 
     async def dispatch_finders(self):
-        if self.finder_graph is None or self.closed.is_set():
+        if not (self.lookup_worker or self.finder_graph) or self.closed.is_set():
             return
         try:
-            rows = await asyncio.to_thread(self.repo.due_finders)
+            due = self.repo.due_lookups if self.lookup_worker else self.repo.due_finders
+            rows = await asyncio.to_thread(due)
         except Exception as exc:
             self.telemetry.emit("finder.dispatch_failed", level="ERROR", **error_details(exc))
             return
@@ -242,7 +247,8 @@ class AgentService:
             iid = str(item["id"])
             if iid in self.active_finders:
                 continue
-            task = asyncio.create_task(self.run_finder(item), name="finder-" + iid)
+            run = self.run_lookup if self.lookup_worker else self.run_finder
+            task = asyncio.create_task(run(item), name="finder-" + iid)
             self.active_finders[iid] = task
 
             def finished(done, key=iid):
@@ -256,6 +262,11 @@ class AgentService:
                     )
 
             task.add_done_callback(finished)
+
+    async def run_lookup(self, item):
+        cid, iid = item["conversation_id"], item["id"]
+        if await self.lookup_worker.run(cid, iid):
+            self.wake(cid)
 
     async def run_finder(self, item):
         async with self.finder_limit:

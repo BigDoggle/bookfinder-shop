@@ -395,7 +395,7 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_real_graph_checkpoints_archive_and_recovers_next_turn(self):
         # 真实工具 schema、StateBackend 和官方检查点；只替换模型与业务存储。
         repo = Mock()
-        repo.conversation.return_value = {"channel": "console", "paused": False}
+        repo.conversation.return_value = {"channel": "console", "paused": False, "processed_seq": 0}
         repo.items.return_value = []
         repo.query.return_value = []
         repo.pending.return_value = []

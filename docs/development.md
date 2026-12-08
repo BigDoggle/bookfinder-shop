@@ -140,7 +140,7 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 页面支持新建、改名、删除和恢复对话，也可在处理期间继续发送消息。输入支持选图、粘贴、拖拽、预览和移除，可单独发图。访客可上传封面帮助确定书名和版次。
 
-Agent 检索时从书源候选中选择匹配的图书，服务端在回复中附上对应来源链接。
+Router 在会话中分派、更新或取消找书任务。后台 Worker 选择检索词并核对书目，结果通过同一会话的收件箱返回。服务端核验任务版本后，在 Router 回复中附上对应来源链接。会话与 Worker 各有并发上限，均使用当前环境的 `BOOKFINDER_AGENT_CONCURRENCY` 配置。
 
 ### 摘要预算与恢复验证
 
@@ -175,6 +175,8 @@ agent/media.py 管理当前会话的图片，数据存放于存储根目录的 m
 ```
 
 需要 WSL 开发集群正在运行，可在控制台运行期间执行。脚本只删除自己本次创建的测试库，不清理开发库。无本机 WSL 时仍可用现有 `scripts/test_postgres.py`，或向测试进程注入专用 `BOOKFINDER_TEST_DSN`。测试替身模型不消耗真实 Key，真实 DeepSeek 联调记录保存在被忽略的 `var/runs/agent-live`。
+
+仅验证 Router 与 Worker 时运行 `scripts/test_agent_local.py discover -s tests -p test_web_lookup.py -v`。用真实 HTTP 路由、Deep Agents 和 PostgreSQL 检查点验证任务并行、需求变更、取消、图片传递、重启和结果去重。模型和书源用可控制的替身注入延迟及失败。
 
 ### 历史渠道资料
 
