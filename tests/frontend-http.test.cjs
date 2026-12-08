@@ -8,8 +8,7 @@ const source = fs.readFileSync(path.join(__dirname, '../src/bookfinder_shop/agen
 const apiSource = source.slice(source.indexOf('async function api('), source.indexOf('\nfunction sidebar'));
 
 function harness(fetch) {
-    const context = {fetch, token: '', sessionStorage: {removeItem() {}},
-        $: () => ({showModal() {context.loginOpened = true;}})};
+    const context = {fetch};
     vm.createContext(context);
     vm.runInContext(apiSource, context);
     return context;
@@ -29,10 +28,9 @@ test('empty success is rejected as an invalid response', async () => {
 test('network interruption keeps a readable retry message', async () => {
     await assert.rejects(harness(async () => {throw Error('raw network detail');}).api('/images'), /待发送内容已保留/);
 });
-test('expired upload session opens login and preserves explicit error', async () => {
-    const app = harness(async () => response(401, '{"error":"请填写控制台访问令牌"}'));
-    await assert.rejects(app.api('/images'), /访问令牌/);
-    assert.equal(app.loginOpened, true);
+test('missing conversation preserves the service error', async () => {
+    const app = harness(async () => response(404, '{"detail":"会话不存在"}'));
+    await assert.rejects(app.api('/images'), /会话不存在/);
 });
 test('binary upload preserves content type and parses real media reference', async () => {
     let sent;

@@ -1,8 +1,8 @@
-"""网页找书助手；默认只监听本机，远程访问须配置访问口令。"""
+"""网页找书助手；公网经 HTTPS 反向代理，访客会话独立保存。"""
 
 import asyncio
-import hmac
 import os
+import secrets
 import sys
 from contextlib import asynccontextmanager
 from importlib.resources import files
@@ -17,19 +17,12 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
 from pydantic import BaseModel, Field, model_validator
 
-from ..books.adapters.zlibrary import ZLibraryDownloadSource
-from ..books.bdpan import BdpanClient
-from ..books.delivery import DeliveryService
-from ..books.delivery_repository import DeliveryRepository
 from ..books.repository import BookRepository
 from ..books.storage import FileStore
 from ..books.tools import BookTools
-from ..books.worker import DownloadWorker
-from ..cli import credentials, search_service
-from ..runtime import WorkerRuntime
+from ..cli import search_service
 from .alerts import FeishuAlerter
-from .auth import COOKIE_NAME, set_session, valid_session
-from .finder import build_finder
+from .auth import load_visitor_secret, session_visitor, set_session, visitor_cookie_name
 from .harness import build_harness
 from .media import MAX_UPLOAD, MediaError, MediaStore
 from .repository import AgentRepository
@@ -85,8 +78,6 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                 repo = AgentRepository(pool, channel="web")
                 await asyncio.to_thread(repo.initialize)
                 book_repo = BookRepository(pool)
-                # 用户显式运行控制台即初始化缺少的业务表，不修改已有字段。
-                await asyncio.to_thread(book_repo.initialize)
                 args = SimpleNamespace(
                     zlibrary_login_file=Path(os.environ["ZLIBRARY_LOGIN_FILE"])
                     if os.getenv("ZLIBRARY_LOGIN_FILE")
@@ -106,13 +97,9 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     if configured:
                         raise
                     search = None
-                books = books_override or BookTools(
-                    search, book_repo, FileStore(config.storage_root)
-                )
-                bdpan = BdpanClient.from_env()
-                app.state.delivery = (
-                    DeliveryService(books, DeliveryRepository(pool), bdpan) if bdpan else None
-                )
+                storage = FileStore(config.storage_root)
+                books = books_override or BookTools(search, book_repo, storage)
+                app.state.visitor_secret = await asyncio.to_thread(load_visitor_secret, storage)
                 async with AsyncConnectionPool(
                     config.database_url,
                     min_size=1,
@@ -136,15 +123,12 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                         saver,
                         **({"web_chat": True} if graph_factory is build_harness else {}),
                     )
-                    finder = build_finder(config, repo, books, telemetry, saver)
                     service = AgentService(
                         graph,
                         repo,
                         books,
                         telemetry,
                         config,
-                        app.state.delivery,
-                        finder_graph=finder,
                         web_chat=True,
                     )
                     app.state.settings, app.state.repo = config, repo
@@ -158,55 +142,11 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
                     telemetry.emit(
                         "server.started", model=config.model, search_configured=search is not None
                     )
-                    account = credentials(args) if config.run_worker else None
-                    if config.run_worker and account is None:
-                        raise ValueError("内置 worker 需要配置下载来源账号")
                     await service.start()
-                    runtime = None
-                    worker_task = None
-                    if config.run_worker:
-                        worker = DownloadWorker(
-                            book_repo,
-                            books.storage,
-                            {"zlibrary_eapi": ZLibraryDownloadSource(account)},
-                        )
-
-                        class LoggedExecutor:
-                            def run_once(self):
-                                try:
-                                    job = worker.run_once()
-                                    if job:
-                                        telemetry.emit("download.attempt_finished", job_id=str(job))
-                                    return job
-                                except Exception as exc:
-                                    telemetry.emit(
-                                        "download.failed", level="ERROR", **error_details(exc)
-                                    )
-                                    return None
-
-                        release = os.getenv("BOOKFINDER_RELEASE_FILE")
-                        runtime = WorkerRuntime(
-                            Path(
-                                os.getenv(
-                                    "BOOKFINDER_RUNTIME_DIR", config.storage_root.parent / "runtime"
-                                )
-                            ),
-                            Path(release) if release else None,
-                        )
-                        # 同一进程保留已有 worker 心跳和安全停机协议，发布器可核对 PID、版本。
-                        worker_task = asyncio.create_task(
-                            asyncio.to_thread(runtime.run, LoggedExecutor()),
-                            name="console-download-worker",
-                        )
-                        telemetry.emit("download.worker_started")
                     try:
                         yield
                     finally:
-                        if runtime:
-                            runtime.stop_requested.set()
                         await service.close()
-                        if worker_task:
-                            await worker_task
                         telemetry.emit("server.stopped")
         except Exception as exc:
             telemetry.emit("server.failed", level="ERROR", **error_details(exc))
@@ -224,34 +164,29 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
 
     @app.middleware("http")
     async def protect(request: Request, call_next):
-        # 禁止浏览器跨站写入；无密钥模式同时限制 Host，避免 DNS rebinding。
+        # 远程访问由反向代理提供 HTTPS。本机明文仅限回环地址。
         host = request.url.hostname
-        config = getattr(request.app.state, "settings", None)
-        token = config.console_token if config else ""
         local_host = host in {"127.0.0.1", "localhost", "::1", "testserver"}
         local_client = request.client and request.client.host in {"127.0.0.1", "::1", "testclient"}
-        if not token and not (local_host and local_client):
-            return JSONResponse({"error": "需要配置控制台访问令牌"}, status_code=403)
+        secure = request.url.scheme == "https"
+        if not (secure or (local_host and local_client)):
+            return JSONResponse({"error": "请使用 HTTPS 访问"}, status_code=403)
         origin = request.headers.get("origin")
         if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
             return JSONResponse({"error": "仅允许同源访问"}, status_code=403)
-        cookie_authenticated = False
-        if request.url.path.startswith("/api/") and token:
-            supplied = request.headers.get("authorization", "").removeprefix("Bearer ")
-            cookie_authenticated = valid_session(request.cookies.get(COOKIE_NAME), token)
-            if not (hmac.compare_digest(supplied.encode(), token.encode()) or cookie_authenticated):
-                response = JSONResponse({"error": "请填写控制台访问令牌"}, status_code=401)
-                response.delete_cookie(COOKIE_NAME, path="/")
-                response.headers["Cache-Control"] = "no-store"
-                return response
+        visitor = None
+        renew = False
+        if request.url.path == "/" or request.url.path.startswith("/api/"):
+            secret = request.app.state.visitor_secret
+            visitor = session_visitor(request.cookies.get(visitor_cookie_name(secure)), secret)
+            renew = not visitor or request.url.path in {"/", "/api/status"}
+            visitor = visitor or secrets.token_urlsafe(16)
+            request.state.repo = AgentRepository(
+                request.app.state.repo.pool, channel="web", visitor=visitor
+            )
         response = await call_next(request)
-        if (
-            cookie_authenticated
-            and request.url.path == "/api/status"
-            and response.status_code == 200
-        ):
-            # 每次重新打开页面会读取 status，在认证成功后续期 30 天；后台轮询不续期。
-            set_session(response, token, secure=request.url.scheme == "https")
+        if visitor and renew:
+            set_session(response, secret, visitor=visitor, secure=secure)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
@@ -299,33 +234,19 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     async def status():
         return {"connected": True}
 
-    @app.post("/api/auth/session")
-    async def login(request: Request):
-        response = JSONResponse({"connected": True})
-        secret = request.app.state.settings.console_token
-        if secret:
-            set_session(response, secret, secure=request.url.scheme == "https")
-        return response
-
-    @app.delete("/api/auth/session")
-    async def logout():
-        response = JSONResponse({"connected": False})
-        response.delete_cookie(COOKIE_NAME, path="/")
-        return response
-
     @app.get("/api/conversations")
     async def conversations(request: Request, deleted: bool = False):
-        rows = await asyncio.to_thread(request.app.state.repo.conversations, deleted)
+        rows = await asyncio.to_thread(request.state.repo.conversations, deleted)
         return [conversation_card(row) for row in rows]
 
     @app.post("/api/conversations")
     async def create(request: Request):
-        return conversation_card(await asyncio.to_thread(request.app.state.repo.create))
+        return conversation_card(await asyncio.to_thread(request.state.repo.create))
 
     @app.patch("/api/conversations/{cid}")
     async def rename_conversation(cid: UUID, body: RenameInput, request: Request):
         try:
-            row = await asyncio.to_thread(request.app.state.repo.rename, cid, body.title)
+            row = await asyncio.to_thread(request.state.repo.rename, cid, body.title)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
         except ValueError:
@@ -336,7 +257,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     @app.delete("/api/conversations/{cid}")
     async def delete_conversation(cid: UUID, request: Request):
         try:
-            await asyncio.to_thread(request.app.state.repo.archive, cid)
+            await asyncio.to_thread(request.state.repo.archive, cid)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
         task = request.app.state.service.active.get(str(cid))
@@ -348,7 +269,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     @app.post("/api/conversations/{cid}/restore")
     async def restore_conversation(cid: UUID, request: Request):
         try:
-            row = await asyncio.to_thread(request.app.state.repo.restore, cid)
+            row = await asyncio.to_thread(request.state.repo.restore, cid)
         except LookupError:
             raise HTTPException(404, "已删除会话不存在") from None
         request.app.state.telemetry.emit("conversation.restored", conversation_id=cid)
@@ -356,27 +277,20 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
 
     @app.get("/api/conversations/{cid}")
     async def detail(cid: UUID, request: Request):
-        repo = request.app.state.repo
+        repo = request.state.repo
         try:
             conversation = await asyncio.to_thread(repo.conversation, cid)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
-        messages, replies, items = await asyncio.gather(
+        messages, replies = await asyncio.gather(
             asyncio.to_thread(repo.history, cid),
             asyncio.to_thread(repo.replies, cid),
-            asyncio.to_thread(repo.items, cid),
         )
         return {
             "conversation": {
                 "title": conversation["title"],
                 "paused": conversation["paused"],
                 "has_error": bool(conversation["last_error"]),
-                "pending": any(
-                    not item["cancelled"]
-                    and (item.get("finder") or {}).get("phase")
-                    in {"pending", "running", "resume", "checking", "waiting_file"}
-                    for item in items
-                ),
             },
             "messages": [
                 {key: msg[key] for key in ("seq", "content", "media_ids")} for msg in messages
@@ -389,7 +303,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
 
     @app.post("/api/conversations/{cid}/messages")
     async def receive(cid: UUID, body: MessageInput, request: Request):
-        repo = request.app.state.repo
+        repo = request.state.repo
         try:
             await asyncio.to_thread(repo.conversation, cid)
             row = await asyncio.to_thread(
@@ -413,7 +327,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     @app.post("/api/conversations/{cid}/images")
     async def upload_image(cid: UUID, request: Request):
         try:
-            await asyncio.to_thread(request.app.state.repo.conversation, cid)
+            await asyncio.to_thread(request.state.repo.conversation, cid)
             data = bytearray()
             async for chunk in request.stream():
                 data.extend(chunk)
@@ -435,7 +349,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     @app.get("/api/conversations/{cid}/images/{mid}")
     async def image_content(cid: UUID, mid: UUID, request: Request):
         try:
-            await asyncio.to_thread(request.app.state.repo.conversation, cid)
+            await asyncio.to_thread(request.state.repo.conversation, cid)
             row, path = await asyncio.to_thread(request.app.state.media.get, cid, mid)
             return FileResponse(
                 path,
@@ -452,7 +366,7 @@ def create_app(settings=None, *, graph_factory=build_harness, books_override=Non
     @app.post("/api/conversations/{cid}/mode")
     async def mode(cid: UUID, body: ModeInput, request: Request):
         try:
-            await asyncio.to_thread(request.app.state.repo.pause, cid, body.paused)
+            await asyncio.to_thread(request.state.repo.pause, cid, body.paused)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
         request.app.state.telemetry.emit(
@@ -474,10 +388,6 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    if args.host not in {"127.0.0.1", "localhost", "::1"} and not os.getenv(
-        "BOOKFINDER_CONSOLE_TOKEN"
-    ):
-        parser.error("远程监听需要 BOOKFINDER_CONSOLE_TOKEN，并应通过 HTTPS 反向代理访问")
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     uvicorn.run(

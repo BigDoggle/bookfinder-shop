@@ -20,6 +20,7 @@ from test_agent import model, tool_call
 from test_delivery import FakeBdpan
 from test_repository import PostgresTestCase
 
+from bookfinder_shop.agent.auth import COOKIE_NAME
 from bookfinder_shop.agent.context import RunContext
 from bookfinder_shop.agent.finder import FindingReport, accept_report, sample_covers
 from bookfinder_shop.agent.harness import build_harness
@@ -939,54 +940,98 @@ class FlowTests(PostgresTestCase):
 
         self.run_async(scenario())
 
-    def test_web_conversation_management_is_authenticated_and_recoverable(self):
-        settings = replace(self.settings, console_token="operator-only")
-        app = create_app(settings, graph_factory=lambda *args: Mock(), books_override=self.books)
+    def test_web_conversation_management_is_private_to_each_visitor(self):
+        app = create_app(
+            self.settings, graph_factory=lambda *args: Mock(), books_override=self.books
+        )
         with (
             patch.dict(os.environ, {"BOOKFINDER_BDPAN_ENABLED": "0"}),
             TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
         ):
-            headers = {"Authorization": "Bearer operator-only"}
-            row = client.post("/api/conversations", headers=headers).json()
+            row = client.post("/api/conversations").json()
             self.assertEqual(row["channel"], "web")
             url = "/api/conversations/" + row["id"]
-            self.assertEqual(client.delete(url).status_code, 401)
-            uploaded = client.post(
-                url + "/images", content=media_tests.png(), headers=headers
-            ).json()
+            uploaded = client.post(url + "/images", content=media_tests.png()).json()
             image_url = url + "/images/" + uploaded["id"]
+            owner = client.cookies.get(COOKIE_NAME)
+            client.cookies.clear()
+            self.assertEqual(client.get("/api/conversations").json(), [])
+            self.assertEqual(client.get(url).status_code, 404)
+            self.assertEqual(client.get(image_url).status_code, 404)
             self.assertEqual(
-                client.patch(url, json={"title": "  "}, headers=headers).status_code, 400
+                client.post(url + "/images", content=media_tests.png()).status_code, 404
             )
-            self.assertEqual(
-                client.patch(url, json={"title": "改名测试"}, headers=headers).status_code, 200
-            )
-            self.assertTrue(client.delete(url, headers=headers).json()["recoverable"])
-            self.assertEqual(client.get(url, headers=headers).status_code, 404)
-            self.assertEqual(client.get(image_url, headers=headers).status_code, 404)
-            self.assertEqual(
-                len(client.get("/api/conversations?deleted=true", headers=headers).json()), 1
-            )
-            self.assertTrue(client.post(url + "/restore", headers=headers).json()["paused"])
-            self.assertEqual(client.get(image_url, headers=headers).status_code, 200)
+            self.assertEqual(client.patch(url, json={"title": "他人改名"}).status_code, 404)
+            self.assertEqual(client.delete(url).status_code, 404)
+            self.assertEqual(client.post(url + "/mode", json={"paused": True}).status_code, 404)
             self.assertEqual(
                 client.post(
-                    url + "/checkouts/" + str(uuid4()) + "/simulate-payment", headers=headers
+                    url + "/messages", json={"external_id": str(uuid4()), "content": "他人发送"}
                 ).status_code,
                 404,
             )
+            outsider = client.cookies.get(COOKIE_NAME)
+            client.cookies.clear()
+            client.cookies.set(COOKIE_NAME, owner, domain="testserver.local", path="/")
+            self.assertEqual(client.patch(url, json={"title": "  "}).status_code, 400)
+            self.assertEqual(client.patch(url, json={"title": "改名测试"}).status_code, 200)
+            self.assertTrue(client.delete(url).json()["recoverable"])
+            self.assertEqual(client.get(url).status_code, 404)
+            self.assertEqual(client.get(image_url).status_code, 404)
+            self.assertEqual(len(client.get("/api/conversations?deleted=true").json()), 1)
+            self.assertEqual(
+                client.post(
+                    url + "/restore", headers={"Cookie": f"{COOKIE_NAME}={outsider}"}
+                ).status_code,
+                404,
+            )
+            self.assertTrue(client.post(url + "/restore").json()["paused"])
+            self.assertEqual(client.get(image_url).status_code, 200)
+            self.assertEqual(
+                client.post(url + "/checkouts/" + str(uuid4()) + "/simulate-payment").status_code,
+                404,
+            )
 
-    def test_web_shares_accepted_book_once_without_a_checkout(self):
-        self.repo = AgentRepository(self.pool, channel="web")
+    def test_web_returns_verified_source_link_without_preparing_a_file(self):
+        self.repo = AgentRepository(self.pool, channel="web", visitor="reader")
         self.cid = self.repo.create()["id"]
-        item, fid = self.confirmed(accepted=False)
+        self.repo.receive(self.cid, "lookup", "查 ISBN 9787040604245")
+        url = "https://catalog.example/book/123/abcdef"
+        candidate = Candidate(
+            metadata={"title": "化工原理", "isbns": ("9787040604245",), "format": "pdf"},
+            source=SourceRef(provider="test", adapter="test", record_id="123"),
+            public_links=(url, "https://secret:access@catalog.example/private"),
+        )
+        lookup = AsyncMock(
+            return_value=SearchResult(
+                candidates=(
+                    SearchHit(candidate=candidate, match=BookMatch(status=MatchStatus.MATCH)),
+                ),
+                sources=(),
+            )
+        )
+
+        def choose(messages):
+            result = json.loads(
+                next(x.content for x in reversed(messages) if isinstance(x, ToolMessage))
+            )
+            item = result["item"]
+            return tool_call(
+                "CustomerReply",
+                {
+                    "text": "找到《化工原理》的来源。",
+                    "presentations": [
+                        {
+                            "item_id": item["id"],
+                            "revision": item["revision"],
+                            "candidate_id": item["candidates"][0]["id"],
+                        }
+                    ],
+                },
+            )
 
         async def scenario():
-            m = model(
-                tool_call("CustomerReply", {"send": False}),
-                tool_call("CustomerReply", {"send": False}),
-                tool_call("CustomerReply", {"send": False}),
-            )
+            m = model(tool_call("search_books", {"query": {"isbns": ["9787040604245"]}}), choose)
             graph = build_harness(
                 self.settings,
                 self.repo,
@@ -997,34 +1042,17 @@ class FlowTests(PostgresTestCase):
                 web_chat=True,
             )
             service = AgentService(
-                graph,
-                self.repo,
-                self.books,
-                self.logs,
-                self.settings,
-                self.delivery,
-                web_chat=True,
+                graph, self.repo, self.books, self.logs, self.settings, web_chat=True
             )
-            await service.run(str(self.cid))
-            self.assertEqual(self.repo.replies(self.cid), [])
-            self.repo.query(
-                "UPDATE bookfinder.file_assets SET review_status='ACCEPTED' WHERE id=%s", (fid,)
-            )
-            # 模拟稍后验收完成；后台发现并唤醒会话，无须用户再发一条。
-            await service.check_results()
-            if task := service.active.get(str(self.cid)):
-                await task
-            self.assertEqual(len(self.repo.replies(self.cid)), 1)
-            self.assertIn("https://pan.baidu.com/s/", self.repo.replies(self.cid)[0]["content"])
-            self.assertEqual(self.repo.item(self.cid, item["id"])["web_share_revision"], 1)
-            self.repo.receive(self.cid, "thanks", "谢谢")
-            await service.run(str(self.cid))
-            self.assertEqual(len(self.repo.replies(self.cid)), 1)
+            with patch.object(self.books, "search_books", lookup):
+                await service.run(str(self.cid))
+            lookup.assert_awaited_once()
+            self.assertFalse(lookup.await_args.kwargs["use_file_cache"])
+            [reply] = self.repo.replies(self.cid)
+            self.assertTrue(reply["content"].endswith(url))
+            self.assertNotIn("secret:access", reply["content"])
+            self.assertEqual(self.repo.query("SELECT id FROM bookfinder.download_jobs"), [])
             self.assertEqual(self.repo.query("SELECT id FROM agent.checkouts"), [])
-            prompt = str(m._seen)
-            self.assertIn("你是网页里的找书助手", prompt)
-            self.assertNotIn("simulated_payment", prompt)
-            self.assertNotIn("https://pan.baidu.com", prompt)
 
         self.run_async(scenario())
 

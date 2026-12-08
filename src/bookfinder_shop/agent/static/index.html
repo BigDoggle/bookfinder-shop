@@ -12,7 +12,7 @@
     <a class="brand" href="/"><span aria-hidden="true">书</span>找书助手</a>
     <button id="new-chat" class="new-chat" type="button">＋ 新建对话</button>
     <nav id="conversations" aria-label="最近对话"></nav>
-    <div class="sidebar-footer"><button id="history" class="quiet">已删除</button><button id="access" class="quiet">访问设置</button></div>
+    <div class="sidebar-footer"><button id="history" class="quiet">已删除</button></div>
   </aside>
   <main class="chat">
     <header class="chat-header">
@@ -41,16 +41,6 @@
       <p class="composer-hint">Enter 发送 · Shift + Enter 换行</p>
     </div>
   </main>
-  <dialog id="access-dialog">
-    <form id="access-form">
-      <h2>访问找书助手</h2>
-      <p>输入访问口令，登录有效期为 30 天。</p>
-      <label for="console-token">访问口令</label>
-      <input id="console-token" type="password" autocomplete="current-password" required>
-      <p id="access-error" class="error" role="alert" hidden></p>
-      <div class="dialog-actions"><button id="logout" class="quiet" type="button">退出登录</button><button id="close-access" class="quiet" type="button">取消</button><button type="submit">继续</button></div>
-    </form>
-  </dialog>
   <dialog id="history-dialog">
     <h2>已删除的对话</h2><div id="history-list"></div>
     <div class="dialog-actions"><button id="close-history" class="quiet">关闭</button></div>

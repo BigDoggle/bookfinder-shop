@@ -3,7 +3,6 @@ const selectionKey = 'bookfinder-web-conversation';
 const welcome = $('messages').firstElementChild.cloneNode(true);
 const supportedImages = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 let current = null, managing = null, connected = false;
-let token = sessionStorage.getItem('bookfinder-console-token') || '';
 let attachments = [], sending = false, pendingMessage = null, polling = false, rendered = '';
 
 function element(tag, className, text) {
@@ -26,7 +25,6 @@ async function api(path, options = {}) {
             ...options,
             headers: {
                 'Content-Type': 'application/json',
-                ...(token ? {Authorization: 'Bearer ' + token} : {}),
                 ...options.headers
             }
         });
@@ -36,12 +34,6 @@ async function api(path, options = {}) {
     let data;
     try { data = JSON.parse(await response.text()); } catch { data = null; }
     if (!response.ok) {
-        if (response.status === 401) {
-            connected = false;
-            token = '';
-            sessionStorage.removeItem('bookfinder-console-token');
-            if (!$('access-dialog').open) $('access-dialog').showModal();
-        }
         const message = data?.error || data?.detail;
         const error = new Error(typeof message === 'string' ? message :
             response.status === 413 ? '图片单张最多 10MB。' : '请求失败（HTTP ' + response.status + '），请稍后再试。');
@@ -103,18 +95,19 @@ async function select(id) {
 }
 
 function addReplyText(bubble, text, assistant) {
-    // 只给服务端附加的百度网盘行生成可点链接；聊天文本不用 innerHTML。
+    // 来源地址由服务器附加，渲染时仍按纯文字和安全的 HTTPS 链接处理。
     for (const [index, line] of text.split('\n').entries()) {
         if (index) bubble.append('\n');
-        if (assistant && /^https:\/\/pan\.baidu\.com\/s\/[a-zA-Z0-9_-]+(?:\?[^\s]*)?$/.test(line)) {
-            const link = element('a', '', '打开百度网盘');
-            link.href = line;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            bubble.append(link);
-        } else {
+        const url = assistant && /^https:\/\/[^\s\\]+$/.test(line) ? URL.parse(line) : null;
+        if (!url || url.username || url.password) {
             bubble.append(line);
+            continue;
         }
+        const link = element('a', '', '打开来源 · ' + url.hostname);
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        bubble.append(link);
     }
 }
 
@@ -170,8 +163,7 @@ async function poll() {
         $('resume').hidden = !data.conversation.paused;
         const message = data.conversation.paused ? '此对话已暂停。' :
             data.running ? '正在处理…' :
-            data.conversation.has_error ? '这次处理遇到问题，可以继续发送消息。' :
-            data.conversation.pending ? '正在查找，你可以继续补充线索。' : '';
+            data.conversation.has_error ? '这次处理遇到问题，可以继续发送消息。' : '';
         $('activity').textContent = message;
         $('activity').hidden = !message;
         renderMessages(data, cid);
@@ -349,41 +341,15 @@ $('history').onclick = async () => {
 };
 $('close-history').onclick = () => $('history-dialog').close();
 
-$('access').onclick = () => { showError(null, 'access-error'); $('access-dialog').showModal(); };
-$('close-access').onclick = () => $('access-dialog').close();
-$('access-form').onsubmit = async event => {
-    event.preventDefault();
-    token = $('console-token').value;
-    $('console-token').value = '';
-    try {
-        await api('/auth/session', {method: 'POST'});
-        token = '';
-        sessionStorage.removeItem('bookfinder-console-token');
-        $('access-dialog').close();
-        await boot();
-    } catch (error) { token = ''; showError(error, 'access-error'); }
-};
-$('logout').onclick = async () => {
-    try {
-        await api('/auth/session', {method: 'DELETE'});
-        sessionStorage.removeItem('bookfinder-console-token');
-        location.reload();
-    } catch (error) { showError(error, 'access-error'); }
-};
 async function boot() {
     try {
-        if (token) {
-            await api('/auth/session', {method: 'POST'});
-            token = '';
-            sessionStorage.removeItem('bookfinder-console-token');
-        }
         await api('/status');
         connected = true;
         const rows = await refreshList();
         const id = localStorage.getItem(selectionKey);
         if (rows.some(row => row.id === id)) await select(id);
     } catch (error) {
-        if (error.status !== 401) showError(error);
+        showError(error);
     }
 }
 void boot();

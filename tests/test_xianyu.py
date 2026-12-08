@@ -558,7 +558,7 @@ class ChannelDatabaseTests(PostgresTestCase):
                 os.environ["BOOKFINDER_TEST_DSN"],
                 "test-placeholder",
                 log_root=Path(directory),
-                console_token="test-console-pass",
+                storage_root=Path(directory),
             )
 
             def factory(config, repo, books, telemetry, saver):
@@ -570,7 +570,7 @@ class ChannelDatabaseTests(PostgresTestCase):
             with TestClient(
                 app, backend_options={"loop_factory": asyncio.SelectorEventLoop}
             ) as client:
-                self.assertEqual(client.get("/api/channels/xianyu").status_code, 401)
+                self.assertEqual(client.get("/api/channels/xianyu").status_code, 404)
                 headers = {"Authorization": "Bearer test-console-pass"}
                 status = client.get("/api/channels/xianyu", headers=headers)
                 self.assertEqual(status.status_code, 404)

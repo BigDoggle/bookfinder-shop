@@ -18,8 +18,6 @@ class Settings:
     max_tool_calls: int = 24
     timeout: float = 180
     concurrency: int = 4
-    run_worker: bool = False
-    console_token: str = field(default="", repr=False)
     simulated_payment: bool = False
 
     def __post_init__(self):
@@ -50,7 +48,5 @@ class Settings:
             max_tool_calls=int(os.getenv("BOOKFINDER_MAX_TOOL_CALLS", "24")),
             timeout=float(os.getenv("BOOKFINDER_RUN_TIMEOUT", "180")),
             concurrency=int(os.getenv("BOOKFINDER_AGENT_CONCURRENCY", "4")),
-            run_worker=os.getenv("BOOKFINDER_RUN_WORKER", "0") == "1",
-            console_token=os.getenv("BOOKFINDER_CONSOLE_TOKEN", ""),
             simulated_payment=os.getenv("BOOKFINDER_SIMULATED_PAYMENT", "0") == "1",
         )

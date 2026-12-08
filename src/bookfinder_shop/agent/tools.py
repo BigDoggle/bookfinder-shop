@@ -43,9 +43,7 @@ def public_item(item):
 _STOP_CODES = frozenset(
     {"AUTH_REQUIRED", "VERIFICATION_REQUIRED", "DOWNLOAD_QUOTA", "BUDGET_EXHAUSTED"}
 )
-WEB_TOOLS = frozenset(
-    {"delegate_finding", "prepare_book", "get_download", "view_images", "stop_finding"}
-)
+WEB_TOOLS = frozenset({"search_books", "view_images"})
 
 
 def tool_failure(code, exc, retryable):
@@ -224,7 +222,9 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                     item_id_value, rev = same["id"], same["revision"]
                 else:
                     item_id_value, rev = None, None
-            result = await books.search_books(q)
+            result = await (
+                books.search_books(q, use_file_cache=False) if web_chat else books.search_books(q)
+            )
             requested = BookMetadata.model_validate(expected)
             candidates = []
             for hit in result.candidates[:8]:
@@ -744,29 +744,8 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
 
         return await invoke(runtime, "resolve_service_issue", execute)
 
-    @tool("stop_finding")
-    async def stop_web_finding(
-        item_ids: list[str],
-        revisions: list[int],
-        message_seq: int,
-        runtime: ToolRuntime[RunContext],
-    ) -> dict:
-        """用户明确不找时停止指定事项，引用该条用户消息；不影响其他事项。"""
-
-        async def execute(ctx):
-            if not 1 <= message_seq <= ctx.seen_seq or len(item_ids) != len(revisions):
-                raise ValueError("STOP_ITEMS_INVALID")
-            return await asyncio.to_thread(
-                repository.stop_web_finding,
-                ctx.cid,
-                [(UUID(i), r) for i, r in zip(item_ids, revisions, strict=True)],
-                message_seq,
-            )
-
-        return await invoke(runtime, "stop_finding", execute)
-
     if web_chat:
-        return [delegate_finding, prepare_book, get_download, view_images, stop_web_finding]
+        return [search_books, view_images]
 
     return [
         stop_finding,

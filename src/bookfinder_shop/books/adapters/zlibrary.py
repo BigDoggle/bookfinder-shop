@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
@@ -179,16 +180,24 @@ class ZLibraryAdapter:
                     continue
                 metadata = catalog_metadata(row)
                 size = row.get("filesize")
+                record_id, record_hash = str(row["id"]), str(row["hash"])
+                # 只返回详情页地址，不请求短期下载 URL 或任何账号信息。
+                links = (
+                    (f"{self.credentials.origin}/book/{record_id}/{record_hash}",)
+                    if record_id.isdigit() and re.fullmatch(r"[A-Za-z0-9]{5,32}", record_hash)
+                    else ()
+                )
                 candidates.append(
                     Candidate(
                         metadata=metadata,
+                        public_links=links,
                         source=SourceRef(
                             provider="zlibrary",
                             adapter="zlibrary_eapi",
-                            record_id=str(row["id"]),
+                            record_id=record_id,
                             hints=SourceHints(
                                 format=metadata.format,
-                                record_hash=str(row["hash"]),
+                                record_hash=record_hash,
                                 size_bytes=int(size)
                                 if str(size).isdigit() and int(size) > 0
                                 else None,

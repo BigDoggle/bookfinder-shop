@@ -1,6 +1,6 @@
 # 本地开发
 
-项目提供独立的网页找书助手，复用 DeepSeek、Z-Library PDF 下载、libgen-mcp 补充搜索、PostgreSQL 和百度网盘。下载完成后的 PDF 需通过内容验收，才进入可分享状态。
+项目提供网页找书助手，复用 DeepSeek、现有书源检索和 PostgreSQL。访客收到匹配书目的来源链接。下文也列出独立的下载与验收命令。
 
 ## 安装与验证
 
@@ -115,11 +115,9 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 | `DEEPSEEK_MODEL` | 默认 `deepseek-flash` |
 | `DEEPSEEK_BASE_URL` | 默认 DeepSeek 官方 HTTPS 接口 |
 | `BOOKFINDER_DATABASE_URL` | 当前环境的专用数据库连接串 |
-| `BOOKFINDER_STORAGE_ROOT` | 默认 `var/bookfinder`；与负责下载的 worker 保持一致 |
+| `BOOKFINDER_STORAGE_ROOT` | 默认 `var/bookfinder`，保存访客图片和访客会话签名密钥 |
 | `BOOKFINDER_LOG_ROOT` | 默认 `var/logs/agent` |
 | `BOOKFINDER_LOG_LEVEL` | 默认 `INFO` |
-| `BOOKFINDER_CONSOLE_TOKEN` | 网页助手的远程访问口令；默认仅允许本机访问 |
-| `BOOKFINDER_RUN_WORKER` | `1` 启用同进程后台下载；默认关闭，可复用独立 worker |
 | `BOOKFINDER_INPUT_TOKENS` | 输入预算，默认 32000；按模型实际能力配置 |
 | `BOOKFINDER_AGENT_CONCURRENCY` | 不同会话并发上限，默认 4 |
 | `BOOKFINDER_MAX_MODEL_CALLS` / `BOOKFINDER_MAX_TOOL_CALLS` | 单轮上限默认 12 / 24，摘要模型调用也计数 |
@@ -136,13 +134,13 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 .\scripts\start_agent_local.ps1
 ```
 
-访问 `http://127.0.0.1:8765`。启动器沿用现有 `API_KEY_DEEPSEEK`，载入本机已有书库配置及 MCP 路径，开启开发库的后台下载 worker，并保持 WSL 驻留。关闭控制台时停止接新工作，下载 worker 完成本次尝试后退出。再次启动会恢复历史和待处理输入；不把这套 WSL 配置当成通用云端部署脚本。
+访问 http://127.0.0.1:8765。启动器沿用 API_KEY_DEEPSEEK，载入本机已有书库配置及 MCP 路径。再次启动会恢复历史和待处理输入。
 
 其他机器使用自己的 PostgreSQL 连接串，或显式准备同名 WSL 开发集群后运行 `scripts/setup_agent_local.py` 初始化开发角色并加密保存配置；该脚本不会安装 PostgreSQL 或创建 WSL 集群。已有加密配置不覆盖，文件丢失时不要在仍有其他使用者的环境中重置开发角色密码。
 
-页面支持新建、改名、删除和恢复对话，也可在处理期间继续发送消息。输入支持选图、粘贴、拖拽、预览和移除，可单独发图。用户通过普通文字确认封面或书名页。
+页面支持新建、改名、删除和恢复对话，也可在处理期间继续发送消息。输入支持选图、粘贴、拖拽、预览和移除，可单独发图。访客可上传封面帮助确定书名和版次。
 
-找书子 Agent 抽样查看真实页图，运行层核对页码后记录内容验收。正文验收也可通过 bookfinder inspect-job / review 管理。当前版本获得确认且分册齐全、验收通过后，网页会话直接收到真实网盘链接。
+Agent 检索时从书源候选中选择匹配的图书，服务端在回复中附上对应来源链接。
 
 ### 摘要预算与恢复验证
 
@@ -152,59 +150,11 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 第一类记忆样例按摘要可见、归档回查及重建服务后回查拆分并运行真实 DeepSeek。最新整组 24 次中 21 次通过、3 次执行失败；用户已认可当前结果，残余失败保留为已知限制，不要求全部通过。完整输入输出、样例边界和复现命令见[记忆评测复核](research/agent-memory-evaluation.md)。本轮没有启动真实闲鱼收发，也未部署。
 
-### 图片与 PDF 页面核对
+### 图片与会话
 
-`agent/media.py` 管理受控图片，`agent/render_page.py` 在独立子进程渲染真实 PDF 页面，`agent/replies.py` 定义内部回复协议；图片数据保存在当前存储根目录的 media/，agent.media 表只记录引用及来源，inbox.media_ids 和 outbox.images 记录输入/输出附件。启动幂等增表加列，兼容已有文字消息；回退不删除这些数据。
+agent/media.py 管理当前会话的图片，数据存放于存储根目录的 media/，检查点只保存引用。DeepSeek 调用时按需附图。图片接口与聊天接口都核对访客和会话的归属。Caddy 配置允许图片上传及前端 blob: 预览，调整时按 [Azure 运行说明](../infra/azure/README.md) 同步。
 
-当前 deepseek-flash 接收图片。Harness 在调用模型时按引用临时附加图像，检查点和历史只存引用；用 view_images 回看旧图。找书子 Agent 也会在自己的模型请求里看到刚打开的页图，但不读取主会话收件箱。inspect_book_pages 只能读取当前事项候选实际关联的 PDF，允许完整但待验收的文件，看页本身不会批准验收。它返回总页数；每次最多 3 页，页码可以落在全书任何位置，同一文件最多 12 个不同页。渲染缓存、进程超时、资源与并发限制见设计。
-
-update_book_request 让“上册”等补充进入业务要求并重核已有候选；同济大学版使用 institution 线索，作者人名不做模糊替代。最终通过 CustomerReply 选择本次真正展示的候选及图片，发送层校验后只向页面输出普通文字和图片，结构化协议不会暴露给用户。
-
-`tests/test_agent_media.py` 验证图片接口认证/归属、纯图片、检查点无 Base64、历史图回读、实际 PDF 渲染与缓存、选第三页、版本变更、自然确认、上传并发及限额。显式设置 BOOKFINDER_LIVE_VISION=1 后可在一次性测试库运行真实 DeepSeek 视觉验收；仅使用自制三页 PDF，不访问书库或改变正文验收。实际已经通过该视觉样本，脱敏证据见 [图文验收记录](research/evidence/agent-media-validation.json)，原始样本结果位于 var/runs/agent-media/。2026-10-26 已通过 Actions 发布到正式环境，并完成图片上传、认证读取、真实模型识字及浏览器历史展示验收，见[正式图文验收记录](research/evidence/agent-media-production.json)。正式运行版本以服务器部署状态及对应 Actions 结果为准。
-
-图片发送还依赖 HTTPS 入口的上传限制及页面 CSP：专用图片 POST 入口允许 10MiB，其他请求仍限制 64KB；图片预览需允许 blob: 图片来源。上传与普通 API 共用响应处理，空正文、HTML 错误页、401、413 和断网均转为可读提示并保留待发送内容。2026-10-26 已完成本地与正式大图修复验收，记录见[图片上传修复](research/evidence/image-upload-fix.json)。运行 `node --test tests/frontend-http.test.cjs` 验证代理错误处理；Caddy 配置须按 [Azure 运行说明](../infra/azure/README.md) 单独同步，不能只发布应用。
-
-### 网页会话与分享
-
-网页只读取和调度 channel=web 的会话及事项。旧闲鱼和店主测试会话保留在数据库中。bookfinder-console 入口不会启动闲鱼连接器或结算协调，旧环境开关无需迁移。
-
-会话改名后保留自定义名称。删除可恢复，并立即暂停对话及结果通知。恢复后使用页面“恢复处理”继续。完成态与发送过的聊天回复随 PostgreSQL 持久化。
-
-### 百度网盘分享
-
-先通过官方 `baidu-drive` Skill 安装 CLI，并在运行服务的同一个系统用户下用官方 `scripts/login.sh` 人工授权。程序不读取它的配置文件，不自动执行登录、更新、购买或删除。当前实测版本为 Windows / Linux bdpan 3.8.8；Linux 服务账号的安装、独立授权和沙箱运行权限已通过正式环境验收。
-
-当前选用官方 Skill 配套的 `bdpan` CLI，保存位置为“我的应用数据/bdpan/找书商铺/”。本机启动器发现官方可执行文件、且未显式设置网盘开关时自动启用；登录状态由 CLI 检查，不读取授权配置。修改启动配置后需要重启工作台。
-
-```powershell
-$env:BOOKFINDER_BDPAN_ENABLED = '1'
-$env:BOOKFINDER_BDPAN_BACKEND = 'bdpan'
-$env:BOOKFINDER_BDPAN_DIRECTORY = '找书商铺'
-# 不在 PATH 时填写已安装的官方 CLI 完整路径。
-$env:BOOKFINDER_BDPAN_EXECUTABLE = 'bdpan'
-$env:BOOKFINDER_BDPAN_TIMEOUT = '300'
-.\scripts\start_agent_local.ps1
-```
-
-官方认证文档说明 Token 临近到期由 CLI 自动刷新；我们的已安装版本尚未完成跨自然到期验收。程序不自行读写 Token；刷新失败或用户撤销授权时需重新运行官方登录脚本。目前没有新增定时刷新任务。
-
-社区根目录适配仅保留作显式实验配置，默认不使用。切换目录不会移动或删除已有远端文件。
-
-正式服务器已启用官方目录路线：以 `bookfinder` 用户安装并单独授权 bdpan 3.8.8，在受控 `worker.env` 配置 `HOME=/var/lib/bookfinder`，可执行文件位于该用户的 `.local/bin/bdpan`。已在与主服务相同的文件系统沙箱中完成自制 PDF 上传、分享、复用及下载回验；不使用 root 的授权配置或复制 Windows Token。
-
-在工作台“找书事项”中刷新准备状态，成功文件会显示分享按钮；也可打开“网盘分享测试”填写已验收的 `file_id`。结果只在店主弹窗显示，不自动写入客服回复。未启用时按钮禁用，接口返回 503。
-
-命令行使用同一实现，需要 `BOOKFINDER_DATABASE_URL` 和与文件资产一致的存储目录：
-
-```powershell
-bookfinder share <file_id> --storage-root var/bookfinder --period 7
-# 已在网盘人工核对结果，确认需要重新创建时才执行；不取消远端分享。
-bookfinder share-reset <file_id> --storage-root var/bookfinder --checked-remote
-```
-
-CLI 成功输出包含分享链接和提取码，不要重定向到公共日志。数据库保存当前分享，剩余有效期超过 5 分钟且期限相同时复用；内容按哈希核验，新上传按书名、版次和分册命名，已发布文件继续定位登记位置。同名不同内容不会覆盖。两条路线及目录变更会分别核验当前文件，不把旧的应用目录链接当成根目录分享。详细字段和异常恢复见[发布设计](design/delivery.md)。
-
-`tests/test_delivery.py` 默认使用 CLI 替身和临时 PostgreSQL 测试并发、恢复和脱敏，不访问网盘。显式设置 `BOOKFINDER_LIVE_BDPAN=1` 并启用已授权 CLI 后，可通过 `scripts/test_agent_local.py` 运行真实自制 PDF 验证；该项会新增测试文件和 7 天分享，不自动删除。应用目录和根目录的脱敏结果分别保存在 `var/runs/baidu-netdisk/service-validation.json`、`service-validation-root.json`，不混淆工具身份。两条路线均已通过分享复用及回下载哈希验证，接收方领取尚未验收。
+会话改名后保留自定义名称。删除立即暂停处理并可以恢复。恢复后可在页面继续。独立网盘 CLI 的历史验证及配置见[发布设计](design/delivery.md)和[网盘调研](research/baidu-netdisk.md)。
 
 ### 日志与问题定位
 
@@ -212,11 +162,11 @@ CLI 成功输出包含分享链接和提取码，不要重定向到公共日志�
 
 不记录用户消息正文、模型提示词、推理、密钥、密码、Cookie 或下载签名地址。异常保存类型、HTTP 状态、SQLSTATE 及文件/函数/行号，不记录可能携带连接串的异常原文和局部变量。模型 Key 和数据库连接串也不放进可被工具序列化的 RunContext。文件目录应仅允许运营人员访问，日志中的书目与内部编号同样不适合公开。
 
-页面展示聊天和简短状态。排查模型、工具和分享问题时，使用服务端滚动日志。执行失败会有限重试，连续三次失败后停止自动调度；修复后可以发送新消息继续。
+页面展示聊天和简短状态。排查模型和书源检索问题时，使用服务端滚动日志。执行失败会有限重试，连续三次失败后停止自动调度；修复后可以发送新消息继续。
 
 ### 远程访问与测试
 
-远程运行需设置 `BOOKFINDER_CONSOLE_TOKEN`。当前正式服务通过 Caddy 提供 HTTPS 入口，应用保持回环监听；实际入口及证书配置见[Azure 运行说明](../infra/azure/README.md)。其他环境需要直接监听指定地址时，再使用 `--host` 并配置 HTTPS 反向代理。页面“访问设置”使用服务器配置的口令。登录成功后默认保持 30 天，再次打开页面并通过状态校验时续期 30 天；后台轮询不续期。固定口令不保存至 localStorage 或 sessionStorage，旧版已有会话口令会自动换取签名 Cookie 后清除。Cookie 为 HttpOnly、SameSite=Strict，HTTPS 下带 Secure，过期由服务端核验。更换服务器口令会使已签发登录失效，“退出登录”清除当前浏览器登录。当前口令对应一个受控工作区。
+任何访客都可以使用网页找书。正式服务通过 Caddy 提供 HTTPS，应用继续监听回环地址。首次访问自动签发匿名访客 Cookie，重新打开页面续期 30 天。同一浏览器保留会话，清除 Cookie 或换浏览器会进入新的会话空间。签名密钥保存在服务文件目录，部署和回退时需要保留。实际入口及证书配置见[Azure 运行说明](../infra/azure/README.md)。
 
 本机完整测试使用一次性独立数据库，名字固定以 `bookfinder_test_agent_` 开头：
 

@@ -22,7 +22,12 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import PrivateAttr
 from test_repository import PostgresTestCase
 
-from bookfinder_shop.agent.auth import COOKIE_NAME, SESSION_SECONDS, issue_session, valid_session
+from bookfinder_shop.agent.auth import (
+    SESSION_SECONDS,
+    issue_session,
+    session_visitor,
+    visitor_cookie_name,
+)
 from bookfinder_shop.agent.harness import ALLOWED, DurableSummary, RunContext, build_harness
 from bookfinder_shop.agent.replies import CustomerReply
 from bookfinder_shop.agent.repository import AgentRepository
@@ -83,16 +88,17 @@ def tool_call(name, args, call_id="call-1"):
 
 
 class LogTests(unittest.TestCase):
-    def test_console_session_expiration_tampering_and_key_rotation(self):
-        value = issue_session("test-console-secret", now=1000)
-        self.assertTrue(valid_session(value, "test-console-secret", now=1000))
-        self.assertTrue(valid_session(value, "test-console-secret", now=1000 + SESSION_SECONDS - 1))
-        self.assertFalse(valid_session(value, "test-console-secret", now=1000 + SESSION_SECONDS))
-        self.assertFalse(valid_session(value, "rotated-console-secret", now=1000))
-        self.assertFalse(valid_session(value + "tampered", "test-console-secret", now=1000))
-        self.assertNotIn("test-console-secret", value)
+    def test_visitor_session_expiration_tampering_and_key_rotation(self):
+        secret = "test-visitor-secret"
+        value = issue_session(secret, visitor="owner", now=1000)
+        self.assertEqual(session_visitor(value, secret, now=1000), "owner")
+        self.assertTrue(session_visitor(value, secret, now=1000 + SESSION_SECONDS - 1))
+        self.assertIsNone(session_visitor(value, secret, now=1000 + SESSION_SECONDS))
+        self.assertIsNone(session_visitor(value, "rotated-visitor-secret", now=1000))
+        self.assertIsNone(session_visitor(value + "tampered", secret, now=1000))
+        self.assertNotIn(secret, value)
         for invalid in ("bad", "1.nonce.签名", "x.nonce.signature"):
-            self.assertFalse(valid_session(invalid, "test-console-secret", now=0))
+            self.assertIsNone(session_visitor(invalid, secret, now=0))
 
     def test_tool_runtime_context_has_no_secret_configuration(self):
         from dataclasses import asdict
@@ -431,9 +437,9 @@ class AgentDatabaseTests(PostgresTestCase):
 
         self.run_async(scenario())
 
-    def test_console_requires_remote_token_and_rejects_cross_origin(self):
+    def test_web_is_public_over_https_and_rejects_cross_origin(self):
         settings = replace(
-            self.settings, log_root=Path(self.temp.name), console_token="console-test"
+            self.settings, log_root=Path(self.temp.name), storage_root=Path(self.temp.name)
         )
 
         def factory(config, repo, books, telemetry, saver):
@@ -443,20 +449,19 @@ class AgentDatabaseTests(PostgresTestCase):
 
         app = create_app(settings, graph_factory=factory, books_override=self.books)
         with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
-            self.assertEqual(client.get("/api/status").status_code, 401)
-            headers = {"Authorization": "Bearer console-test"}
-            self.assertEqual(client.get("/api/status", headers=headers).status_code, 200)
+            self.assertEqual(client.get("https://books.example/api/status").status_code, 200)
+            self.assertEqual(client.get("http://books.example/api/status").status_code, 403)
             self.assertEqual(
                 client.post(
-                    "/api/conversations", headers={**headers, "Origin": "https://other.invalid"}
+                    "/api/conversations", headers={"Origin": "https://other.invalid"}
                 ).status_code,
                 403,
             )
             self.assertIn("找书助手", client.get("/").text)
 
-    def test_console_cookie_survives_client_restart_renews_and_logs_out(self):
+    def test_visitor_cookie_survives_restart_and_keeps_the_same_conversations(self):
         settings = replace(
-            self.settings, log_root=Path(self.temp.name), console_token="console-test"
+            self.settings, log_root=Path(self.temp.name), storage_root=Path(self.temp.name)
         )
 
         def factory(config, repo, books, telemetry, saver):
@@ -470,39 +475,37 @@ class AgentDatabaseTests(PostgresTestCase):
             "base_url": "https://testserver",
         }
         with TestClient(app, **options) as client:
-            self.assertEqual(client.post("/api/auth/session").status_code, 401)
+            self.assertEqual(client.post("/api/auth/session").status_code, 404)
             with patch("bookfinder_shop.agent.auth.time.time", return_value=1000):
-                response = client.post(
-                    "/api/auth/session", headers={"Authorization": "Bearer console-test"}
-                )
+                response = client.get("/api/status")
+                created = client.post("/api/conversations").json()
             self.assertEqual(response.status_code, 200)
             header = response.headers["set-cookie"]
             for flag in ("HttpOnly", "Secure", "SameSite=strict", "Max-Age=2592000"):
                 self.assertIn(flag, header)
-            self.assertNotIn("console-test", header)
-            saved = client.cookies.get(COOKIE_NAME)
+            saved = client.cookies.get(visitor_cookie_name(True))
+            secret = app.state.visitor_secret
 
-        # 新建浏览器客户端，只恢复持久 Cookie，不带固定口令仍能访问。
+        # 新浏览器默认是另一访客；恢复该浏览器先前的 Cookie 才能看到原会话。
         with TestClient(app, **options) as client:
-            client.cookies.set(COOKIE_NAME, saved, domain="testserver.local", path="/")
+            self.assertEqual(client.get("/api/conversations").json(), [])
+            client.cookies.set(
+                visitor_cookie_name(True), saved, domain="testserver.local", path="/"
+            )
             with patch("bookfinder_shop.agent.auth.time.time", return_value=2000):
                 response = client.get("/api/status")
+                self.assertEqual(client.get("/api/conversations").json()[0]["id"], created["id"])
             self.assertEqual(response.status_code, 200)
-            renewed = client.cookies.get(COOKIE_NAME)
-            self.assertTrue(valid_session(renewed, "console-test", now=1000 + SESSION_SECONDS))
-            with patch("bookfinder_shop.agent.auth.time.time", return_value=2001):
-                self.assertEqual(
-                    client.post(
-                        "/api/conversations", headers={"Origin": "https://other.invalid"}
-                    ).status_code,
-                    403,
-                )
-                self.assertEqual(client.delete("/api/auth/session").status_code, 200)
-            self.assertEqual(client.get("/api/status").status_code, 401)
+            renewed = client.cookies.get(visitor_cookie_name(True))
+            self.assertEqual(app.state.visitor_secret, secret)
+            self.assertEqual(
+                session_visitor(renewed, secret, now=1000 + SESSION_SECONDS),
+                session_visitor(saved, secret, now=1000),
+            )
 
     def test_web_routes_ignore_legacy_channel_and_do_not_publish_unbound_files(self):
         settings = replace(
-            self.settings, log_root=Path(self.temp.name), console_token="console-test"
+            self.settings, log_root=Path(self.temp.name), storage_root=Path(self.temp.name)
         )
 
         def factory(config, repo, books, telemetry, saver):
@@ -518,6 +521,7 @@ class AgentDatabaseTests(PostgresTestCase):
 
         app = create_app(settings, graph_factory=factory, books_override=self.books)
         self.repo.receive(self.cid, "legacy", "旧版待处理输入")
+        legacy_web = AgentRepository(self.pool, channel="web").create()["id"]
         with (
             patch.dict(os.environ, {"BOOKFINDER_XIANYU_ENABLED": "1"}),
             TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
@@ -532,6 +536,7 @@ class AgentDatabaseTests(PostgresTestCase):
             old_url = f"/api/conversations/{self.cid}"
             self.assertEqual(client.get(old_url, headers=headers).status_code, 404)
             self.assertEqual(client.delete(old_url, headers=headers).status_code, 404)
+            self.assertEqual(client.get(f"/api/conversations/{legacy_web}").status_code, 404)
             self.assertEqual(app.state.repo.runnable(), [])
             self.assertEqual(self.repo.replies(self.cid), [])
 

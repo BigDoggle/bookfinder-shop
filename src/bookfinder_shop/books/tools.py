@@ -34,9 +34,9 @@ class BookTools:
         self.repository = repository
         self.storage = storage
 
-    async def search_books(self, query: SearchQuery) -> SearchResult:
+    async def search_books(self, query: SearchQuery, *, use_file_cache=True) -> SearchResult:
         # 磁盘哈希和同步数据库查询放在线程中，避免阻塞其他异步工具调用。
-        cached = await asyncio.to_thread(self._search_cached, query)
+        cached = await asyncio.to_thread(self._search_cached, query) if use_file_cache else ()
         if cached:
             return SearchResult(
                 candidates=tuple(

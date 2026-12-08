@@ -9,6 +9,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
+from ..links import indexed_book_links
 from ..models import (
     BookfinderError,
     Candidate,
@@ -142,6 +143,7 @@ class LibgenMCPAdapter:
                 candidates.append(
                     Candidate(
                         metadata=metadata,
+                        public_links=indexed_book_links(row.get("downloads"), md5),
                         source=SourceRef(
                             provider=str(row.get("origin") or "libgen"),
                             adapter="libgen_mcp",

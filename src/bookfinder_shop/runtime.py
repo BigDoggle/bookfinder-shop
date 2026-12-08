@@ -91,36 +91,42 @@ class WorkerRuntime:
 
 def check_runtime(storage_root: Path, release_file: Path, worker_pid: int | None = None):
     metadata = json.loads(release_file.read_text("utf-8"))
-    if "agent" in metadata.get("components", []):
+    components = metadata.get("components", ["worker"])
+    worker = "worker" in components or "agent" not in components
+    if "agent" in components:
         # 预检只验证必要配置；模型联网调用由发布后的限量验收单独执行。
         from .agent.settings import Settings
 
         Settings.from_env()
-    ZLibraryCredentials(
-        origin=os.environ["ZLIBRARY_ORIGIN"],
-        email=os.environ["ZLIBRARY_EMAIL"],
-        password=os.environ["ZLIBRARY_PASSWORD"],
-    )
+    if worker or os.getenv("ZLIBRARY_ORIGIN"):
+        ZLibraryCredentials(
+            origin=os.environ["ZLIBRARY_ORIGIN"],
+            email=os.environ["ZLIBRARY_EMAIL"],
+            password=os.environ["ZLIBRARY_PASSWORD"],
+        )
     # 校验应用所需列，而不运行 CREATE/ALTER 或修改任何作业状态。
     with psycopg.connect(os.environ["BOOKFINDER_DATABASE_URL"], connect_timeout=10) as conn:
         conn.execute("SET TRANSACTION READ ONLY")
-        conn.execute(
-            "SELECT id, state, resource_key, lease_token, lease_expires_at, "
-            "source, attempt_count, file_asset_id, retry_of_job_id, next_run_at, "
-            "deadline_at, last_error, created_at, updated_at "
-            "FROM bookfinder.download_jobs LIMIT 0"
-        )
-        conn.execute(
-            "SELECT id, sha256, size_bytes, format, storage_status, book_metadata, "
-            "review_status, review, source_provenance, last_accessed_at, "
-            "created_at, updated_at FROM bookfinder.file_assets LIMIT 0"
-        )
+        if worker:
+            conn.execute(
+                "SELECT id, state, resource_key, lease_token, lease_expires_at, "
+                "source, attempt_count, file_asset_id, retry_of_job_id, next_run_at, "
+                "deadline_at, last_error, created_at, updated_at "
+                "FROM bookfinder.download_jobs LIMIT 0"
+            )
+            conn.execute(
+                "SELECT id, sha256, size_bytes, format, storage_status, book_metadata, "
+                "review_status, review, source_provenance, last_accessed_at, "
+                "created_at, updated_at FROM bookfinder.file_assets LIMIT 0"
+            )
+        else:
+            conn.execute("SELECT 1")
     storage_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile(dir=storage_root) as probe:
         probe.write(b"bookfinder-health")
         probe.flush()
         os.fsync(probe.fileno())
-    if worker_pid is not None:
+    if worker_pid is not None and worker:
         value = json.loads((storage_root.parent / "runtime/worker.json").read_text("utf-8"))
         age = time.time() - value["updated_at"]
         if (
@@ -131,8 +137,8 @@ def check_runtime(storage_root: Path, release_file: Path, worker_pid: int | None
             or (value["state"] == "idle" and value["last_poll_at"] is None)
         ):
             raise ValueError("worker 心跳与当前发布不符")
-        if "agent" in metadata.get("components", []):
-            check_agent_http(worker_pid, metadata["release_id"])
+    if worker_pid is not None and "agent" in components:
+        check_agent_http(worker_pid, metadata["release_id"])
     return {"status": "ok", "release_id": metadata["release_id"], "pid": worker_pid}
 
 

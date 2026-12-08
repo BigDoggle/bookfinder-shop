@@ -10,6 +10,7 @@ from langchain_core.messages import HumanMessage, ToolMessage
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+from ..books.links import public_https_url
 from ..books.models import BookfinderError, BookMetadata
 from ..books.review import ReviewService
 from .finder import FindingReport, accept_report, finder_message, sample_covers
@@ -21,7 +22,6 @@ from .shopping import ShoppingCoordinator
 from .status import selection_status
 from .telemetry import TRACE, compact_exception, error_details
 from .tools import public_item
-from .web_sharing import WebSharing
 
 
 class AgentService:
@@ -46,7 +46,7 @@ class AgentService:
         self.finder_limit = asyncio.Semaphore(settings.concurrency)
         self.closed = asyncio.Event()
         self.media = MediaStore(settings.storage_root, repository)
-        self.web_sharing = WebSharing(repository, books, delivery, telemetry) if web_chat else None
+        self.web_chat = web_chat
         self.shopping = (
             None
             if web_chat
@@ -58,8 +58,8 @@ class AgentService:
 
     async def channel_allowed(self, cid):
         conversation = await asyncio.to_thread(self.repo.conversation, cid)
-        if self.web_sharing is not None:
-            return conversation["channel"] == "web"
+        if self.web_chat:
+            return conversation["channel"] == "web" and bool(conversation["account_id"])
         if conversation["channel"] == "console":
             return True
         if self.channel_guard is None:
@@ -75,7 +75,7 @@ class AgentService:
                 raise ValueError("SILENT_REPLY_HAS_PRESENTATION")
             return "", [], []
         price_verified = payment_verified = False
-        if self.web_sharing is None and (
+        if not self.web_chat and (
             PRICE_CLAIM.search(reply.text) or PAYMENT_CLAIM.search(reply.text)
         ):
             from ..channels.commerce import commerce_for
@@ -99,7 +99,7 @@ class AgentService:
             reply.text,
             price_verified=price_verified,
             payment_verified=payment_verified,
-            web_chat=self.web_sharing is not None,
+            web_chat=self.web_chat,
         )
         viewed = set()
         for message in result.get("messages", []):
@@ -111,7 +111,7 @@ class AgentService:
                     viewed.update(x["id"] for x in json.loads(message.content).get("images", []))
                 except (ValueError, TypeError, KeyError):
                     continue
-        references, images = [], []
+        references, images, links = [], [], []
         for selection in reply.presentations:
             item = self.repo.item(cid, selection.item_id)
             entry = next(
@@ -128,6 +128,13 @@ class AgentService:
             if reference in references:
                 raise ValueError("DUPLICATE_REPLY_PRESENTATION")
             references.append(reference)
+            if self.web_chat:
+                if selection.image_ids:
+                    raise ValueError("WEB_SOURCE_HAS_NO_PAGE_IMAGES")
+                for link in entry["candidate"].get("public_links", []):
+                    if public_https_url(link) and link not in links:
+                        links.append(link)
+                continue
             current_files = set()
             for prepared in item["selections"]:
                 if prepared["candidate_id"] != str(selection.candidate_id):
@@ -165,7 +172,8 @@ class AgentService:
                 ):
                     raise ValueError("INVALID_REPLY_IMAGE_SOURCE")
                 images.append(self.media.describe(row))
-        return reply.text, references, images
+        text = "\n\n".join(filter(None, (reply.text, "\n".join(links))))
+        return text, references, images
 
     async def start(self):
         self.supervisor = asyncio.create_task(self.supervise(), name="agent-supervisor")
@@ -209,8 +217,9 @@ class AgentService:
             try:
                 for row in await asyncio.to_thread(self.repo.runnable):
                     self.wake(row["id"])
-                await self.dispatch_finders()
-                if time.monotonic() >= next_check:
+                if not self.web_chat:
+                    await self.dispatch_finders()
+                if not self.web_chat and time.monotonic() >= next_check:
                     await self.check_results()
                     if self.shopping and (self.shopping_task is None or self.shopping_task.done()):
                         self.shopping_task = asyncio.create_task(self.check_shopping())
@@ -479,40 +488,20 @@ class AgentService:
 
     async def check_results(self):
         cursor = UUID(int=0)
-        web_chat = self.web_sharing is not None
         while not self.closed.is_set():
             rows = await asyncio.to_thread(
                 self.repo.query,
                 "SELECT i.* FROM agent.items i JOIN "
                 "agent.conversations c ON c.id=i.conversation_id "
-                "WHERE c.deleted_at IS NULL AND NOT c.paused AND NOT i.cancelled "
-                "AND ((NOT %s AND i.waiting) OR (%s AND c.channel='web' AND "
-                "(i.waiting OR (i.confirmed IS NOT NULL AND "
-                "i.web_share_revision IS DISTINCT FROM i.revision)))) "
+                "WHERE c.deleted_at IS NULL AND NOT c.paused AND NOT i.cancelled AND i.waiting "
                 "AND selections<>'[]'::jsonb "
                 "AND i.id>%s ORDER BY i.id LIMIT 100",
-                (web_chat, web_chat, cursor),
+                (cursor,),
             )
             if not rows:
                 break
             for item in rows:
                 try:
-                    if web_chat and await asyncio.to_thread(self.web_sharing.files, item):
-                        row = await asyncio.to_thread(
-                            self.repo.receive,
-                            item["conversation_id"],
-                            f"web-book-ready:{item['id']}:{item['revision']}",
-                            json.dumps(
-                                {
-                                    "event": "web_book_ready",
-                                    "item_id": str(item["id"]),
-                                    "revision": item["revision"],
-                                },
-                            ),
-                            "result",
-                        )
-                        if row:
-                            self.wake(item["conversation_id"])
                     await self.check_item(item)
                 except Exception as exc:
                     self.telemetry.emit(
@@ -657,7 +646,7 @@ class AgentService:
                                 (
                                     "回复中有内部流程、交易引导、自拟链接或无效候选图片。"
                                     "网页只提供免费找书。"
-                                    if self.web_sharing is not None
+                                    if self.web_chat
                                     else "回复包含内部流程、未核验付款/链接，或候选图片引用无效。"
                                 )
                                 + "对用户只能说找到、未找到、核对版本等真实业务事实；"
@@ -676,13 +665,8 @@ class AgentService:
                                 ]
                             }
                             continue
-                        checkout_ids, web_shares = (), ()
-                        if self.web_sharing is not None:
-                            share_text, web_shares = await asyncio.to_thread(
-                                self.web_sharing.compose, cid, seq
-                            )
-                            content = "\n\n".join(filter(None, (content, share_text)))
-                        else:
+                        checkout_ids = ()
+                        if self.shopping:
                             delivery_text, checkout_ids = await asyncio.to_thread(
                                 self.shopping.delivery_message, cid, seq
                             )
@@ -696,7 +680,6 @@ class AgentService:
                             candidate_ids,
                             images,
                             checkout_ids,
-                            web_shares=web_shares,
                         ):
                             self.telemetry.emit(
                                 "reply.committed" if content else "reply.withheld",
@@ -705,12 +688,6 @@ class AgentService:
                                 through_seq=seq,
                                 characters=len(content),
                             )
-                            if web_shares:
-                                self.telemetry.emit(
-                                    "web_share.committed",
-                                    conversation_id=cid,
-                                    share_count=sum(bool(fids) for _, fids in web_shares),
-                                )
                             if checkout_ids:
                                 channel = (await asyncio.to_thread(self.repo.conversation, cid))[
                                     "channel"

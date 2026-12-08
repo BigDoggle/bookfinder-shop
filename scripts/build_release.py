@@ -108,7 +108,7 @@ def build(root, identifier, output, allow_dirty=False):
             "release_id": identifier,
             "python": "3.12",
             "platform": "linux-x86_64",
-            "components": ["worker", "agent"],
+            "components": ["agent"],
             "wheel": wheel.name,
             "git": {"commit": git(root, "rev-parse", "HEAD"), "dirty": dirty},
             "source_sha256": digest.hexdigest(),

@@ -63,6 +63,7 @@ class SourceRef(Model):
 class Candidate(Model):
     metadata: BookMetadata
     source: SourceRef
+    public_links: tuple[Text, ...] = ()
 
 
 class ErrorCode(StrEnum):

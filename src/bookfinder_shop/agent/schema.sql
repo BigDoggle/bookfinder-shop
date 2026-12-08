@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS agent.xianyu_pending_inputs (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS conversations_channel_chat
     ON agent.conversations(channel,account_id,external_chat_id);
+CREATE INDEX IF NOT EXISTS conversations_web_visitor
+    ON agent.conversations(account_id,created_at DESC) WHERE channel='web';
 CREATE TABLE IF NOT EXISTS agent.inbox (
     seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     conversation_id uuid NOT NULL REFERENCES agent.conversations(id),
@@ -80,8 +82,6 @@ CREATE INDEX IF NOT EXISTS items_conversation ON agent.items(conversation_id);
 ALTER TABLE agent.items ADD COLUMN IF NOT EXISTS waiting boolean NOT NULL DEFAULT true;
 -- 找书子任务的 thread、阶段和代次；不复制下载进度。
 ALTER TABLE agent.items ADD COLUMN IF NOT EXISTS finder jsonb;
--- 网页分享结果与回复同一事务保存，每个需求版本至多通知一次。
-ALTER TABLE agent.items ADD COLUMN IF NOT EXISTS web_share_revision integer;
 CREATE TABLE IF NOT EXISTS agent.outbox (
     id uuid PRIMARY KEY,
     conversation_id uuid NOT NULL REFERENCES agent.conversations(id),

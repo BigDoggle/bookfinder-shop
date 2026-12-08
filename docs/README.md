@@ -12,7 +12,7 @@
 | [闲鱼通道设计](design/xianyu-channel.md) | 已停用通道的连接器、消息准入与回执设计 |
 | [交易与平台适配](design/commerce.md) | 已停用交易链路的设计与回归依据 |
 | [闲鱼付款核验](design/xianyu-payments.md) | 已停用订单核验的设计与历史测试 |
-| [百度网盘发布设计](design/delivery.md) | 官方应用目录、按书名发布、复用、并发、恢复及网页分享条件 |
+| [百度网盘发布设计](design/delivery.md) | 独立 CLI 的应用目录、文件命名、复用、并发和恢复 |
 | [开发说明](development.md) | 当前已实现的范围、运行入口和验证方法 |
 | [单机版本发布](deployment.md) | 依赖锁、发布包、候选预检、安全停机、回退与中断恢复 |
 | [书源验证](research/source-validation.md) | 已实测的获取方式、样本和限制 |

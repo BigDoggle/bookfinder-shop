@@ -14,7 +14,7 @@ systemctl show bookfinder-worker -p NRestarts -p MemoryCurrent
 journalctl -u bookfinder-worker --since '15 minutes ago' --no-pager
 ```
 
-不要输出配置文件、启用凭据与完整下载 URL 的调试日志，或把数据库管理员用于常驻服务。网页、Agent 和下载 worker 继续使用现有单机服务。模型使用独立的正式 Key，Agent 日志在 `/var/lib/bookfinder/logs/agent` 按大小轮转。网页分享沿用官方网盘工具及已有授权，行为见[网盘发布设计](../../docs/design/delivery.md)。
+不要输出配置文件或凭据。网页与 Agent 使用现有单机服务，沿用原 systemd 服务名。模型使用独立的正式 Key，Agent 日志在 `/var/lib/bookfinder/logs/agent` 按大小轮转。网页进程只连接书源检索，发布验收检查 HTTP 版本和进程身份。
 
 ## 正式网页入口
 
@@ -24,6 +24,6 @@ journalctl -u bookfinder-worker --since '15 minutes ago' --no-pager
 
 图片 POST `/api/conversations/*/images` 的反向代理请求体上限为 10485760 字节，与应用单张 10MiB 上限一致；其余入口维持 64KB。图片上传需同步应用版本和 Caddyfile，发布应用代码不会自动重载独立的 Caddy 配置。模板修改后应先备份现有配置、校验候选配置，再原子替换并 reload；失败恢复原配置。公网 `/healthz` 继续返回 404。
 
-前端页面可直接打开，会话和消息 API 要求认证。访问口令通过 `BOOKFINDER_CONSOLE_TOKEN` 配置。登录成功后签发 30 天 HttpOnly Cookie，再次打开网页且认证成功时续期。首次用域名访问需重新输入口令，Cookie 按主机签发。更换服务器口令会使旧登录失效。本机加密副本在 `.local/console-production.dpapi`，可使用 PowerShell 7 运行 `scripts/show_console_access.ps1` 在遮挡窗口复制。`/healthz` 仅供本机发布检查。
+访客打开网页即可找书。服务为每个浏览器签发 30 天 HttpOnly Cookie，同一浏览器重新访问时续期。对话、图片和分享链接按访客隔离。签名文件随 `/var/lib/bookfinder/files` 一起保留。`/healthz` 仅供本机发布检查。
 
 2026-10-25 已从开发机验证 HTTPS 证书信任、页面 200、无令牌 API 401、公网探针 404，并在浏览器登录后读取到正式环境既有找书会话。此验证不表示证书已经经历一次实际自动续期，也不替代外部可用性告警。

@@ -324,7 +324,7 @@ class AdmissionTests(IsolatedAsyncioTestCase):
         service = object.__new__(AgentService)
         service.repo = SimpleNamespace(conversation=Mock(return_value={"channel": "xianyu"}))
         service.channel_guard = None
-        service.web_sharing = None
+        service.web_chat = False
         service.finder_limit = asyncio.Semaphore(1)
         self.assertFalse(await service.channel_allowed("internal-id"))
         service.repo.claim_finder = Mock()

@@ -146,12 +146,11 @@ class MediaAgentTests(PostgresTestCase):
             )
         return item, candidate_id, fid
 
-    def test_image_only_upload_roundtrip_authentication_and_cross_conversation(self):
+    def test_image_only_upload_roundtrip_and_cross_conversation(self):
         settings = Settings(
             os.environ["BOOKFINDER_TEST_DSN"],
             "placeholder",
             storage_root=Path(self.temp.name),
-            console_token="test-secret",
         )
         app = create_app(settings, graph_factory=lambda *args: Mock(), books_override=self.books)
         with (
@@ -161,7 +160,6 @@ class MediaAgentTests(PostgresTestCase):
             headers = {"Authorization": "Bearer test-secret"}
             cid = client.post("/api/conversations", headers=headers).json()["id"]
             url = f"/api/conversations/{cid}"
-            self.assertEqual(client.post(url + "/images", content=png()).status_code, 401)
             image = client.post(url + "/images", content=png(), headers=headers)
             self.assertEqual(image.status_code, 200)
             # 真实图片预览用 Object URL；页面 CSP 必须允许 blob:，不能只允许已上传图片。
@@ -175,7 +173,6 @@ class MediaAgentTests(PostgresTestCase):
                 client.post(url + "/messages", json=body, headers=headers).status_code, 200
             )
             self.assertEqual(self.repo.history(cid)[0]["media_ids"], [mid])
-            self.assertEqual(client.get(url + "/images/" + mid).status_code, 401)
             content = client.get(url + "/images/" + mid, headers=headers)
             self.assertEqual(content.headers["content-type"], "image/jpeg")
             self.assertNotIn("exif", Image.open(io.BytesIO(content.content)).info)

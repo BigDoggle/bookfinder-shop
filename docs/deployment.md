@@ -55,7 +55,7 @@ sudo python3 /path/to/deploy.py status
 
 SIGTERM/SIGINT 使新 worker 停止领取下一项任务，当前任务继续使用原租约执行。systemd 最多等待 900 秒；超过上限可能强停，随后依靠已落盘检查点、文件锁和租约过期规则恢复，不保证每次发布完全不中断下载。
 
-`bookfinder-worker.service` 保留原服务名，运行同一进程中的 Agent、聊天调试台和一个后台下载 worker。调试台只监听 `127.0.0.1:8765`，不开放公网端口；本机探针不消耗模型或下载额度。模型真实调用由发布后有限次数验收单独执行。单独运行多个 CLI worker 时应指定各自的 `--runtime-dir`，避免覆盖同一个心跳文件；下载根目录仍按原设计共享。
+`bookfinder-worker.service` 保留原服务名，运行只提供检索的网页 Agent。网页只监听 `127.0.0.1:8765`，由 Caddy 接收 HTTPS。发布标识中的组件决定检查项目：网页检查 HTTP 的进程和版本，旧版下载 worker 继续检查心跳。正式模型与书源调用在发布后单独验收。
 
 ## 版本与数据
 
@@ -118,12 +118,6 @@ OIDC 主体前缀从 GitHub 的仓库设置读取。新仓库的默认主体可�
 
 手动取消 Actions 不保证已经开始的远端命令停止。此时先检查 VM 上的托管命令和 `transaction.json`，必要时执行恢复；不要盲目重试。回退恢复的控制器锁仍防止同一节点同时切换。
 
-## 百度网盘发布配置
+## 历史网盘验证
 
-正式环境已安装官方 bdpan 3.8.8，使用运行主服务的 bookfinder 用户通过官方 Skill 的 login.sh 单独授权。HOME 设置为 `/var/lib/bookfinder`，CLI 位于 `/var/lib/bookfinder/.local/bin/bdpan`，官方脚本位于 `/opt/bookfinder/tools/baidu-drive/scripts/`。安装脚本在服务用户可写的目录执行，避免安装器下载时因工作目录不可写失败。脚本按固定官方提交及 SHA-256 核验，不自动更新工具、不读取 Token 配置、不复制本机授权。
-
-`/etc/bookfinder/worker.env` 中启用 `BOOKFINDER_BDPAN_ENABLED=1`、`BOOKFINDER_BDPAN_BACKEND=bdpan`、`BOOKFINDER_BDPAN_DIRECTORY=找书商铺`，可执行文件配置为上述完整路径，超时 300 秒。应用代码发布不覆盖此配置；官方 Token 数据留在服务用户 HOME 下的私有目录，符合当前 ProtectHome 与 ReadWritePaths 沙箱。
-
-授权失效时由店主在服务器以同一用户运行官方 login.sh 完成授权；无交互终端时可由受控的一次性中继连接该脚本的 stdin，保留用户确认，授权码不得出现在命令行、管理脚本或日志明文中。实际用户授权不交给 CI 执行。工具文档声明临期自动刷新，当前没有自建每日刷新任务，未验证跨自然到期行为。
-
-2026-10-26 已通过正式工作台接口与浏览器完成自制 PDF 分享及复用验证，并以相同沙箱回下载核对哈希。详细结果见[网盘接入调研](research/baidu-netdisk.md)。店主管理入口创建分享不代表已经核验付款或发送给客户。
+公开网页只回复来源链接，发布时不需要百度网盘授权。旧版正式环境的独立网盘测试见[网盘接入调研](research/baidu-netdisk.md)。
