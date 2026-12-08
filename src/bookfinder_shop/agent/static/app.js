@@ -91,7 +91,7 @@ async function select(id) {
     if (id !== current) setCurrent(id);
     await refreshList();
     await poll();
-    $('input').focus();
+    $('input').focus({preventScroll: true});
 }
 
 function addReplyText(bubble, text, assistant) {
@@ -123,7 +123,9 @@ function renderMessages(data, cid) {
     const key = JSON.stringify(all);
     if (key === rendered) return;
     const box = $('messages');
-    const bottom = !rendered || box.scrollHeight - box.scrollTop - box.clientHeight < 90;
+    const previousTop = box.scrollTop;
+    const bottom = !rendered || box.scrollHeight - previousTop - box.clientHeight < 90;
+    let followedTop;
     rendered = key;
     if (!all.length) {
         box.replaceChildren(welcome.cloneNode(true));
@@ -144,12 +146,19 @@ function renderMessages(data, cid) {
             link.rel = 'noopener noreferrer';
             link.append(img);
             bubble.append(link);
-            if (bottom) img.addEventListener('load', () => { box.scrollTop = box.scrollHeight; }, {once: true});
+            if (bottom) img.addEventListener('load', () => {
+                // 图片加载后继续跟随最新消息，前提是用户没有主动往上翻。
+                if (img.isConnected && box.scrollTop >= followedTop - 1) {
+                    box.scrollTop = box.scrollHeight;
+                    followedTop = box.scrollTop;
+                }
+            }, {once: true});
         }
         row.append(bubble);
         return row;
     }));
-    if (bottom) box.scrollTop = box.scrollHeight;
+    box.scrollTop = bottom ? box.scrollHeight : previousTop;
+    followedTop = box.scrollTop;
 }
 
 async function poll() {
@@ -283,11 +292,11 @@ $('input').onkeydown = event => {
 $('new-chat').onclick = () => {
     setCurrent(null);
     refreshList().catch(showError);
-    $('input').focus();
+    $('input').focus({preventScroll: true});
 };
 $('messages').onclick = event => {
     const target = event.target.closest('[data-prompt]');
-    if (target) { $('input').value = target.dataset.prompt; $('input').focus(); }
+    if (target) { $('input').value = target.dataset.prompt; $('input').focus({preventScroll: true}); }
     sidebar(false);
 };
 $('toggle-sidebar').onclick = () => sidebar(!document.body.classList.contains('sidebar-open'));

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
   <title>找书助手</title>
   <link rel="stylesheet" href="/static/style.css">
   <script defer src="/static/app.js"></script>
@@ -11,7 +11,7 @@
   <aside id="sidebar" class="sidebar" aria-label="会话历史">
     <a class="brand" href="/"><span aria-hidden="true">书</span>找书助手</a>
     <button id="new-chat" class="new-chat" type="button">＋ 新建对话</button>
-    <nav id="conversations" aria-label="最近对话"></nav>
+    <nav id="conversations" aria-label="最近对话" tabindex="0"></nav>
     <div class="sidebar-footer"><button id="history" class="quiet">已删除</button></div>
   </aside>
   <main class="chat">
@@ -19,7 +19,7 @@
       <button id="toggle-sidebar" class="quiet" aria-label="会话列表" aria-controls="sidebar" aria-expanded="false">☰</button>
       <span id="title">新对话</span><button id="resume" class="quiet" hidden>恢复处理</button>
     </header>
-    <div id="messages" class="messages" role="log" aria-label="对话消息">
+    <div id="messages" class="messages" role="log" aria-label="对话消息" tabindex="0">
       <section class="welcome">
         <h1>今天想找什么书？</h1>
         <p>发书名、ISBN 或封面，我来帮你找。</p>

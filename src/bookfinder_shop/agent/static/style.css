@@ -11,7 +11,16 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; display: grid; grid-template-columns: 16rem minmax(0, 1fr); height: 100vh; height: 100dvh; overflow: hidden; }
+body {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+    /* 约束页面网格的高度，长对话只增长滚动区域里的内容。 */
+    grid-template-rows: minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+}
 button, input, textarea { font: inherit; }
 button { cursor: pointer; border: 0; border-radius: .65rem; padding: .55rem .75rem; color: inherit; background: var(--soft); }
 button:hover { filter: brightness(.96); }
@@ -24,13 +33,13 @@ a { color: var(--green); }
 .brand { display: flex; gap: .6rem; align-items: center; padding: .25rem .4rem; text-decoration: none; color: inherit; font-weight: 700; }
 .brand span, .avatar { display: grid; place-items: center; width: 2rem; height: 2rem; background: #e1eee6; color: var(--green); border-radius: .6rem; }
 .new-chat { border: 1px solid var(--line); background: white; text-align: left; }
-#conversations { flex: 1; overflow-y: auto; min-height: 0; }
+#conversations { flex: 1; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .conversation-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: .65rem; }
 .conversation-row.active, .conversation-row:hover { background: var(--soft); }
 .conversation-row button { background: transparent; }
 .conversation-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: .9rem; }
 .sidebar-footer { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding-top: .65rem; font-size: .82rem; }
-.chat { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-width: 0; }
+.chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .chat-header { height: 3.5rem; padding: 0 1.35rem; display: flex; gap: .6rem; align-items: center; font-size: .9rem; }
 #title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #resume { margin-left: auto; white-space: nowrap; }
@@ -54,12 +63,12 @@ a { color: var(--green); }
 .composer-hint { text-align: center; margin-top: .65rem; }
 .composer { border: 1px solid #dce2db; border-radius: 1.2rem; padding: .8rem .85rem .55rem; box-shadow: 0 3px 16px #162d1a0a; }
 .composer:focus-within { border-color: #89ac9a; }
-textarea { display: block; width: 100%; min-height: 3.2rem; max-height: 11rem; field-sizing: content; resize: none; outline: 0; border: 0; padding: .1rem .3rem; color: inherit; }
+textarea { display: block; width: 100%; min-height: 3.2rem; max-height: 11rem; max-height: clamp(3.2rem, 25dvh, 11rem); field-sizing: content; resize: none; outline: 0; border: 0; padding: .1rem .3rem; color: inherit; }
 textarea:focus-visible { outline: none; }
 .composer-actions { display: flex; justify-content: space-between; align-items: center; font-size: .88rem; }
 .send { width: 2.25rem; height: 2.25rem; padding: 0; border-radius: .75rem; background: var(--green); font-size: 1.35rem; color: white; }
-.attachments { display: flex; gap: .55rem; flex-wrap: wrap; margin-bottom: .55rem; }
-.attachment { position: relative; }
+.attachments { display: flex; gap: .55rem; overflow-x: auto; margin-bottom: .55rem; padding: .2rem; }
+.attachment { position: relative; flex: none; }
 .attachment img { display: block; width: 4.75rem; height: 4.75rem; object-fit: cover; border-radius: .6rem; }
 .attachment button { position: absolute; right: .2rem; top: .2rem; background: #1e2b23; color: white; padding: 0 .38rem; }
 .error { margin: .45rem 0 0; color: #a32d2d; font-size: .85rem; }
@@ -75,7 +84,7 @@ dialog input { display: block; margin-top: .3rem; width: 100%; padding: .5rem; b
 .history-row { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .4rem 0; }
 .history-row span { overflow-wrap: anywhere; }
 @media (max-width: 700px) {
-    body { display: block; }
+    body { grid-template-columns: minmax(0, 1fr); }
     .sidebar { position: fixed; inset: 0 auto 0 0; width: min(16rem, 84vw); z-index: 2; visibility: hidden; }
     body.sidebar-open .sidebar { visibility: visible; box-shadow: 0 0 0 100vw #16261f40; }
     #toggle-sidebar { display: block; }
