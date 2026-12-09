@@ -46,6 +46,7 @@ class ActionsTests(unittest.TestCase):
 
         def send(_api, _vm, _location, _name, script, operation, *args, **kwargs):
             self.assertEqual(operation, "upload")
+            self.assertFalse(kwargs["cleanup"])
             self.assertLess(
                 len(json.dumps({"source": {"script": script}}).encode()), MAX_REQUEST_BYTES
             )

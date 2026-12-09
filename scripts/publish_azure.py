@@ -100,6 +100,7 @@ print('BOOKFINDER_RELEASE_RESULT=' + json.dumps(proof | {'status':'ok','operatio
             commit,
             release,
             timeout=300,
+            cleanup=False,
         )
         if (receipt.get("part"), receipt.get("sha256")) != (parts, packet["sha256"]):
             raise RuntimeError("Azure 返回的分段编号或 SHA-256 不符")
@@ -195,8 +196,27 @@ def execution_result(resource, operation, commit, release):
     return proof
 
 
+def delete_commands(api, vm_path, names):
+    for name in names:
+        try:
+            api.request("DELETE", f"{vm_path}/runCommands/{name}?api-version={API_VERSION}")
+        except AzureError:
+            print(json.dumps({"warning": "COMMAND_CLEANUP_PENDING", "command": name}))
+
+
 def publish(
-    api, vm_path, location, name, script, operation, commit, release, timeout=3900, pause=time.sleep
+    api,
+    vm_path,
+    location,
+    name,
+    script,
+    operation,
+    commit,
+    release,
+    timeout=3900,
+    pause=time.sleep,
+    *,
+    cleanup=True,
 ):
     path = vm_path + "/runCommands/" + name
     uri = path + "?api-version=" + API_VERSION
@@ -230,10 +250,8 @@ def publish(
                 previous = state
             proof = execution_result(resource, operation, commit, release)
             if proof is not None:
-                try:
-                    api.request("DELETE", uri)
-                except AzureError:
-                    print(json.dumps({"warning": "COMMAND_CLEANUP_PENDING", "command": name}))
+                if cleanup:
+                    delete_commands(api, vm_path, (name,))
                 return proof
         pause(5)
     raise RuntimeError("等待远端执行超时；未删除可能仍在执行的命令，请先核查再重试")
@@ -289,8 +307,12 @@ def main():
         args.operation,
         args.commit,
         manifest["release_id"],
+        cleanup=False,
     )
     print(json.dumps(result))
+    # 发布完成后统一清理，避免删除上一段命令与创建下一段争用 VM 管理操作。
+    names = [f"bookfinder-{args.run_key}-part-{index}" for index in range(1, parts + 1)]
+    delete_commands(api, vm, ["bookfinder-" + args.run_key, *names])
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with Path(summary).open("a", encoding="utf-8") as output:
