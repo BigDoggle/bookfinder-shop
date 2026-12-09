@@ -48,7 +48,7 @@ experiments = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-bookfinder_shop = ["books/migrations/*.sql", "agent/*.sql", "agent/static/*"]
+bookfinder_shop = ["books/migrations/*.sql", "agent/*.sql", "agent/static/*", "agent/static/fonts/*"]
 
 [tool.ruff]
 target-version = "py312"

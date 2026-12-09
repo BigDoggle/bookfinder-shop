@@ -1,0 +1,48 @@
+{
+  "date": "2026-10-29",
+  "mode": "offline_isolated_postgresql_and_platform_stubs",
+  "live_xianyu_connected": false,
+  "customer_messages_sent": false,
+  "suite": {
+    "total": 275,
+    "passed": 262,
+    "skipped": 13,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 70.514
+  },
+  "ruff": "passed",
+  "diff_check": "passed",
+  "service_stopped": true,
+  "coverage": [
+    "allowlisted_product_and_seller_and_peer",
+    "exclude_buying_and_official_chats",
+    "missing_metadata_fail_closed",
+    "ownership_and_account_change",
+    "read_only_history_default",
+    "legacy_queue_quarantine",
+    "concurrent_admission",
+    "listing_switch_blocks_output",
+    "scope_recheck_after_image_upload",
+    "reconnect_does_not_pause_forever",
+    "completed_and_aftersale_customer_chat",
+    "payment_observation_retained_after_refund"
+  ],
+  "limitations": [
+    "new_admission_path_not_live_validated",
+    "legacy_chats_require_review_before_migration",
+    "new_offline_chats_not_automatically_adopted"
+  ],
+  "source_sha256": {
+    "src/bookfinder_shop/channels/xianyu/admission.py": "13aa79255e6d3295ab7dfb862f37c8b4eb6f568bc8187b83991f3d25f13acb8c",
+    "src/bookfinder_shop/channels/xianyu/protocol.py": "5ff58afc75f3957679d7e9f6b15bfabc28dab52e0b82689d70891c7604378fb4",
+    "src/bookfinder_shop/channels/xianyu/runtime.py": "bf96a06d92e227cc88eca2704813bcfbb688bf31717849b4074ae11dc71e26f2",
+    "src/bookfinder_shop/channels/xianyu/repository.py": "e12e0b0741e52d84572124519657c01ff19764f5c64387128402145f5b0b4213",
+    "src/bookfinder_shop/channels/xianyu/payments.py": "fba879c2139ab98bf14ef8c302f522a45189eff14139e9a94cb05e25e8c5bdfc",
+    "src/bookfinder_shop/agent/schema.sql": "da9d7341710cd04d01c015d8928332d3308824108d0540dc217aad8e4451bc56",
+    "src/bookfinder_shop/agent/service.py": "4642d49f7f20d2b0bfbe9843e5253386012fa339a01dfb2f6b305b01a326f229",
+    "tests/test_xianyu.py": "0e9b044a4609c5f80afc26a7cf6fe2a402de3a50f401614b87d6fc31100f0d0c",
+    "tests/test_xianyu_admission.py": "e3d9e427c71325d6f2520ea65a4e8ba59b9d85e912030efb164286d9f5a49d6d",
+    "tests/test_xianyu_payments.py": "75c89e998b2d47868b90d1093687eb9c6b266fd8326435f466ea5d83cdb0a888"
+  }
+}

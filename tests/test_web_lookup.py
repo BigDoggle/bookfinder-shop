@@ -158,6 +158,7 @@ class WebLookupTests(PostgresTestCase):
                     "item_id": item["id"],
                     "revision": item["revision"],
                     "instruction": f"查找《{ALPHA}》，{message}。",
+                    "title": f"{ALPHA}第五版" if "第五版" in message else None,
                 },
             )
         if message == ACADEMIC_INPUT:
@@ -166,7 +167,7 @@ class WebLookupTests(PostgresTestCase):
             title = ALPHA if message != "找国际组织" else BETA
             if message == "找暂时无法检索":
                 title = "暂时无法检索"
-            args = {"instruction": f"查找《{title}》第四版。"}
+            args = {"instruction": f"查找《{title}》第四版。", "title": f"{title}第四版"}
             if message.startswith("根据这张封面"):
                 args["image_ids"] = incoming.additional_kwargs["media_ids"]
                 args["instruction"] = f"根据相关封面查找《{ALPHA}》。"
@@ -272,13 +273,44 @@ class WebLookupTests(PostgresTestCase):
         release = self.source.waiting[(ALPHA, "4")] = Event()
         with self.client() as client:
             cid = self.chat(client)
-            self.send(client, cid, "找化工原理")
+            first_request = self.send(client, cid, "找化工原理")
             self.until(lambda: (ALPHA, "4") in self.source.calls)
+            [first_task] = client.get(f"/api/conversations/{cid}").json()["tasks"]
+            self.assertEqual(
+                first_task,
+                {
+                    "id": str(self.repo.items(cid)[0]["id"]),
+                    "revision": 1,
+                    "title": "化工原理第四版",
+                    "state": "active",
+                    "action": "searching",
+                    "steps": ["queued", "preparing", "searching"],
+                    "anchor": {"role": "user", "seq": first_request["seq"]},
+                },
+            )
             self.send(client, cid, "找国际组织")
             [first] = self.until(lambda: self.replies(client, cid))
             self.assertIn(CATALOG + "beta-4", first)
             self.assertNotIn("private:token", first)
-            self.assertTrue(client.get(f"/api/conversations/{cid}").json()["running"])
+            detail = client.get(f"/api/conversations/{cid}").json()
+            self.assertTrue(detail["running"])
+            cards = {task["title"]: task for task in detail["tasks"]}
+            self.assertEqual(cards["化工原理第四版"]["state"], "active")
+            self.assertEqual(cards["国际组织第四版"]["state"], "done")
+            self.assertEqual(
+                cards["国际组织第四版"]["steps"],
+                ["queued", "preparing", "searching", "checking", "found"],
+            )
+            self.assertEqual(
+                cards["国际组织第四版"]["anchor"],
+                {
+                    "role": "assistant",
+                    "seq": detail["replies"][0]["input_seq"],
+                },
+            )
+            visitor = TestClient(client.app)
+            self.addCleanup(visitor.close)
+            self.assertEqual(visitor.get(f"/api/conversations/{cid}").status_code, 404)
             release.set()
             self.until(lambda: len(self.replies(client, cid)) == 2)
             self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
@@ -315,8 +347,15 @@ class WebLookupTests(PostgresTestCase):
             self.send(client, cid, "找化工原理")
             self.until(lambda: (ALPHA, "4") in self.source.calls)
             old = self.repo.items(cid)[0]
-            self.send(client, cid, "改找第五版")
+            changed = self.send(client, cid, "改找第五版")
             self.until(lambda: self.repo.item(cid, old["id"])["revision"] == 2)
+            self.assertFalse(
+                self.repo.set_lookup_activity(cid, old["id"], 1, old["finder"]["claim"], "checking")
+            )
+            [task] = client.get(f"/api/conversations/{cid}").json()["tasks"]
+            self.assertEqual(task["id"], str(old["id"]))
+            self.assertEqual(task["title"], "化工原理第五版")
+            self.assertEqual(task["anchor"], {"role": "user", "seq": changed["seq"]})
             fourth.set()
             self.until(lambda: (ALPHA, "5") in self.source.calls)
             self.assertEqual(self.result_keys(cid), [])
@@ -327,6 +366,21 @@ class WebLookupTests(PostgresTestCase):
             self.until(lambda: not client.app.state.service.active_finders)
             self.assertEqual(self.result_keys(cid), [])
             self.assertEqual(self.replies(client, cid), [])
+            [task] = client.get(f"/api/conversations/{cid}").json()["tasks"]
+            self.assertEqual((task["state"], task["action"]), ("closed", "cancelled"))
+            self.assertIn("updated", task["steps"])
+            self.assertEqual(task["steps"][-1], "cancelled")
+
+    def test_task_anchor_can_point_to_an_earlier_message_in_the_same_conversation(self):
+        repo = AgentRepository(self.pool, channel="web", visitor="fixture-reader")
+        cid, other = repo.create()["id"], repo.create()["id"]
+        original = repo.receive(cid, str(uuid4()), "找化工原理")["seq"]
+        foreign = repo.receive(other, str(uuid4()), "另外一段会话")["seq"]
+        latest = repo.receive(cid, str(uuid4()), "再找国际组织")["seq"]
+        item = repo.change_lookup(cid, latest, instruction="找化工原理", message_seq=original)
+        self.assertEqual(item["finder"]["request_seq"], original)
+        with self.assertRaisesRegex(ValueError, "当前对话"):
+            repo.change_lookup(cid, latest, instruction="找国际组织", message_seq=foreign)
 
     def test_only_requested_image_is_passed_to_worker_and_small_talk_stays_in_router(self):
         first_scan = self.source.waiting[(ALPHA, None)] = Event()

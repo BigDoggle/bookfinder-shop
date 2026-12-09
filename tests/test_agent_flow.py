@@ -975,7 +975,10 @@ class FlowTests(PostgresTestCase):
             client.cookies.set(COOKIE_NAME, owner, domain="testserver.local", path="/")
             self.assertEqual(client.patch(url, json={"title": "  "}).status_code, 400)
             self.assertEqual(client.patch(url, json={"title": "改名测试"}).status_code, 200)
-            self.assertTrue(client.delete(url).json()["recoverable"])
+            deleted = client.delete(url).json()
+            self.assertTrue(deleted["recoverable"])
+            self.assertGreater(deleted["undo_ms"], 0)
+            self.assertLessEqual(deleted["undo_ms"], 5000)
             self.assertEqual(client.get(url).status_code, 404)
             self.assertEqual(client.get(image_url).status_code, 404)
             self.assertEqual(len(client.get("/api/conversations?deleted=true").json()), 1)
@@ -991,6 +994,15 @@ class FlowTests(PostgresTestCase):
                 client.post(url + "/checkouts/" + str(uuid4()) + "/simulate-payment").status_code,
                 404,
             )
+            self.assertTrue(client.delete(url).json()["recoverable"])
+            # 模拟这条测试会话已归档 6 秒，验证超时以及重复删除不会重新开窗。
+            self.repo.query(
+                "UPDATE agent.conversations "
+                "SET deleted_at=clock_timestamp() - interval '6 seconds' WHERE id=%s",
+                (row["id"],),
+            )
+            self.assertEqual(client.post(url + "/restore").status_code, 404)
+            self.assertEqual(client.delete(url).json()["undo_ms"], 0)
 
     @unittest.skipUnless(
         os.getenv("BOOKFINDER_LIVE_CUSTOMER_FLOW") == "1", "需显式启用真实客服模型验收"

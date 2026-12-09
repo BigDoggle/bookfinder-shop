@@ -1,0 +1,62 @@
+{
+  "checked_on": "2026-10-28",
+  "scope": "local actual seller session during payment validation before worker start; no cloud deployment",
+  "discovery": {
+    "order_id_manually_entered": false,
+    "system_notification_extracted": true,
+    "readonly_chat_history_verified": true,
+    "current_service_discovered_test_order": true,
+    "seller_view_verified": true,
+    "buyer_match_verified": true,
+    "listing_allowlist_enabled": true
+  },
+  "payment_transition": {
+    "same_order_verified": true,
+    "before": {
+      "status": 1,
+      "auxiliary_status": "1",
+      "paid": false
+    },
+    "after": {
+      "status": 2,
+      "auxiliary_status": "2",
+      "paid": true
+    },
+    "quantity": 1,
+    "amount_cents": 100,
+    "payment_performed_by": "human in official app",
+    "program_called_payment_refund_or_shipping_api": false
+  },
+  "service": {
+    "online": true,
+    "payments_enabled": true,
+    "test_order_cached_state": "paid",
+    "download_worker_enabled": false,
+    "actual_textbook_link_delivered": false
+  },
+  "tests": {
+    "full_suite_run": 210,
+    "skipped": 13,
+    "failures": 0,
+    "payment_suite_cases": 10,
+    "synthetic_refund_and_network_failure_block": true,
+    "concurrent_quantity_allocation_checked": true,
+    "prepaid_checkout_sends_after_platform_receipt_checked": true,
+    "real_refund_not_tested": true,
+    "share_client_in_tests": "controlled double with self-generated PDF"
+  },
+  "references": [
+    "https://g.alicdn.com/idle-pc/xy-site/0.0.179/js/p_order-detail-index.js",
+    "https://open.goofish.com/doc/development/dev/server.html"
+  ],
+  "source_sha256": {
+    "src/bookfinder_shop/channels/xianyu/payments.py": "5c1e390e87c532926ce4289b8e2a764d865196de37b74f7409ddc59788cc44a3",
+    "src/bookfinder_shop/channels/xianyu/runtime.py": "7c872a15fb62ea976d30c7124da6d260fde6112ccf0923d4390fe21e0ada942a",
+    "src/bookfinder_shop/channels/xianyu/repository.py": "ea055b536daeea96ed92766219cd34670b0462440176b12e72ad7a3a6eff9fbc",
+    "src/bookfinder_shop/agent/shopping.py": "82f299e95c37694a870f155c3b7acf0b2549896def084ccd2ebff1f1c402199c",
+    "src/bookfinder_shop/agent/repository.py": "afbca5dd8fdb421fe45c80f30d8e14c7d5ee41c0aedf774893267faea7e08806",
+    "src/bookfinder_shop/agent/schema.sql": "39af51215a332a421f0fc65e114f787d1790fc03f6b46906eedc44f6421d3863",
+    "tests/test_xianyu_payments.py": "671979c84514d8a358b1984efeeba75175e0ce30f091d6ba21051d2910c9d28e"
+  },
+  "delivery_followup": "xianyu-delivery.json"
+}

@@ -19,7 +19,7 @@ from .context import RunContext
 from .harness import attach_viewed_images, build_model
 from .media import MediaStore
 from .telemetry import TRACE, error_details
-from .tools import expected_part, lookup_instruction, search_entry, web_item
+from .tools import expected_part, lookup_instruction, search_entry, web_candidates
 
 WORKER_PROMPT = """你是找书 Worker，每次只处理任务输入要求中的那一项。
 最新的自然语言说明是本轮完整任务；先前轮次供理解，已被改掉的要求以最新说明为准。
@@ -51,8 +51,22 @@ class LookupReport(BaseModel):
     question: str = Field(default="", max_length=250)
 
 
+async def note_lookup_activity(repository, ctx, activity):
+    updated = await asyncio.to_thread(
+        repository.set_lookup_activity,
+        ctx.cid,
+        ctx.finding_item_id,
+        ctx.finding_revision,
+        ctx.run_id,
+        activity,
+    )
+    if not updated:
+        raise LookupSuperseded
+
+
 class LookupMiddleware(AgentMiddleware):
-    def __init__(self, media, telemetry, image_limit):
+    def __init__(self, repository, media, telemetry, image_limit):
+        self.repository = repository
         self.media, self.telemetry, self.image_limit = media, telemetry, image_limit
 
     async def awrap_model_call(self, request, handler):
@@ -60,6 +74,10 @@ class LookupMiddleware(AgentMiddleware):
         ctx.model_calls += 1
         if ctx.model_calls > ctx.max_model_calls or ctx.total_tokens > ctx.token_budget:
             raise RuntimeError("LOOKUP_MODEL_BUDGET_EXHAUSTED")
+        # 模型接到整轮工具回执后才开始核对，避免并行搜索的一条先结束就提前切换。
+        last = request.messages[-1] if request.messages else None
+        if isinstance(last, ToolMessage) and last.name == "search_books":
+            await note_lookup_activity(self.repository, ctx, "checking")
         request = request.override(
             tools=[entry for entry in request.tools if entry.name in WORKER_TOOLS]
         )
@@ -95,9 +113,7 @@ def build_lookup_worker(settings, repository, books, telemetry, checkpointer, *,
     ):
         """按 query 搜索书源。requirements 是明确的候选核对条件，允许省略不确定的字段。"""
         ctx = runtime.context
-        item = await asyncio.to_thread(repository.item, ctx.cid, ctx.finding_item_id)
-        if item["cancelled"] or item["revision"] != ctx.finding_revision:
-            raise LookupSuperseded
+        await note_lookup_activity(repository, ctx, "searching")
         expected = requirements or BookMetadata()
         telemetry.emit("lookup.search_started", item_id=ctx.finding_item_id)
         try:
@@ -129,16 +145,16 @@ def build_lookup_worker(settings, repository, books, telemetry, checkpointer, *,
             "entries": eligible[:8],
         }
         # artifact 随 Worker 检查点保存，模型只看到书目和可用标记。
-        view = web_item({**item, "candidates": evidence["entries"]})
+        candidates = web_candidates(evidence["entries"])
         telemetry.emit(
             "lookup.search_completed",
             item_id=ctx.finding_item_id,
             sources=evidence["sources"],
             retrieved_count=len(records),
-            candidate_count=len(view["candidates"]),
+            candidate_count=len(candidates),
         )
         return json.dumps(
-            {"candidates": view["candidates"], "sources": evidence["sources"]}, ensure_ascii=False
+            {"candidates": candidates, "sources": evidence["sources"]}, ensure_ascii=False
         ), evidence
 
     return create_deep_agent(
@@ -150,6 +166,7 @@ def build_lookup_worker(settings, repository, books, telemetry, checkpointer, *,
         context_schema=RunContext,
         middleware=[
             LookupMiddleware(
+                repository,
                 MediaStore(settings.storage_root, repository),
                 telemetry,
                 min(4, max(1, settings.input_tokens // 2048)),

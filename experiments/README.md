@@ -14,6 +14,8 @@
 | `scripts/audit_libgen_mcp.mjs` | MCP 工具枚举，以及显式开启的历史样本搜索、下载实验 |
 | `scripts/test_*.py` | 17 项离线边界测试，不提交真实凭据 |
 | `async_subagents/` | 官方 Agent Server 异步子 Agent 轻量验证；独立依赖与可控模型，不访问真实书库或正式环境 |
+| `agent_eval/` | 真实模型评测样例、记忆前置条件及 API 输入输出审阅；书源与交易使用隔离替身，运行说明见[记忆评测复核](../docs/research/agent-memory-evaluation.md) |
+| `feishu_notify/send_test.py` | 用环境变量中的应用凭据向指定用户发一条飞书文本，确认主动通知。不读取日志，不决定何时告警 |
 
 在根目录建立 `.venv` 并安装 `.[experiments]`，再用 `.venv/Scripts/python.exe` 执行 Python 脚本。各通用脚本的参数见 `--help`。浏览器模块需要调用方提供已进入对应站点的 `cdp`，不能直接 `node` 执行即完成会话建立。
 

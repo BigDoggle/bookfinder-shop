@@ -45,11 +45,15 @@ def build(root, identifier, output, allow_dirty=False):
         source.mkdir()
         # 明确的白名单；不遍历 Git 历史，不依赖 .gitignore 过滤秘密文件。
         paths = [root / "README.md", root / "pyproject.toml"]
+        fonts = root / "src/bookfinder_shop/agent/static/fonts"
         paths += [
             p
             for p in (root / "src/bookfinder_shop").rglob("*")
             if p.is_file()
-            and p.suffix in {".py", ".sql", ".html", ".css", ".js"}
+            and (
+                p.suffix in {".py", ".sql", ".html", ".css", ".js"}
+                or (p.parent == fonts and (p.suffix == ".woff2" or p.name == "OFL.txt"))
+            )
             and "__pycache__" not in p.parts
         ]
         digest = hashlib.sha256()

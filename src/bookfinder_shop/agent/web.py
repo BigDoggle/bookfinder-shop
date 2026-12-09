@@ -5,6 +5,7 @@ import os
 import secrets
 import sys
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from importlib.resources import files
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
@@ -30,6 +32,12 @@ from .repository import AgentRepository
 from .service import AgentService
 from .settings import Settings
 from .telemetry import Telemetry, error_details
+
+CONVERSATION_UNDO_WINDOW = timedelta(seconds=5)
+TASK_ACTIONS = frozenset({
+    "queued", "updated", "preparing", "searching", "checking", "found", "need_input",
+    "not_found", "unavailable", "cancelled", "paused",
+})
 
 
 class MessageInput(BaseModel):
@@ -55,6 +63,54 @@ class RenameInput(BaseModel):
 
 def conversation_card(row):
     return {key: row[key] for key in ("id", "title", "paused", "channel")}
+
+
+def task_cards(rows, messages, replies, *, paused):
+    """投影访客可见的动作、执行步骤、短标题和消息定位点。"""
+    user_seqs = {row["seq"] for row in messages}
+    reply_seqs = {
+        ref.rpartition(":")[0]: reply["input_seq"]
+        for reply in replies
+        for ref in reply["candidates"]
+    }
+    cards = []
+    for row in rows:
+        iid, revision = str(row["id"]), row["revision"]
+        if row["cancelled"]:
+            state, action = "closed", "cancelled"
+        elif row["phase"] == "pending":
+            state, action = "active", "updated" if revision > 1 else "queued"
+        elif row["phase"] == "running":
+            state, action = "active", row["activity"] or "preparing"
+        else:
+            action = row["result"] or "unavailable"
+            state = {"found": "done", "need_input": "waiting"}.get(action, "closed")
+        if paused and state == "active":
+            state, action = "waiting", "paused"
+
+        # 旧任务只有最后一次活动记录，直接使用已知动作。
+        steps = [
+            step for step in (row.get("steps") or [row["activity"]])
+            if isinstance(step, str) and step in TASK_ACTIONS
+        ]
+        if action in TASK_ACTIONS and (not steps or steps[-1] != action):
+            steps.append(action)
+        target = reply_seqs.get(f"{iid}:{revision}")
+        anchor = {"role": "assistant", "seq": target} if target is not None else None
+        if anchor is None and row["request_seq"] in user_seqs:
+            anchor = {"role": "user", "seq": row["request_seq"]}
+        cards.append(
+            {
+                "id": iid,
+                "title": " ".join((row["title"] or "找书").split())[:32] or "找书",
+                "revision": revision,
+                "state": state,
+                "action": action,
+                "steps": steps,
+                "anchor": anchor,
+            }
+        )
+    return cards
 
 
 def create_app(
@@ -199,7 +255,16 @@ def create_app(
         response = await call_next(request)
         if visitor and renew:
             set_session(response, secret, visitor=visitor, secure=secure)
-        response.headers["Cache-Control"] = "no-store"
+        if (
+            request.url.path.startswith("/static/fonts/")
+            and request.url.path.endswith(".woff2")
+            and response.status_code in {200, 206, 304}
+        ):
+            # Windows 的 MIME 表可能把 WOFF2 当作通用二进制文件。
+            response.headers["Content-Type"] = "font/woff2"
+            response.headers["Cache-Control"] = "public, max-age=86400"
+        else:
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self'; "
@@ -215,10 +280,11 @@ def create_app(
         return JSONResponse({"error": "这次请求没有完成，请稍后再试"}, status_code=500)
 
     static = Path(str(files(__package__).joinpath("static")))
+    app.mount("/static/fonts", StaticFiles(directory=static / "fonts"), name="fonts")
 
     @app.get("/static/{name}")
     async def assets(name: str):
-        if name not in {"app.js", "style.css"}:
+        if name not in {"app.js", "mascot.js", "style.css"}:
             raise HTTPException(404)
         return FileResponse(static / name)
 
@@ -269,21 +335,25 @@ def create_app(
     @app.delete("/api/conversations/{cid}")
     async def delete_conversation(cid: UUID, request: Request):
         try:
-            await asyncio.to_thread(request.state.repo.archive, cid)
+            deleted_at = await asyncio.to_thread(request.state.repo.archive, cid)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
         task = request.app.state.service.active.get(str(cid))
         if task:
             task.cancel()
         request.app.state.telemetry.emit("conversation.deleted", conversation_id=cid)
-        return {"deleted": True, "recoverable": True}
+        remaining = deleted_at + CONVERSATION_UNDO_WINDOW - datetime.now(UTC)
+        undo_ms = max(0, int(min(CONVERSATION_UNDO_WINDOW, remaining).total_seconds() * 1000))
+        return {"deleted": True, "recoverable": undo_ms > 0, "undo_ms": undo_ms}
 
     @app.post("/api/conversations/{cid}/restore")
     async def restore_conversation(cid: UUID, request: Request):
         try:
-            row = await asyncio.to_thread(request.state.repo.restore, cid)
+            row = await asyncio.to_thread(
+                request.state.repo.restore, cid, window=CONVERSATION_UNDO_WINDOW
+            )
         except LookupError:
-            raise HTTPException(404, "已删除会话不存在") from None
+            raise HTTPException(404, "对话不存在或撤销时间已结束") from None
         request.app.state.telemetry.emit("conversation.restored", conversation_id=cid)
         return conversation_card(row)
 
@@ -294,11 +364,12 @@ def create_app(
             conversation = await asyncio.to_thread(repo.conversation, cid)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
-        messages, replies, lookup_pending = await asyncio.gather(
+        messages, replies, rows = await asyncio.gather(
             asyncio.to_thread(repo.history, cid),
             asyncio.to_thread(repo.replies, cid),
-            asyncio.to_thread(repo.lookup_pending, cid),
+            asyncio.to_thread(repo.lookup_cards, cid),
         )
+        tasks = task_cards(rows, messages, replies, paused=conversation["paused"])
         return {
             "conversation": {
                 "title": conversation["title"],
@@ -311,8 +382,9 @@ def create_app(
             "replies": [
                 {key: reply[key] for key in ("input_seq", "content", "images")} for reply in replies
             ],
+            "tasks": tasks,
             "running": str(cid) in request.app.state.service.active
-            or (lookup_pending and not conversation["paused"]),
+            or any(task["state"] == "active" for task in tasks),
         }
 
     @app.post("/api/conversations/{cid}/messages")
@@ -336,7 +408,7 @@ def create_app(
                 image_count=len(body.media_ids),
             )
             request.app.state.service.wake(cid)
-        return {"accepted": True, "duplicate": row is None}
+        return {"accepted": True, "duplicate": row is None, "seq": row["seq"] if row else None}
 
     @app.post("/api/conversations/{cid}/images")
     async def upload_image(cid: UUID, request: Request):

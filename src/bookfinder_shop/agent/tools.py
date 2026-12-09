@@ -76,22 +76,28 @@ def web_item(item):
         instruction = lookup_instruction(item)
     return {
         "id": str(item["id"]),
+        "title": task.get("title"),
         "instruction": instruction,
         "revision": item["revision"],
         "status": status,
         "question": task.get("question") if status == "need_input" else None,
-        "candidates": [
-            {
-                "id": entry["id"],
-                "metadata": entry["candidate"]["metadata"],
-                "match": entry["match"],
-                "source_available": any(
-                    public_https_url(url) for url in entry["candidate"].get("public_links", ())
-                ),
-            }
-            for entry in public_item(item)["candidates"][:8]
-        ],
+        "candidates": web_candidates(item["candidates"]),
     }
+
+
+def web_candidates(entries):
+    eligible = [entry for entry in entries if entry["match"]["status"] != "MISMATCH"]
+    return [
+        {
+            "id": entry["id"],
+            "metadata": entry["candidate"]["metadata"],
+            "match": entry["match"],
+            "source_available": any(
+                public_https_url(url) for url in entry["candidate"].get("public_links", ())
+            ),
+        }
+        for entry in eligible[:8]
+    ]
 
 
 _STOP_CODES = frozenset(
@@ -561,10 +567,16 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
         image_ids: Annotated[list[UUID] | None, Field(max_length=4)] = None,
         item_id: UUID | None = None,
         revision: int | None = None,
+        title: Annotated[
+            str | None, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)
+        ] = None,
+        message_seq: Annotated[int | None, Field(ge=1)] = None,
     ) -> dict:
         """用自然语言分派一项找书任务。更新同一项须传 item_id、revision 和完整任务说明。
 
         instruction 可引用或概括用户的描述，保留书目线索、偏好和未确定的信息。
+        新任务用 title 给任务卡取简短名称，更新时可以保留或改名。
+        message_seq 可指定关联的用户消息序号。
         用户发封面时填相关 image_ids，更新时省略则保留原图，传空列表则移除原图。
         查找中无需反复查询，后台会把结果送到本对话。明确请求重试不可用任务时传当前编号及版本。
         """
@@ -580,6 +592,8 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                 image_ids=image_ids,
                 iid=item_id,
                 revision=revision,
+                title=" ".join(title.split()) if title else None,
+                message_seq=message_seq,
             )
             return {"item": web_item(item)}
 

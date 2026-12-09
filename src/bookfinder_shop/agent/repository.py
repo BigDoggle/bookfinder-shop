@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from datetime import timedelta
 from importlib.resources import files
 from uuid import UUID, uuid4, uuid5
 
@@ -9,6 +10,23 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from ..books.models import BookMetadata
+
+_LOOKUP_STEP_LIMIT = 32
+# 与事项更新放在同一条 SQL 里，避免并行检索或旧 Worker 覆盖已经记录的步骤。
+_APPEND_LOOKUP_STEP = (
+    "jsonb_build_object('steps', CASE WHEN finder->'steps'->> -1 = %s "
+    "THEN finder->'steps' ELSE "
+    f"(CASE WHEN jsonb_array_length(finder->'steps') >= {_LOOKUP_STEP_LIMIT} "
+    "THEN (finder->'steps') - 0 ELSE COALESCE(finder->'steps', '[]'::jsonb) END) "
+    "|| jsonb_build_array(%s::text) END)"
+)
+
+
+def _lookup_steps(finder, action):
+    steps = finder.get("steps", [])
+    if steps and steps[-1] == action:
+        return steps
+    return [*steps[-(_LOOKUP_STEP_LIMIT - 1) :], action]
 
 
 class AgentRepository:
@@ -75,23 +93,26 @@ class AgentRepository:
     def archive(self, cid):
         # 与 finish 的行锁串行化；即使模型仍在返回，也不能提交删除后的回复。
         row = self.query(
-            "UPDATE agent.conversations SET deleted_at=COALESCE(deleted_at,now()),paused=true "
+            "UPDATE agent.conversations "
+            "SET deleted_at=COALESCE(deleted_at,clock_timestamp()),paused=true "
             "WHERE id=%s AND channel=COALESCE(%s,channel) "
-            "AND account_id IS NOT DISTINCT FROM COALESCE(%s,account_id) RETURNING id",
+            "AND account_id IS NOT DISTINCT FROM COALESCE(%s,account_id) RETURNING deleted_at",
             (cid, self.channel, self.visitor),
             one=True,
         )
         if not row:
             raise LookupError("会话不存在")
+        return row["deleted_at"]
 
-    def restore(self, cid):
+    def restore(self, cid, *, window: timedelta | None = None):
         # 恢复后保持暂停，由店主显式继续，避免旧任务突然向客户发消息。
         row = self.query(
             "UPDATE agent.conversations SET deleted_at=NULL,paused=true "
             "WHERE id=%s AND deleted_at IS NOT NULL "
+            "AND (%s::interval IS NULL OR deleted_at > clock_timestamp() - %s::interval) "
             "AND channel=COALESCE(%s,channel) "
             "AND account_id IS NOT DISTINCT FROM COALESCE(%s,account_id) RETURNING *",
-            (cid, self.channel, self.visitor),
+            (cid, window, window, self.channel, self.visitor),
             one=True,
         )
         if not row:
@@ -185,7 +206,16 @@ class AgentRepository:
         return bool(row and not row["deleted_at"] and (not active or not row["paused"]))
 
     def change_lookup(
-        self, cid, seen_seq, *, instruction=None, image_ids=None, iid=None, revision=None
+        self,
+        cid,
+        seen_seq,
+        *,
+        instruction=None,
+        image_ids=None,
+        iid=None,
+        revision=None,
+        title=None,
+        message_seq=None,
     ):
         """串行核对访客输入、任务归属并排队；未提交新说明时取消指定任务。"""
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -206,13 +236,26 @@ class AgentRepository:
                 ).fetchone()
                 if not item or item["revision"] != revision:
                     raise ValueError("LOOKUP_STALE")
+            if message_seq is not None and message_seq > seen_seq:
+                raise ValueError("任务只能关联当前对话里已经收到的用户消息")
+            anchor = cur.execute(
+                "SELECT seq FROM agent.inbox WHERE conversation_id=%s AND kind='user' "
+                "AND seq<=%s AND (%s::bigint IS NULL OR seq=%s) ORDER BY seq DESC LIMIT 1",
+                (cid, seen_seq, message_seq, message_seq),
+            ).fetchone()
+            if message_seq is not None and not anchor:
+                raise ValueError("任务只能关联当前对话里已经收到的用户消息")
+            request_seq = anchor["seq"] if anchor else None
             if instruction is None:
                 if not item:
                     raise ValueError("取消必须指定当前任务")
+                updates = {"steps": _lookup_steps(item["finder"], "cancelled")}
+                if request_seq:
+                    updates["request_seq"] = request_seq
                 return cur.execute(
                     "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"
-                    "updated_at=now() WHERE id=%s RETURNING *",
-                    (iid,),
+                    "finder=finder || %s,updated_at=now() WHERE id=%s RETURNING *",
+                    (Jsonb(updates), iid),
                 ).fetchone()
 
             if image_ids is None:
@@ -243,6 +286,11 @@ class AgentRepository:
                 "phase": "pending",
                 "image_ids": references,
                 "instruction": instruction,
+                "title": title or (item["finder"].get("title") if item else None),
+                "request_seq": request_seq,
+                "steps": _lookup_steps(
+                    item["finder"] if item else {}, "updated" if item else "queued"
+                ),
             }
             if item:
                 return cur.execute(
@@ -277,15 +325,15 @@ class AgentRepository:
             "AND i.finder->>'phase' IN ('pending','running') ORDER BY i.updated_at LIMIT 50"
         )
 
-    def lookup_pending(self, cid):
-        return bool(
-            self.query(
-                "SELECT 1 FROM agent.items WHERE conversation_id=%s AND NOT cancelled "
-                "AND finder->>'kind'='book_lookup' "
-                "AND finder->>'phase' IN ('pending','running') LIMIT 1",
-                (cid,),
-                one=True,
-            )
+    def lookup_cards(self, cid):
+        return self.query(
+            "SELECT id,revision,cancelled,finder->>'phase' AS phase,finder->>'status' AS result, "
+            "finder->>'activity' AS activity,finder->'request_seq' AS request_seq, "
+            "finder->'steps' AS steps, "
+            "COALESCE(finder->>'title',candidates->0->'candidate'->'metadata'->>'title', "
+            "expected->>'title') AS title FROM agent.items WHERE conversation_id=%s "
+            "AND finder->>'kind'='book_lookup' ORDER BY updated_at DESC,id",
+            (cid,),
         )
 
     def claim_lookup(self, cid, iid, claim):
@@ -294,12 +342,32 @@ class AgentRepository:
             if not self._lock_lookup_conversation(cur, cid):
                 return None
             return cur.execute(
-                "UPDATE agent.items SET finder=finder || %s "
+                f"UPDATE agent.items SET finder=finder || %s || {_APPEND_LOOKUP_STEP} "
                 "WHERE id=%s AND conversation_id=%s AND NOT cancelled "
                 "AND finder->>'kind'='book_lookup' AND finder->>'phase' IN ('pending','running') "
                 "RETURNING *",
-                (Jsonb({"phase": "running", "claim": claim}), iid, cid),
+                (
+                    Jsonb({"phase": "running", "claim": claim, "activity": "preparing"}),
+                    "preparing",
+                    "preparing",
+                    iid,
+                    cid,
+                ),
             ).fetchone()
+
+    def set_lookup_activity(self, cid, iid, revision, claim, activity):
+        # 同一任务可被修订或重领，旧执行的进度也必须通过版本和领取凭据校验。
+        return (
+            self.query(
+                f"UPDATE agent.items SET finder=finder || %s || {_APPEND_LOOKUP_STEP} "
+                "WHERE conversation_id=%s AND id=%s "
+                "AND revision=%s AND NOT cancelled AND finder->>'kind'='book_lookup' "
+                "AND finder->>'phase'='running' AND finder->>'claim'=%s RETURNING id",
+                (Jsonb({"activity": activity}), activity, activity, cid, iid, revision, claim),
+                one=True,
+            )
+            is not None
+        )
 
     def report_lookup(self, cid, iid, revision, claim, report, candidates):
         """保存已核验结果并可靠唤醒 Router，旧执行不能污染新版本。"""
@@ -307,12 +375,14 @@ class AgentRepository:
             if not self._lock_lookup_conversation(cur, cid, active=False):
                 return None
             if not cur.execute(
-                "UPDATE agent.items SET finder=finder || %s,candidates=%s,"
-                "waiting=false,updated_at=now() WHERE id=%s AND conversation_id=%s "
+                f"UPDATE agent.items SET finder=finder || %s || {_APPEND_LOOKUP_STEP},"
+                "candidates=%s,waiting=false,updated_at=now() WHERE id=%s AND conversation_id=%s "
                 "AND revision=%s AND NOT cancelled AND finder->>'kind'='book_lookup' "
                 "AND finder->>'phase'='running' AND finder->>'claim'=%s RETURNING id",
                 (
                     Jsonb({"phase": "reported", **report}),
+                    report["status"],
+                    report["status"],
                     Jsonb(candidates),
                     iid,
                     cid,
