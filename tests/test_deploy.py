@@ -3,11 +3,16 @@
 import hashlib
 import io
 import json
+import os
+import sqlite3
 import sys
 import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from bookfinder_shop.runtime import check_runtime
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "infra/azure"))
 from deploy import (  # noqa: E402
@@ -17,6 +22,37 @@ from deploy import (  # noqa: E402
     read_bundle,
     write_json,
 )
+
+
+class RuntimeTests(unittest.TestCase):
+    def test_web_release_checks_sqlite_without_a_postgres_connection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            database = directory / "web.sqlite3"
+            release_file = directory / "release.json"
+            release_file.write_text('{"release_id":"new","components":["agent"]}', "utf-8")
+            env = {"API_KEY_DEEPSEEK": "test", "BOOKFINDER_SQLITE_PATH": str(database)}
+            with (
+                patch.dict(os.environ, env, clear=True),
+                patch("bookfinder_shop.runtime.psycopg.connect") as postgres,
+                patch("bookfinder_shop.runtime.check_agent_http") as http,
+            ):
+                check_runtime(directory / "files", release_file)
+                self.assertFalse(database.exists())
+                with self.assertRaises(sqlite3.OperationalError):
+                    check_runtime(directory / "files", release_file, worker_pid=12)
+                for path, table in (
+                    (database, "conversations"),
+                    (database.with_suffix(".sqlite3.checkpoints"), "checkpoints"),
+                ):
+                    conn = sqlite3.connect(path)
+                    try:
+                        conn.execute(f"CREATE TABLE {table} (id TEXT)")
+                    finally:
+                        conn.close()
+                check_runtime(directory / "files", release_file, worker_pid=12)
+                postgres.assert_not_called()
+                http.assert_called_once_with(12, "new")
 
 
 def bundle(directory, identifier, extra=None):

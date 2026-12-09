@@ -4,7 +4,7 @@ import asyncio
 import os
 import secrets
 import sys
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from importlib.resources import files
 from pathlib import Path
@@ -31,13 +31,25 @@ from .media import MAX_UPLOAD, MediaError, MediaStore
 from .repository import AgentRepository
 from .service import AgentService
 from .settings import Settings
+from .sqlite_repository import SQLiteWebRepository
 from .telemetry import Telemetry, error_details
 
 CONVERSATION_UNDO_WINDOW = timedelta(seconds=5)
-TASK_ACTIONS = frozenset({
-    "queued", "updated", "preparing", "searching", "checking", "found", "need_input",
-    "not_found", "unavailable", "cancelled", "paused",
-})
+TASK_ACTIONS = frozenset(
+    {
+        "queued",
+        "updated",
+        "preparing",
+        "searching",
+        "checking",
+        "found",
+        "need_input",
+        "not_found",
+        "unavailable",
+        "cancelled",
+        "paused",
+    }
+)
 
 
 class MessageInput(BaseModel):
@@ -90,7 +102,8 @@ def task_cards(rows, messages, replies, *, paused):
 
         # 旧任务只有最后一次活动记录，直接使用已知动作。
         steps = [
-            step for step in (row.get("steps") or [row["activity"]])
+            step
+            for step in (row.get("steps") or [row["activity"]])
             if isinstance(step, str) and step in TASK_ACTIONS
         ]
         if action in TASK_ACTIONS and (not steps or steps[-1] != action):
@@ -111,6 +124,54 @@ def task_cards(rows, messages, replies, *, paused):
             }
         )
     return cards
+
+
+@asynccontextmanager
+async def open_databases(config):
+    if config.sqlite_path is not None:
+        from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+        repo = SQLiteWebRepository(config.sqlite_path)
+        await asyncio.to_thread(repo.initialize)
+        checkpoint_path = repo.path.with_name(repo.path.name + ".checkpoints")
+        async with AsyncSqliteSaver.from_conn_string(str(checkpoint_path)) as saver:
+            await saver.setup()
+            await saver.conn.execute("PRAGMA busy_timeout=10000")
+            yield repo, saver, None
+        return
+
+    # 每个 Router 和 Worker 可持有一个连接级锁，业务短事务使用其余连接。
+    pool_size = max(12, config.concurrency * 2 + 4)
+    async with AsyncExitStack() as stack:
+        pool = stack.enter_context(
+            ConnectionPool(
+                config.database_url,
+                min_size=1,
+                max_size=pool_size,
+                timeout=10,
+            )
+        )
+        await asyncio.to_thread(pool.wait, 10)
+        repo = AgentRepository(pool, channel="web")
+        await asyncio.to_thread(repo.initialize)
+        checkpoints = await stack.enter_async_context(
+            AsyncConnectionPool(
+                config.database_url,
+                min_size=1,
+                max_size=6,
+                open=False,
+                kwargs={
+                    "autocommit": True,
+                    "prepare_threshold": 0,
+                    "row_factory": dict_row,
+                    "options": "-c search_path=agent_checkpoints,public",
+                },
+            )
+        )
+        await checkpoints.wait(10)
+        saver = AsyncPostgresSaver(checkpoints)
+        await saver.setup()
+        yield repo, saver, BookRepository(pool)
 
 
 def create_app(
@@ -136,15 +197,7 @@ def create_app(
 
             for name in ("httpx", "httpcore", "openai", "psycopg.pool"):
                 logging.getLogger(name).setLevel(logging.CRITICAL)
-            # 每个 Router 和 Worker 运行持有独立锁连接，留出连接处理短事务。
-            pool_size = max(12, config.concurrency * 2 + 4)
-            with ConnectionPool(
-                config.database_url, min_size=1, max_size=pool_size, timeout=10
-            ) as pool:
-                await asyncio.to_thread(pool.wait, 10)
-                repo = AgentRepository(pool, channel="web")
-                await asyncio.to_thread(repo.initialize)
-                book_repo = BookRepository(pool)
+            async with open_databases(config) as (repo, saver, book_repo):
                 args = SimpleNamespace(
                     zlibrary_login_file=Path(os.environ["ZLIBRARY_LOGIN_FILE"])
                     if os.getenv("ZLIBRARY_LOGIN_FILE")
@@ -167,55 +220,40 @@ def create_app(
                 storage = FileStore(config.storage_root)
                 books = books_override or BookTools(search, book_repo, storage)
                 app.state.visitor_secret = await asyncio.to_thread(load_visitor_secret, storage)
-                async with AsyncConnectionPool(
-                    config.database_url,
-                    min_size=1,
-                    max_size=6,
-                    open=False,
-                    kwargs={
-                        "autocommit": True,
-                        "prepare_threshold": 0,
-                        "row_factory": dict_row,
-                        "options": "-c search_path=agent_checkpoints,public",
-                    },
-                ) as checkpoints:
-                    await checkpoints.wait(10)
-                    saver = AsyncPostgresSaver(checkpoints)
-                    await saver.setup()
-                    graph = graph_factory(
-                        config,
-                        repo,
-                        books,
-                        telemetry,
-                        saver,
-                        **({"web_chat": True} if graph_factory is build_harness else {}),
-                    )
-                    service = AgentService(
-                        graph,
-                        repo,
-                        books,
-                        telemetry,
-                        config,
-                        web_chat=True,
-                        lookup_graph=lookup_factory(config, repo, books, telemetry, saver),
-                    )
-                    app.state.settings, app.state.repo = config, repo
-                    app.state.telemetry, app.state.service = telemetry, service
-                    telemetry.emit(
-                        "alerts." + alert_state,
-                        level="ERROR" if alert_state == "misconfigured" else "INFO",
-                    )
-                    app.state.books = books
-                    app.state.media = MediaStore(config.storage_root, repo)
-                    telemetry.emit(
-                        "server.started", model=config.model, search_configured=search is not None
-                    )
-                    await service.start()
-                    try:
-                        yield
-                    finally:
-                        await service.close()
-                        telemetry.emit("server.stopped")
+                graph = graph_factory(
+                    config,
+                    repo,
+                    books,
+                    telemetry,
+                    saver,
+                    **({"web_chat": True} if graph_factory is build_harness else {}),
+                )
+                service = AgentService(
+                    graph,
+                    repo,
+                    books,
+                    telemetry,
+                    config,
+                    web_chat=True,
+                    lookup_graph=lookup_factory(config, repo, books, telemetry, saver),
+                )
+                app.state.settings, app.state.repo = config, repo
+                app.state.telemetry, app.state.service = telemetry, service
+                telemetry.emit(
+                    "alerts." + alert_state,
+                    level="ERROR" if alert_state == "misconfigured" else "INFO",
+                )
+                app.state.books = books
+                app.state.media = MediaStore(config.storage_root, repo)
+                telemetry.emit(
+                    "server.started", model=config.model, search_configured=search is not None
+                )
+                await service.start()
+                try:
+                    yield
+                finally:
+                    await service.close()
+                    telemetry.emit("server.stopped")
         except Exception as exc:
             telemetry.emit("server.failed", level="ERROR", **error_details(exc))
             raise RuntimeError("控制台启动或运行失败，请检查 events.jsonl") from None
@@ -249,9 +287,7 @@ def create_app(
             visitor = session_visitor(request.cookies.get(visitor_cookie_name(secure)), secret)
             renew = not visitor or request.url.path in {"/", "/api/status"}
             visitor = visitor or secrets.token_urlsafe(16)
-            request.state.repo = AgentRepository(
-                request.app.state.repo.pool, channel="web", visitor=visitor
-            )
+            request.state.repo = request.app.state.repo.for_visitor(visitor)
         response = await call_next(request)
         if visitor and renew:
             set_session(response, secret, visitor=visitor, secure=secure)

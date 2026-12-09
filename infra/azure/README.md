@@ -4,7 +4,7 @@
 
 云资源、首次下载与正式发布验收见 [Azure 实例验证](../../docs/research/azure-instance-validation.md)。正式服务使用 `/opt/bookfinder/current` 指向的版本目录；首次部署目录已保留为回退目标。后续发布以服务器部署状态和对应 Actions 结果为准。
 
-来源与数据库配置放在 `/etc/bookfinder/worker.env`，root 所有、权限 600，不放入源码或发布包。管理员凭据只在开发机 DPAPI 配置中加密保存。应用使用 `sslmode=verify-full`、系统 CA 和 `sslcertmode=disable`；后者只关闭未使用的客户端证书探测，不关闭服务器身份验证。
+书源配置和正式模型密钥放在 `/etc/bookfinder/worker.env`，文件由 root 持有，权限为 600。`BOOKFINDER_SQLITE_PATH` 指向 `/var/lib/bookfinder/sqlite/web.sqlite3`，相邻文件保存 LangGraph 检查点。网页发布过程共用这组持久文件。
 
 本机 SSH 连通性尚未解决，可使用 Azure 官方 Run Command 管理：
 

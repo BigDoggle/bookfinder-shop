@@ -35,6 +35,33 @@ class AgentRepository:
         self.channel = channel
         self.visitor = visitor
 
+    def for_visitor(self, visitor):
+        return AgentRepository(self.pool, channel=self.channel, visitor=visitor)
+
+    def add_media(self, cid, mid, kind, digest, width, height, size, binding, publish):
+        # 单会话限额与写入串行化，避免并发绕过图片上限。
+        with self.pool.connection() as conn:
+            active = conn.execute(
+                "SELECT id FROM agent.conversations WHERE id=%s AND deleted_at IS NULL FOR UPDATE",
+                (cid,),
+            ).fetchone()
+            if not active:
+                raise LookupError("会话不存在")
+            count = conn.execute(
+                "SELECT count(*) FROM agent.media WHERE conversation_id=%s", (cid,)
+            ).fetchone()[0]
+            existing = conn.execute("SELECT id FROM agent.media WHERE id=%s", (mid,)).fetchone()
+            if count >= 100 and not existing:
+                return None
+            publish()
+            conn.execute(
+                "INSERT INTO agent.media(id,conversation_id,kind,sha256,width,height,"
+                "size_bytes,binding) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+                "ON CONFLICT(id) DO NOTHING",
+                (mid, cid, kind, digest, width, height, size, Jsonb(binding)),
+            )
+        return self.query("SELECT * FROM agent.media WHERE id=%s", (mid,), one=True)
+
     def query(self, sql, params=(), *, one=False):
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(sql, params)

@@ -28,7 +28,7 @@ from .storage import FileStore
 
 class BookTools:
     def __init__(
-        self, search: SearchService | None, repository: BookRepository, storage: FileStore
+        self, search: SearchService | None, repository: BookRepository | None, storage: FileStore
     ):
         self.search = search
         self.repository = repository
@@ -36,7 +36,11 @@ class BookTools:
 
     async def search_books(self, query: SearchQuery, *, use_file_cache=True) -> SearchResult:
         # 磁盘哈希和同步数据库查询放在线程中，避免阻塞其他异步工具调用。
-        cached = await asyncio.to_thread(self._search_cached, query) if use_file_cache else ()
+        cached = (
+            await asyncio.to_thread(self._search_cached, query)
+            if use_file_cache and self.repository is not None
+            else ()
+        )
         if cached:
             return SearchResult(
                 candidates=tuple(

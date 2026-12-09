@@ -1,4 +1,4 @@
-"""通过真实网页 HTTP 入口、Deep Agents 和 PostgreSQL 验收 Router/Worker。"""
+"""通过真实网页 HTTP 入口、Deep Agents 及两种存储验证 Router/Worker。"""
 
 import asyncio
 import io
@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import time
+import unittest
 from pathlib import Path
 from threading import Event
 from uuid import uuid4
@@ -20,6 +21,7 @@ from bookfinder_shop.agent.harness import build_harness
 from bookfinder_shop.agent.lookup import build_lookup_worker
 from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.settings import Settings
+from bookfinder_shop.agent.sqlite_repository import SQLiteWebRepository
 from bookfinder_shop.agent.web import create_app
 from bookfinder_shop.books.models import BookfinderError, Candidate, ErrorCode, SourceRef, ToolError
 from bookfinder_shop.books.search import SearchService
@@ -86,28 +88,22 @@ class Source:
         return (*older_editions, candidate)[: query.limit]
 
 
-class WebLookupTests(PostgresTestCase):
-    def setUp(self):
-        super().setUp()
-        self.repo = AgentRepository(self.pool)
-        self.repo.initialize()
-        self.repo.query(
-            "TRUNCATE agent.checkouts,agent.outbox,agent.inbox,agent.media,"
-            "agent.items,agent.conversations CASCADE"
-        )
+class WebLookupChecks:
+    def setup_web(self, database_url=None, book_repository=None):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.settings = Settings(
-            os.environ["BOOKFINDER_TEST_DSN"],
+            database_url,
             "fixture-key",
             storage_root=Path(root.name),
             log_root=Path(root.name) / "logs",
+            sqlite_path=Path(root.name) / "web.sqlite3" if database_url is None else None,
         )
         self.source = Source()
         self.worker_inputs = []
         self.books = BookTools(
             SearchService([self.source], max_attempts=1),
-            self.repository,
+            book_repository,
             FileStore(self.settings.storage_root),
         )
 
@@ -315,7 +311,7 @@ class WebLookupTests(PostgresTestCase):
             self.until(lambda: len(self.replies(client, cid)) == 2)
             self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
             self.assertEqual(len(self.result_keys(cid)), 2)
-            self.assertEqual(self.repo.query("SELECT id FROM bookfinder.download_jobs"), [])
+            self.assert_no_downloads()
 
     def test_lookup_filters_deeper_records_before_limiting_candidates(self):
         self.source.leading_records = 22
@@ -372,7 +368,7 @@ class WebLookupTests(PostgresTestCase):
             self.assertEqual(task["steps"][-1], "cancelled")
 
     def test_task_anchor_can_point_to_an_earlier_message_in_the_same_conversation(self):
-        repo = AgentRepository(self.pool, channel="web", visitor="fixture-reader")
+        repo = self.repo.for_visitor("fixture-reader")
         cid, other = repo.create()["id"], repo.create()["id"]
         original = repo.receive(cid, str(uuid4()), "找化工原理")["seq"]
         foreign = repo.receive(other, str(uuid4()), "另外一段会话")["seq"]
@@ -447,7 +443,7 @@ class WebLookupTests(PostgresTestCase):
             self.assertEqual(len(self.result_keys(cid)), 1)
 
     def test_stored_outdated_result_is_consumed_silently_after_restart(self):
-        repo = AgentRepository(self.pool, channel="web", visitor="fixture-reader")
+        repo = self.repo.for_visitor("fixture-reader")
         cid = repo.create()["id"]
         seq = repo.receive(cid, str(uuid4()), "查化工原理")["seq"]
         item = repo.change_lookup(cid, seq, instruction=f"查找《{ALPHA}》。")
@@ -462,3 +458,30 @@ class WebLookupTests(PostgresTestCase):
             self.until(lambda: repo.conversation(cid)["processed_seq"] == event["seq"])
             self.assertEqual(repo.replies(cid), [])
             self.assertEqual(self.source.calls, [])
+
+
+class WebLookupTests(WebLookupChecks, PostgresTestCase):
+    def setUp(self):
+        super().setUp()
+        self.setup_web(os.environ["BOOKFINDER_TEST_DSN"], self.repository)
+        self.repo = AgentRepository(self.pool, channel="web")
+        self.repo.initialize()
+        self.repo.query(
+            "TRUNCATE agent.checkouts,agent.outbox,agent.inbox,agent.media,"
+            "agent.items,agent.conversations CASCADE"
+        )
+
+    def assert_no_downloads(self):
+        self.assertEqual(self.repo.query("SELECT id FROM bookfinder.download_jobs"), [])
+
+
+class SQLiteWebLookupTests(WebLookupChecks, unittest.TestCase):
+    def setUp(self):
+        self.setup_web()
+        self.repo = SQLiteWebRepository(self.settings.sqlite_path)
+        self.repo.initialize()
+
+    def assert_no_downloads(self):
+        self.assertIsNone(self.repo.query(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='download_jobs'", one=True,
+        ))

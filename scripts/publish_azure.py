@@ -16,6 +16,8 @@ from azure_api import AzureAPI, AzureError
 
 MARKER = "BOOKFINDER_RELEASE_RESULT="
 API_VERSION = "2024-07-01"
+CHUNK_BYTES = 2 * 1024**2
+MAX_REQUEST_BYTES = 4 * 1024**2
 
 
 def validate_artifact(directory, bundle_sha, controller_sha, commit):
@@ -36,36 +38,102 @@ def validate_artifact(directory, bundle_sha, controller_sha, commit):
     return manifest, bundles[0], controller
 
 
-def remote_script(manifest, bundle, controller, bundle_sha, controller_sha, operation):
+def python_script(program, packet):
+    return (
+        "#!/bin/sh\nset -eu\numask 077\npython3 - <<'BOOKFINDER_PY'\n"
+        f"packet = {packet!r}\n" + program + "\nBOOKFINDER_PY\n"
+    )
+
+
+# 所有分段命令使用同一个私有目录，执行命令负责完整校验和清理。
+STAGING = """
+import re
+from pathlib import Path
+if not re.fullmatch(r'[A-Za-z0-9-]{1,45}', packet['run_key']):
+    raise RuntimeError('invalid release key')
+parent = Path('/var/lib/bookfinder-deploy')
+if parent.is_symlink(): raise RuntimeError('invalid staging directory')
+parent.mkdir(mode=0o700, exist_ok=True)
+root = parent / ('release-' + packet['run_key'])
+if root.is_symlink(): raise RuntimeError('invalid release directory')
+"""
+
+
+def upload_bundle(api, vm, location, run_key, manifest, bundle):
+    data = bundle.read_bytes()
+    release = manifest["release_id"]
+    commit = manifest["git"]["commit"]
+    parts = 0
+    for offset in range(0, len(data), CHUNK_BYTES):
+        parts += 1
+        chunk = data[offset : offset + CHUNK_BYTES]
+        packet = {
+            "run_key": run_key,
+            "part": parts,
+            "chunk": base64.b64encode(chunk).decode(),
+            "sha256": hashlib.sha256(chunk).hexdigest(),
+            "commit": commit,
+            "release_id": release,
+        }
+        script = python_script(
+            STAGING
+            + """
+import base64, hashlib, json
+root.mkdir(mode=0o700, exist_ok=True)
+data = base64.b64decode(packet['chunk'], validate=True)
+if hashlib.sha256(data).hexdigest() != packet['sha256']:
+    raise RuntimeError('chunk integrity failure')
+with (root / ('part-%03d' % packet['part'])).open('xb') as output:
+    output.write(data)
+proof = {key:packet[key] for key in ('commit','release_id','part','sha256')}
+print('BOOKFINDER_RELEASE_RESULT=' + json.dumps(proof | {'status':'ok','operation':'upload'}))
+""",
+            packet,
+        )
+        receipt = publish(
+            api,
+            vm,
+            location,
+            f"bookfinder-{run_key}-part-{parts}",
+            script,
+            "upload",
+            commit,
+            release,
+            timeout=300,
+        )
+        if (receipt.get("part"), receipt.get("sha256")) != (parts, packet["sha256"]):
+            raise RuntimeError("Azure 返回的分段编号或 SHA-256 不符")
+    return parts
+
+
+def remote_script(manifest, controller, bundle_sha, controller_sha, operation, run_key, parts):
     packet = {
         "release_id": manifest["release_id"],
         "commit": manifest["git"]["commit"],
         "operation": operation,
         "bundle_sha": bundle_sha,
         "controller_sha": controller_sha,
-        "bundle": base64.b64encode(bundle.read_bytes()).decode(),
         "controller": base64.b64encode(controller.read_bytes()).decode(),
+        "run_key": run_key,
+        "parts": parts,
     }
-    # 只传输代码与校验值，来源账号和数据库配置始终留在 VM 上。
-    encoded = base64.b64encode(json.dumps(packet).encode()).decode()
-    program = """
-import base64, hashlib, importlib.util, json, os, subprocess, sys, tempfile
-from pathlib import Path
-packet = json.loads(base64.b64decode(PACKET))
-parent = Path('/var/lib/bookfinder-deploy')
-if parent.is_symlink(): raise RuntimeError('invalid staging directory')
-parent.mkdir(mode=0o700, exist_ok=True)
-os.chmod(parent, 0o700)
-with tempfile.TemporaryDirectory(prefix='release-', dir=parent) as temp:
-    root = Path(temp)
+    program = (
+        STAGING
+        + """
+import base64, hashlib, importlib.util, json, shutil, subprocess, sys
+if not root.is_dir(): raise RuntimeError('staged parts missing')
+try:
     bundle = root / 'release.tar.gz'
     controller = root / 'deploy.py'
-    for target, key, digest in [(bundle, 'bundle', 'bundle_sha'),
-                                (controller, 'controller', 'controller_sha')]:
-        data = base64.b64decode(packet[key])
-        if hashlib.sha256(data).hexdigest() != packet[digest]:
-            raise RuntimeError('transport integrity failure')
-        target.write_bytes(data)
+    with bundle.open('xb') as output:
+        for index in range(1, packet['parts'] + 1):
+            with (root / ('part-%03d' % index)).open('rb') as part:
+                shutil.copyfileobj(part, output)
+    data = base64.b64decode(packet['controller'], validate=True)
+    if hashlib.sha256(data).hexdigest() != packet['controller_sha']:
+        raise RuntimeError('controller integrity failure')
+    with controller.open('xb') as output:
+        output.write(data)
     spec = importlib.util.spec_from_file_location('release_control', controller)
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     metadata, _ = module.read_bundle(bundle, packet['bundle_sha'])
@@ -92,13 +160,12 @@ with tempfile.TemporaryDirectory(prefix='release-', dir=parent) as temp:
     proof = {'status':'ok', 'operation':operation, 'commit':packet['commit'],
              'release_id':packet['release_id'], 'deployment':state,
              'production_changed':operation != 'verify'}
-    print('BOOKFINDER_RELEASE_RESULT=' + json.dumps(proof), flush=True)
-""".replace("PACKET", repr(encoded))
-    return (
-        "#!/bin/sh\nset -eu\numask 077\npython3 - <<'BOOKFINDER_PY'\n"
-        + program
-        + "\nBOOKFINDER_PY\n"
+finally:
+    shutil.rmtree(root)
+print('BOOKFINDER_RELEASE_RESULT=' + json.dumps(proof), flush=True)
+"""
     )
+    return python_script(program, packet)
 
 
 def execution_result(resource, operation, commit, release):
@@ -144,6 +211,8 @@ def publish(
             "treatFailureAsDeploymentFailure": True,
         },
     }
+    if len(json.dumps(body).encode()) >= MAX_REQUEST_BYTES:
+        raise ValueError("Azure 管理请求超过大小限制")
     try:
         api.request("PUT", uri, body)
     except AzureError as exc:
@@ -189,7 +258,7 @@ def main():
     ):
         if not os.environ.get(variable):
             parser.error("缺少配置：" + variable)
-    if not re.fullmatch(r"[A-Za-z0-9-]{1,60}", args.run_key):
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,45}", args.run_key):
         parser.error("run-key 格式错误")
     manifest, bundle, controller = validate_artifact(
         args.artifact_dir, args.sha256, args.controller_sha256, args.commit
@@ -199,13 +268,22 @@ def main():
         f"/subscriptions/{subscription}/resourceGroups/{os.environ['AZURE_RESOURCE_GROUP']}"
         f"/providers/Microsoft.Compute/virtualMachines/{os.environ['AZURE_VM_NAME']}"
     )
+    api = AzureAPI(subscription)
+    location = os.environ["AZURE_LOCATION"]
+    parts = upload_bundle(api, vm, location, args.run_key, manifest, bundle)
     script = remote_script(
-        manifest, bundle, controller, args.sha256, args.controller_sha256, args.operation
+        manifest,
+        controller,
+        args.sha256,
+        args.controller_sha256,
+        args.operation,
+        args.run_key,
+        parts,
     )
     result = publish(
-        AzureAPI(subscription),
+        api,
         vm,
-        os.environ["AZURE_LOCATION"],
+        location,
         "bookfinder-" + args.run_key,
         script,
         args.operation,

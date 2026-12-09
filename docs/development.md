@@ -1,6 +1,6 @@
 # 本地开发
 
-项目提供网页找书助手，复用 DeepSeek、现有书源检索和 PostgreSQL。访客收到匹配书目的来源链接。下文也列出独立的下载与验收命令。
+项目提供网页找书助手，使用 DeepSeek 与现有书源检索。网页的单机部署使用 SQLite，历史下载与验收命令使用原 PostgreSQL 业务库。
 
 ## 安装与验证
 
@@ -107,14 +107,15 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 ## 网页找书助手
 
-入口为 `bookfinder-console` 或 `python -m bookfinder_shop.agent.web`。安装 `pip install -e ".[dev,experiments]"` 后，设置 `BOOKFINDER_DATABASE_URL` 和 `API_KEY_DEEPSEEK` 再启动。会话表位于 `agent`，官方检查点位于 `agent_checkpoints`；请使用本地开发库，不将开发控制台连接到正式库做清理测试。业务规则见[Agent 设计](design/agent-design.md)。
+入口为 `bookfinder-console` 或 `python -m bookfinder_shop.agent.web`。安装 `pip install -e ".[dev,experiments]"` 后，设置 `API_KEY_DEEPSEEK` 与本地 `BOOKFINDER_SQLITE_PATH` 即可启动。检查点保存在 SQLite 业务库相邻的文件中。业务规则见[Agent 设计](design/agent-design.md)。
 
 | 配置 | 作用 / 默认值 |
 | --- | --- |
 | `API_KEY_DEEPSEEK` | 当前环境的模型 Key；本地与服务器分别配置，不回退到其他环境 |
 | `DEEPSEEK_MODEL` | 默认 `deepseek-flash` |
 | `DEEPSEEK_BASE_URL` | 默认 DeepSeek 官方 HTTPS 接口 |
-| `BOOKFINDER_DATABASE_URL` | 当前环境的专用数据库连接串 |
+| `BOOKFINDER_SQLITE_PATH` | 网页业务库路径，开发时可用本地 `var/agent/web.sqlite3` |
+| `BOOKFINDER_DATABASE_URL` | 未配置 SQLite 时可连接旧开发库，沿用原会话记录 |
 | `BOOKFINDER_STORAGE_ROOT` | 默认 `var/bookfinder`，保存访客图片和访客会话签名密钥 |
 | `BOOKFINDER_LOG_ROOT` | 默认 `var/logs/agent` |
 | `BOOKFINDER_LOG_LEVEL` | 默认 `INFO` |
@@ -128,7 +129,7 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 ### 本机 Windows 启动
 
-当前机器已建立独立 WSL `12/bookfinder` 开发集群，端口 55432，数据库 `bookfinder_agent_dev`，未使用云端数据库。凭据由 DPAPI 保存在 `.local/agent-database.dpapi`，仅当前 Windows 用户能解密；不要复制成服务器配置。此环境使用 PostgreSQL 12，正式及 CI 仍使用 PostgreSQL 16。
+直接使用 SQLite 时，在 PowerShell 设置 `$env:BOOKFINDER_SQLITE_PATH = Join-Path $PWD 'var/agent/web.sqlite3'` 后运行 `bookfinder-console`。如需读取原本机历史，可用下方启动器连接独立 WSL `12/bookfinder` 开发集群，端口 55432，数据库 `bookfinder_agent_dev`，凭据由当前 Windows 用户的 DPAPI 保护。
 
 ```powershell
 .\scripts\start_agent_local.ps1

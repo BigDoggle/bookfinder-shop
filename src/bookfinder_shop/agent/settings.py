@@ -7,7 +7,7 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Settings:
-    database_url: str = field(repr=False)
+    database_url: str | None = field(repr=False)
     api_key: str = field(repr=False)
     model: str = "deepseek-flash"
     base_url: str = "https://api.deepseek.com"
@@ -19,6 +19,7 @@ class Settings:
     timeout: float = 180
     concurrency: int = 4
     simulated_payment: bool = False
+    sqlite_path: Path | None = None
 
     def __post_init__(self):
         if not 1 <= self.concurrency <= 16:
@@ -31,8 +32,9 @@ class Settings:
     @classmethod
     def from_env(cls):
         dsn, key = os.getenv("BOOKFINDER_DATABASE_URL"), os.getenv("API_KEY_DEEPSEEK")
-        if not dsn or not key:
-            raise ValueError("需要 BOOKFINDER_DATABASE_URL 和 API_KEY_DEEPSEEK")
+        sqlite_path = os.getenv("BOOKFINDER_SQLITE_PATH")
+        if not (dsn or sqlite_path) or not key:
+            raise ValueError("需要数据库路径或连接地址，以及 API_KEY_DEEPSEEK")
         tokens = int(os.getenv("BOOKFINDER_INPUT_TOKENS", "32000"))
         if not 4000 <= tokens <= 200000:
             raise ValueError("输入预算必须在 4000～200000 之间，并符合所选模型限制")
@@ -49,4 +51,5 @@ class Settings:
             timeout=float(os.getenv("BOOKFINDER_RUN_TIMEOUT", "180")),
             concurrency=int(os.getenv("BOOKFINDER_AGENT_CONCURRENCY", "4")),
             simulated_payment=os.getenv("BOOKFINDER_SIMULATED_PAYMENT", "0") == "1",
+            sqlite_path=Path(sqlite_path) if sqlite_path else None,
         )

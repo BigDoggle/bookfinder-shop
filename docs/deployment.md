@@ -2,6 +2,8 @@
 
 本地开发，云端只有一个正式环境。构建与更新由版本脚本负责，GitHub Actions 调用同一套脚本；是否已发布到 GitHub 与实际运行结果需分别验收。
 
+正式站点运行在 Azure VM，由现有 Caddy 入口服务 `books.bigdoggy.cn`。网页会话和 LangGraph 检查点均使用 VM 本地的 SQLite。
+
 ## 文件与职责
 
 | 文件 | 作用 |
@@ -15,7 +17,8 @@
 | `src/bookfinder_shop/runtime.py` | worker 停机处理、心跳与候选版本检查 |
 | `.github/workflows/check.yml` | 分支、标签和 PR 的检查与构建，也供正式发布复用 |
 | `.github/workflows/release.yml` | 推送 `main` 时自动发布，以及 `main` 的手动验证、发布、回退与恢复 |
-| `scripts/publish_azure.py` | 校验构建产物并通过 Managed Run Command 传输、执行、读取结果 |
+| `scripts/publish_azure.py` | 为避免 Azure 请求过大而分段上传发布包，在 VM 校验完整 SHA-256 后执行 |
+| `scripts/migrate_web_sqlite.py` | 将旧网页会话、任务和检查点一次性迁入 SQLite |
 | `scripts/configure_actions.py` | 首次配置托管身份、OIDC、VM 范围角色与仓库变量 |
 
 ## 构建
@@ -36,9 +39,9 @@
 
 ## 安装
 
-前置条件：Linux x64、Python 3.12、systemd、已有 `bookfinder` 用户和找书业务表，以及 root 所有、权限 600 的 `/etc/bookfinder/worker.env`。配置须包含独立的正式 `API_KEY_DEEPSEEK`。脚本更新应用，不重新申请资源或生成密码。Agent 首次启动会在同一业务数据库创建 `agent`、`agent_checkpoints` 命名空间与表，需要应用角色拥有这些命名空间，或有本库的 CREATE 权限；不使用数据库管理员运行服务，不向 public 开放建表权限。
+服务使用 Linux x64、Python 3.12、SQLite 3.39 或以上版本和 systemd。`/etc/bookfinder/worker.env` 由 root 持有，权限为 600，配置独立的正式 `API_KEY_DEEPSEEK` 与 `BOOKFINDER_SQLITE_PATH=/var/lib/bookfinder/sqlite/web.sqlite3`。SQLite 目录由 `bookfinder` 用户写入。首次启动会初始化业务库与同目录的检查点库。
 
-手动安装时，通过可信方式将控制器与发布包传到服务器。流水线使用 Azure Managed Run Command 传输，不依赖 SSH、公有下载链接或额外存储账号。使用构建时获得的 SHA-256，不以收到的包自行生成的哈希代替。
+手动安装时，将控制器与发布包传到服务器。流水线使用 Azure Managed Run Command 分段上传，每段校验 SHA-256，组装后再按照构建结果校验整包、控制器和提交号。
 
 ```sh
 sudo python3 /path/to/deploy.py install /tmp/bookfinder-20261024-abc1234.tar.gz --sha256 <构建时的SHA-256>
@@ -68,9 +71,13 @@ SIGTERM/SIGINT 使新 worker 停止领取下一项任务，当前任务继续使
 /etc/bookfinder/worker.env
 /var/lib/bookfinder/files/
 /var/lib/bookfinder/runtime/
+/var/lib/bookfinder/sqlite/web.sqlite3              网页业务库
+/var/lib/bookfinder/sqlite/web.sqlite3.checkpoints  LangGraph 检查点库
 ```
 
-配置、数据库、PDF 和续传清单不在版本目录内。发布与回退不会删除它们。发布器不执行业务改表；Agent 启动会执行幂等建表与已声明的兼容字段添加，官方 saver 在 `agent_checkpoints` 中初始化检查点表。以后变更表结构仍需设计兼容迁移，代码回退不能撤销改表。
+发布与回退共用持久目录。备份时使用 SQLite 备份接口或停写后的完整快照，一起保留两个数据库、访客文件和签名文件。代码回退无法撤销数据库变更。
+
+旧环境迁移时，先停写 PostgreSQL 网页服务，使用新版本的 Python 环境执行 `scripts/migrate_web_sqlite.py <空目录>`。脚本在只读事务内复制网页记录和检查点，并校验完整性。将结果交给 `bookfinder` 用户后切换到 `BOOKFINDER_SQLITE_PATH`。原 PostgreSQL 数据可用于迁移验收，历史渠道和下载表由其原入口维护。
 
 失败候选和历史版本保留用于排查，不自动清理；重试构建使用新版本号。磁盘清理策略另行实现，不要直接删除当前版本、上一版本或首次迁移使用的探针版本。
 

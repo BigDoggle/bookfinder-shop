@@ -15,7 +15,6 @@ from uuid import UUID, uuid5
 
 import portalocker
 from PIL import Image, ImageOps
-from psycopg.types.json import Jsonb
 
 logger = logging.getLogger(__name__)
 MAX_UPLOAD = 10 * 1024**2
@@ -84,23 +83,19 @@ class MediaStore:
         digest = hashlib.sha256(image).hexdigest()
         binding = binding or {}
         mid = uuid5(UUID(str(cid)), kind + ":" + digest + json.dumps(binding, sort_keys=True))
-        # 单会话限额与写入在同一短事务内，防止并发上传绕过限额。
-        with self.repo.pool.connection() as conn:
-            conn.execute("SELECT id FROM agent.conversations WHERE id=%s FOR UPDATE", (cid,))
-            count = conn.execute(
-                "SELECT count(*) FROM agent.media WHERE conversation_id=%s", (cid,)
-            ).fetchone()[0]
-            existing = conn.execute("SELECT id FROM agent.media WHERE id=%s", (mid,)).fetchone()
-            if count >= 100 and not existing:
-                raise MediaError("本会话图片数量已达上限，请新建会话")
-            self._publish_image(digest, image)
-            conn.execute(
-                "INSERT INTO agent.media(id,conversation_id,kind,sha256,width,height,"
-                "size_bytes,binding) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
-                "ON CONFLICT(id) DO NOTHING",
-                (mid, cid, kind, digest, width, height, len(image), Jsonb(binding)),
-            )
-        row = self.repo.query("SELECT * FROM agent.media WHERE id=%s", (mid,), one=True)
+        row = self.repo.add_media(
+            cid,
+            mid,
+            kind,
+            digest,
+            width,
+            height,
+            len(image),
+            binding,
+            lambda: self._publish_image(digest, image),
+        )
+        if row is None:
+            raise MediaError("本会话图片数量已达上限，请新建会话")
         logger.info("media.saved conversation_id=%s media_id=%s kind=%s", cid, mid, kind)
         return self.describe(row)
 

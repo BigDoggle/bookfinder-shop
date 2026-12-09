@@ -1,16 +1,26 @@
 """防止把 Azure 控制面成功或不确定的传输结果误判为发布成功。"""
 
+import ast
+import base64
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from azure_api import AzureError  # noqa: E402
 from configure_actions import federated_subject  # noqa: E402
 from lock_dependencies import build_digest  # noqa: E402
-from publish_azure import MARKER, execution_result, publish  # noqa: E402
+from publish_azure import (  # noqa: E402
+    CHUNK_BYTES,
+    MARKER,
+    MAX_REQUEST_BYTES,
+    execution_result,
+    publish,
+    upload_bundle,
+)
 
 COMMIT = "a" * 40
 PROOF = {"status": "ok", "operation": "verify", "commit": COMMIT, "release_id": "version-a"}
@@ -30,6 +40,28 @@ def result(state="Succeeded", code=0, proof=PROOF):
 
 
 class ActionsTests(unittest.TestCase):
+    def test_large_bundle_is_split_below_azure_request_limit(self):
+        original = b"a" * CHUNK_BYTES + b"b" * CHUNK_BYTES + b"tail"
+        sent = []
+
+        def send(_api, _vm, _location, _name, script, operation, *args, **kwargs):
+            self.assertEqual(operation, "upload")
+            self.assertLess(
+                len(json.dumps({"source": {"script": script}}).encode()), MAX_REQUEST_BYTES
+            )
+            envelope = next(line for line in script.splitlines() if line.startswith("packet = "))
+            packet = ast.literal_eval(envelope.removeprefix("packet = "))
+            sent.append(base64.b64decode(packet["chunk"], validate=True))
+            return {"part": len(sent), "sha256": packet["sha256"]}
+
+        with tempfile.TemporaryDirectory() as directory:
+            bundle = Path(directory) / "large.tar.gz"
+            bundle.write_bytes(original)
+            manifest = {"release_id": "large", "git": {"commit": COMMIT}}
+            with patch("publish_azure.publish", side_effect=send):
+                self.assertEqual(upload_bundle(None, "/vm", "region", "run", manifest, bundle), 3)
+        self.assertEqual(b"".join(sent), original)
+
     def test_build_lock_fingerprint_ignores_platform_line_endings(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

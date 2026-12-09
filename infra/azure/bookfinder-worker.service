@@ -9,6 +9,7 @@ User=bookfinder
 Group=bookfinder
 WorkingDirectory=@ROOT@/current
 EnvironmentFile=@CONFIG@
+UnsetEnvironment=BOOKFINDER_DATABASE_URL
 Environment=PYTHONUNBUFFERED=1
 Environment=BOOKFINDER_STORAGE_ROOT=@DATA@/files
 Environment=BOOKFINDER_LOG_ROOT=@DATA@/logs/agent
