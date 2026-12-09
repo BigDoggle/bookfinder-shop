@@ -42,6 +42,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
+      actions: read
       contents: read
       id-token: write
     env:
@@ -54,6 +55,7 @@ jobs:
       OPERATION: ${{ github.event_name == 'push' && 'deploy' || inputs.operation }}
       BUNDLE_SHA: ${{ needs.build.outputs.bundle_sha256 }}
       CONTROLLER_SHA: ${{ needs.build.outputs.controller_sha256 }}
+      ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -73,9 +75,12 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Execute selected operation
+        env:
+          BOOKFINDER_ARTIFACT_TOKEN: ${{ github.token }}
         run: |
           python scripts/publish_azure.py \
             --artifact-dir var/release-input \
+            --artifact-id "$ARTIFACT_ID" \
             --sha256 "$BUNDLE_SHA" --controller-sha256 "$CONTROLLER_SHA" \
             --commit "$GITHUB_SHA" --operation "$OPERATION" \
             --run-key "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"

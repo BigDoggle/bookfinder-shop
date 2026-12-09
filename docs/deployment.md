@@ -17,7 +17,7 @@
 | `src/bookfinder_shop/runtime.py` | worker 停机处理、心跳与候选版本检查 |
 | `.github/workflows/check.yml` | 分支、标签和 PR 的检查与构建，也供正式发布复用 |
 | `.github/workflows/release.yml` | 推送 `main` 时自动发布，以及 `main` 的手动验证、发布、回退与恢复 |
-| `scripts/publish_azure.py` | 为避免 Azure 请求过大而分段上传发布包，在 VM 校验完整 SHA-256 后执行 |
+| `scripts/publish_azure.py`、`scripts/azure_release_vm.py` | 启动 Azure 发布命令，由 VM 下载 GitHub Actions 产物并校验后安装 |
 | `scripts/migrate_web_sqlite.py` | 将旧网页会话、任务和检查点一次性迁入 SQLite |
 | `scripts/configure_actions.py` | 首次配置托管身份、OIDC、VM 范围角色与仓库变量 |
 
@@ -41,7 +41,7 @@
 
 服务使用 Linux x64、Python 3.12、SQLite 3.39 或以上版本和 systemd。`/etc/bookfinder/worker.env` 由 root 持有，权限为 600，配置独立的正式 `API_KEY_DEEPSEEK` 与 `BOOKFINDER_SQLITE_PATH=/var/lib/bookfinder/sqlite/web.sqlite3`。SQLite 目录由 `bookfinder` 用户写入。首次启动会初始化业务库与同目录的检查点库。
 
-手动安装时，将控制器与发布包传到服务器。流水线使用 Azure Managed Run Command 分段上传，每段校验 SHA-256，组装后再按照构建结果校验整包、控制器和提交号。
+手动安装时，将控制器与发布包传到服务器。流水线使用 Azure Managed Run Command 启动一个发布命令，VM 用本次 GitHub Actions 的只读令牌下载产物，并按照构建结果校验发布包、控制器和提交号。令牌通过 Azure 受保护参数交给下载进程。
 
 ```sh
 sudo python3 /path/to/deploy.py install /tmp/bookfinder-20261024-abc1234.tar.gz --sha256 <构建时的SHA-256>
