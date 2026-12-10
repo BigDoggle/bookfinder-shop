@@ -6,6 +6,7 @@ const taskHover = matchMedia('(hover: hover)');
 const workspace = $('workspace');
 const scrollbox = $('messages');
 const messageList = $('message-list');
+const imagePreview = $('image-preview'), previewPhoto = $('preview-photo'), previewZoom = $('preview-zoom');
 const conversationMenu = $('conversation-menu');
 const tooltip = $('button-tooltip');
 const activeTasks = $('active-tasks'), completedTasks = $('completed-list');
@@ -37,6 +38,8 @@ brand.addEventListener('pointerleave', event => {
 let current = null, connected = false, viewVersion = 0;
 let conversationAction = null, tooltipAnchor = null, tooltipTimer;
 let listVersion = 0;
+let skeletonTimer;
+let previewOrigin = null;
 let attachments = [], sending = false, pendingMessage = null, polling = null;
 let following = true, showingMessages = false, justSent = null, messageSignature = '', listSignature = '';
 let historyPinned = false, historyTimer, taskPanelDismissed = false;
@@ -107,8 +110,8 @@ function positionPopup(popup, control, placement) {
 
 function tooltipControl(node) {
     const control = node instanceof Element ? node.closest('[data-tooltip], button[aria-label]') : null;
-    // 卡片的无障碍名称供读屏使用，其可见标题和进度已足够，无需重复弹出。
-    return control && !control.matches(':disabled') && !control.closest('.task-card') ? control : null;
+    // 控件可以保留读屏名称，同时明确关闭视觉提示。
+    return control && !control.matches(':disabled, [data-no-tooltip]') && !control.closest('.task-card') ? control : null;
 }
 
 function hideTooltip() {
@@ -270,6 +273,7 @@ async function refreshList() {
     const list = $('conversations');
     list.replaceChildren(...rows.map(row => {
         const wrapper = element('div', 'conversation-row' + (row.id === current ? ' active' : ''));
+        wrapper.dataset.cid = row.id;
         const label = element('button', 'conversation-title', row.title);
         label.dataset.tooltip = row.title;
         if (row.id === current) label.setAttribute('aria-current', 'true');
@@ -292,7 +296,31 @@ async function refreshList() {
     return rows;
 }
 
+function setHistoryState(state) {
+    clearTimeout(skeletonTimer);
+    if (state) workspace.dataset.historyState = state;
+    else delete workspace.dataset.historyState;
+    messageList.inert = Boolean(state);
+    scrollbox.setAttribute('aria-busy', String(state === 'loading'));
+    $('history-error').hidden = state !== 'error';
+    const skeleton = $('history-skeleton');
+    // 连续切换时，已经出现的占位图可一直沿用到最后一个请求结束。
+    if (state !== 'loading') skeleton.hidden = true;
+    if (state === 'loading' && skeleton.hidden) {
+        // 保留变淡的旧内容，直到新正文或占位气泡可以在同一帧接替。
+        skeletonTimer = setTimeout(() => {
+            messageList.replaceChildren();
+            skeleton.hidden = false;
+            scrollbox.scrollTop = 0;
+        }, 150);
+    } else if (state === 'error') {
+        messageList.replaceChildren();
+    }
+    syncComposer();
+}
+
 function setCurrent(id) {
+    if (imagePreview.open) imagePreview.close();
     viewVersion++;
     current = id;
     pendingMessage = null;
@@ -301,7 +329,8 @@ function setCurrent(id) {
     $('input').value = '';
     renderAttachments();
     messageNodes.clear();
-    messageList.replaceChildren();
+    for (const animation of messageList.getAnimations()) animation.cancel();
+    if (!id) messageList.replaceChildren();
     messageSignature = '';
     following = true;
     showingMessages = false;
@@ -310,8 +339,16 @@ function setCurrent(id) {
     $('activity').hidden = $('resume').hidden = true;
     setAssistantPhase('');
     $('chat').setAttribute('aria-label', '当前对话');
-    resetTasks();
-    setEmpty(true, false);
+    resetTasks(!id);
+    setEmpty(!id, false);
+    setHistoryState(id ? 'loading' : '');
+    for (const row of $('conversations').children) {
+        if (!row.dataset.cid) continue;
+        const active = row.dataset.cid === id;
+        row.classList.toggle('active', active);
+        if (active) row.firstElementChild.setAttribute('aria-current', 'true');
+        else row.firstElementChild.removeAttribute('aria-current');
+    }
     if (id) localStorage.setItem(selectionKey, id);
     else localStorage.removeItem(selectionKey);
     showError(null);
@@ -320,7 +357,10 @@ function setCurrent(id) {
 
 async function select(id) {
     if (id !== current) setCurrent(id);
-    else closeDrawers();
+    else {
+        closeDrawers();
+        if (workspace.dataset.historyState === 'error') setHistoryState('loading');
+    }
     await Promise.all([refreshList(), poll()]);
 }
 
@@ -352,7 +392,10 @@ function syncIntro() {
 function setEmpty(empty, animate) {
     const chat = $('chat'), welcome = $('welcome');
     const wasEmpty = chat.classList.contains('is-empty');
-    if (wasEmpty === empty && !empty) return;
+    // 静态首帧保持中性。只有确定要新建或会话确实为空时才能显示欢迎页。
+    const initializing = chat.hasAttribute('data-initializing');
+    chat.removeAttribute('data-initializing');
+    if (!initializing && wasEmpty === empty && !empty && welcome.hidden) return;
     chat.classList.toggle('is-empty', empty);
     $('toggle-tasks').hidden = empty;
     welcome.inert = !empty;
@@ -371,6 +414,7 @@ function setEmpty(empty, animate) {
             welcome.animate([{opacity: 1}, {opacity: 0, transform: 'translateY(-6px)'}], 150)
                 .onfinish = () => { if (!chat.classList.contains('is-empty')) welcome.hidden = true; };
         } else {
+            for (const animation of welcome.getAnimations()) animation.cancel();
             welcome.hidden = true;
         }
     }
@@ -400,6 +444,47 @@ function addReplyText(bubble, message) {
     bubble.append(group);
 }
 
+// 同一会话的两侧共用预览层；带修饰键的点击仍可使用浏览器原生的链接操作。
+messageList.addEventListener('click', event => {
+    const link = event.target.closest?.('.message-image');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    previewOrigin = {link, top: scrollbox.scrollTop, version: viewVersion};
+    previewPhoto.alt = link.querySelector('img').alt;
+    previewPhoto.src = link.href;
+    previewZoom.setAttribute('aria-pressed', 'false');
+    previewZoom.setAttribute('aria-label', '查看原始尺寸');
+    imagePreview.showModal();
+});
+$('close-image-preview').onclick = () => imagePreview.close();
+imagePreview.querySelector('.preview-stage').onclick = event => {
+    if (event.target === event.currentTarget) imagePreview.close();
+};
+previewZoom.onclick = event => {
+    const zoom = previewZoom.getAttribute('aria-pressed') === 'false';
+    const rect = previewPhoto.getBoundingClientRect();
+    previewZoom.setAttribute('aria-pressed', String(zoom));
+    previewZoom.setAttribute('aria-label', zoom ? '适应屏幕' : '查看原始尺寸');
+    // 放大后尽量让刚点到的局部停在原处，键盘操作以图片中心为准。
+    if (zoom && rect.width && rect.height) {
+        const x = event.detail ? event.clientX : rect.left + rect.width / 2;
+        const y = event.detail ? event.clientY : rect.top + rect.height / 2;
+        const large = previewPhoto.getBoundingClientRect();
+        previewZoom.parentElement.scrollBy(large.left + (x - rect.left) * large.width / rect.width - x,
+            large.top + (y - rect.top) * large.height / rect.height - y);
+    }
+};
+imagePreview.addEventListener('close', () => {
+    if (imagePreview.open) return;
+    previewPhoto.removeAttribute('src');
+    // 触屏浏览器关闭模态框时可能滚动到焦点；恢复打开图片时的阅读位置。
+    if (previewOrigin?.version === viewVersion && previewOrigin.link.isConnected) {
+        previewOrigin.link.focus({preventScroll:true});
+        scrollbox.scrollTop = previewOrigin.top;
+    }
+    previewOrigin = null;
+});
+
 function createMessage(message, cid, animate) {
     const row = element('article', 'message ' + message.role + (animate ? ' message-arrival' : ''));
     row.tabIndex = -1;
@@ -420,6 +505,7 @@ function createMessage(message, cid, animate) {
         img.alt = message.role === 'assistant' ? '助手发送的图片' : '你发送的图片';
         img.decoding = 'async';
         const link = element('a', 'message-image');
+        link.setAttribute('aria-haspopup', 'dialog');
         link.href = img.src;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -469,8 +555,8 @@ function renderMessages(data, cid) {
 function followLatest() {
     following = true;
     hideChatScrollbar();
+    // 箭头由实际滚动位置统一控制，避免点击先隐藏、下一帧又被 scroll 事件显示。
     scrollbox.scrollTo({top: scrollbox.scrollHeight, behavior: reduced.matches ? 'instant' : 'smooth'});
-    $('jump-latest').hidden = true;
 }
 
 function focusTaskMessage(anchor) {
@@ -570,15 +656,16 @@ function syncTaskShelf() {
     }
 }
 
-function resetTasks() {
-    setTaskPanel(false);
+function resetTasks(resetPanel) {
+    for (const node of taskMoves.keys()) stopTaskMove(node);
+    if (resetPanel) setTaskPanel(false);
     for (const entry of taskNodes.values()) taskResize.unobserve(entry.node);
     taskNodes.clear();
     for (const group of taskGroups) {
         group.hovered = false;
         group.list.replaceChildren();
     }
-    taskPanelDismissed = false;
+    if (resetPanel) taskPanelDismissed = false;
     syncTaskShelf();
 }
 
@@ -727,13 +814,15 @@ function renderTasks(tasks) {
 
 async function poll() {
     const cid = current, version = viewVersion;
-    if (!connected || !cid) return;
+    if (!connected || !cid || workspace.dataset.historyState === 'error') return;
     if (polling?.version === version) return polling.promise;
     const request = {version};
     polling = request;
     request.promise = (async () => {
         try {
-            const data = await api('/conversations/' + cid);
+            const opening = workspace.dataset.historyState === 'loading';
+            const data = await api('/conversations/' + encodeURIComponent(cid),
+                opening ? {signal: AbortSignal.timeout(15000)} : {});
             if (version !== viewVersion) return;
             $('chat').setAttribute('aria-label', '对话：' + data.conversation.title);
             $('resume').hidden = !data.conversation.paused;
@@ -742,8 +831,17 @@ async function poll() {
                 data.conversation.has_error ? '这次处理未完成，可以继续发送消息。' : '';
             $('activity').textContent = status;
             $('activity').hidden = !status;
+            if (opening) messageList.replaceChildren();
             renderMessages(data, cid);
             renderTasks(tasks);
+            if (opening) {
+                setHistoryState('');
+                if (messageList.childElementCount && !reduced.matches) {
+                    messageList.animate([{opacity: .65, transform: 'translateY(4px)'}, {opacity: 1, transform: 'none'}],
+                        {duration: 180, easing: 'ease-out'});
+                }
+                if (following) scrollbox.scrollTop = scrollbox.scrollHeight;
+            }
             const working = tasks.some(task => task.state === 'active');
             // 一次较早的轮询可能在发送回执之后才到达，避免它提前清除思考状态。
             const awaitingSnapshot = justSent !== null && (data.messages.at(-1)?.seq ?? 0) < justSent;
@@ -751,7 +849,8 @@ async function poll() {
             setAssistantPhase(data.conversation.paused ? '' : working ? 'working' : thinking ? 'thinking' : '');
         } catch (error) {
             if (version !== viewVersion) return;
-            if (error.status === 404) setCurrent(null);
+            if (workspace.dataset.historyState === 'loading') setHistoryState('error');
+            else if (error.status === 404) setCurrent(null);
             else {
                 setAssistantPhase('');
                 showError(error);
@@ -764,7 +863,7 @@ async function poll() {
 }
 
 function syncComposer() {
-    $('send').disabled = !connected || sending || (!$('input').value.trim() && !attachments.length);
+    $('send').disabled = !connected || sending || !!workspace.dataset.historyState || (!$('input').value.trim() && !attachments.length);
     $('send').setAttribute('aria-busy', String(sending));
     syncIntro();
 }
@@ -813,7 +912,7 @@ function addImages(files) {
 
 async function send() {
     const text = $('input').value.trim();
-    if (!connected || sending || (!text && !attachments.length)) return;
+    if (!connected || sending || workspace.dataset.historyState || (!text && !attachments.length)) return;
     const images = [...attachments], version = viewVersion;
     sending = true;
     syncComposer();
@@ -950,7 +1049,7 @@ document.addEventListener('click', event => {
         !$('toggle-sidebar').contains(event.target)) sidebar(false);
 });
 document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || imagePreview.open) return;
     if (conversationAction) closeConversationMenu(true);
     else if (workspace.classList.contains('history-open')) sidebar(false);
     else if (workspace.classList.contains('tasks-open')) setTaskPanel(false, true);
@@ -1102,21 +1201,35 @@ $('rename-form').onsubmit = event => {
 };
 $('archive-conversation').onclick = event => updateConversation({method: 'DELETE'}, event.detail === 0);
 
-async function boot() {
-    setEmpty(true, false);
+$('retry-history').onclick = async () => {
+    const version = viewVersion;
+    setHistoryState('loading');
     try {
-        await api('/status');
+        if (!connected) {
+            await api('/status', {signal: AbortSignal.timeout(15000)});
+            connected = true;
+        }
+        if (viewVersion === version) await poll();
+    } catch {
+        if (viewVersion === version) setHistoryState('error');
+    }
+};
+
+async function boot() {
+    const saved = localStorage.getItem(selectionKey);
+    if (saved) setCurrent(saved);
+    else setEmpty(true, false);
+    const version = viewVersion;
+    try {
+        await api('/status', {signal: AbortSignal.timeout(15000)});
         connected = true;
         syncComposer();
-        const rows = await refreshList();
-        const saved = localStorage.getItem(selectionKey);
-        if (saved) {
-            const id = rows.find(row => row.id === saved)?.id;
-            if (id) await select(id);
-            else localStorage.removeItem(selectionKey);
-        }
+        // 侧栏目录与会话正文独立加载，慢目录不会挡住聊天。
+        await Promise.all([refreshList(), poll()]);
     } catch (error) {
-        showError(error);
+        if (viewVersion !== version) return;
+        if (!connected && saved) setHistoryState('error');
+        else showError(error);
     }
 }
 void boot();

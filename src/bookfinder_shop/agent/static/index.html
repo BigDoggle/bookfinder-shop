@@ -46,11 +46,16 @@
       <nav id="conversations" class="conversation-list" aria-label="最近对话"></nav>
     </aside>
 
-    <main id="chat" class="chat is-empty" aria-label="当前对话">
+    <main id="chat" class="chat" data-initializing aria-label="当前对话">
       <div id="messages" class="messages" role="log" aria-label="对话消息" tabindex="0">
         <div id="message-list" class="message-list"></div>
+        <div id="history-skeleton" class="history-skeleton" aria-hidden="true" hidden><i></i><i></i><i></i></div>
+        <div id="history-error" class="history-error" hidden>
+          <span role="status">没能加载这段对话。</span>
+          <button id="retry-history" class="text-button" type="button">重试</button>
+        </div>
       </div>
-      <section id="welcome" class="welcome" aria-label="开始对话">
+      <section id="welcome" class="welcome" aria-label="开始对话" hidden inert>
         <div class="welcome-inner">
           <h1 aria-label="想找什么书？"><span class="intro-line" aria-hidden="true">
             <span id="intro-full">想找什么书？</span><span class="intro-on"><span id="intro-text">想找什么书？</span><span id="intro-caret"></span></span>
@@ -60,7 +65,7 @@
       </section>
       <div class="chat-bottom">
         <div class="composer-strip">
-          <button id="jump-latest" class="scroll-button" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-down"/></svg>回到最新消息</button>
+          <button id="jump-latest" class="scroll-button" type="button" aria-label="回到最新消息" data-no-tooltip hidden><svg class="icon" aria-hidden="true"><use href="#icon-down"/></svg></button>
           <div id="chat-assistant-slot" class="chat-assistant-slot">
             <div id="assistant-status" class="assistant-status" role="status" hidden>
               <canvas id="assistant-face" class="assistant-mark" width="52" height="52" aria-hidden="true"></canvas>
@@ -105,6 +110,14 @@
     <div id="drawer-shade" class="drawer-shade" aria-hidden="true"></div>
   </div>
 
+  <dialog id="image-preview" class="image-preview" aria-label="图片预览">
+    <button id="close-image-preview" class="preview-close" type="button" aria-label="关闭图片预览" data-no-tooltip autofocus><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+    <div class="preview-stage">
+      <button id="preview-zoom" class="preview-zoom" type="button" aria-label="查看原始尺寸" aria-pressed="false" data-no-tooltip>
+        <img id="preview-photo" alt="">
+      </button>
+    </div>
+  </dialog>
   <div id="undo-notices" class="undo-notices" aria-live="polite"></div>
   <div id="conversation-menu" class="conversation-menu" role="group" aria-label="对话操作" hidden>
     <div id="conversation-actions">

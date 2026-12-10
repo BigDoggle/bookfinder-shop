@@ -297,6 +297,7 @@ button:disabled { cursor: default; }
     background: var(--white);
 }
 .chat.is-empty { grid-template-rows: minmax(0, 1fr) auto minmax(0, .83fr); }
+.chat[data-initializing] .chat-bottom { visibility: hidden; }
 .messages {
     grid-column: 1;
     grid-row: 1;
@@ -327,6 +328,25 @@ button:disabled { cursor: default; }
     gap: clamp(1.1rem, 3.7vh, 2.15rem);
     width: min(100%, var(--feed));
     margin-inline: auto;
+}
+/* 占位沿用真实聊天的列宽和左右对齐，不参与消息历史。 */
+.history-skeleton {
+    display: grid;
+    gap: clamp(1.1rem, 3.7vh, 2.15rem);
+    max-width: var(--feed);
+    margin-inline: auto;
+}
+.history-skeleton i { width: min(39%, 13rem); height: 2.65rem; border-radius: 1rem 1rem .34rem 1rem; background: #f1f1f1; justify-self: end; }
+.history-skeleton i:nth-child(2) { width: min(65%, 23rem); height: 4.1rem; border-radius: 1rem 1rem 1rem .34rem; justify-self: start; }
+.history-skeleton i:last-child { width: min(30%, 9rem); }
+.history-error { display: flex; align-items: center; justify-content: center; gap: .5rem; padding: 2rem 0; color: var(--muted); font-size: .9rem; }
+.history-error button { background: var(--hover); }
+.workspace[data-history-state] .task-board { visibility: hidden; }
+.workspace[data-history-state="loading"] .message-list { opacity: .65; }
+@media (prefers-reduced-motion: no-preference) {
+    .workspace[data-history-state="loading"] .message-list { transition: opacity .11s ease-out; }
+    .history-skeleton { animation: skeleton-breathe 1.55s ease-in-out infinite alternate; }
+    @keyframes skeleton-breathe { from { opacity: .55; } to { opacity: 1; } }
 }
 .message { display: flex; flex-direction: column; align-items: flex-start; gap: .38rem; min-width: 0; }
 .message.user { align-items: flex-end; }
@@ -394,7 +414,9 @@ button:disabled { cursor: default; }
 .message-image {
     display: block;
     max-width: min(85%, 24rem);
-    border-radius: .85rem;
+    border-radius: 1.5rem;
+    overflow: hidden;
+    cursor: zoom-in;
 }
 .chat-image {
     display: block;
@@ -404,6 +426,33 @@ button:disabled { cursor: default; }
     max-height: 22rem;
     border-radius: inherit;
     object-fit: contain;
+}
+.image-preview {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+.image-preview::backdrop { background: rgb(18 18 20 / 88%); }
+.preview-stage { display: flex; height: 100%; overflow: auto; overscroll-behavior: contain; padding: 3.75rem 1rem; }
+.preview-zoom { flex: none; display: block; margin: auto; padding: 0; border: 0; border-radius: .55rem; background: transparent; cursor: zoom-in; }
+.preview-zoom img { display: block; width: auto; height: auto; max-width: calc(100vw - 2rem); max-height: calc(100dvh - 7.5rem); border-radius: inherit; }
+.preview-zoom[aria-pressed="true"] { cursor: zoom-out; }
+.preview-zoom[aria-pressed="true"] img { max-width: none; max-height: none; }
+.preview-close {
+    position: absolute; z-index: 1; top: max(.75rem, env(safe-area-inset-top)); right: max(.75rem, env(safe-area-inset-right));
+    display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0;
+    border: 0; border-radius: 50%; background: #333; color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .image-preview[open] .preview-zoom { animation: preview-in .18s var(--ease); }
+    @keyframes preview-in { from { opacity: .5; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
 }
 .message-arrival > :is(.bubble, .message-image) { animation: message-in .34s var(--ease) both; }
 .message-target > :is(.bubble, .message-image) { animation: target-glow .88s ease-out; }
@@ -545,19 +594,18 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
 .chat-assistant-slot { margin-inline-start: auto; }
 .chat-assistant-slot:not(:has(.assistant-status:not([hidden]))) { display: none; }
 .scroll-button {
-    display: flex;
-    align-items: center;
-    gap: .32rem;
-    padding: .42rem .65rem;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
     border: 1px solid var(--line);
-    border-radius: 99px;
+    border-radius: 50%;
     background: var(--white);
     box-shadow: 0 .2rem .7rem #00000012;
-    font-size: .76rem;
-    white-space: nowrap;
     pointer-events: auto;
 }
-.scroll-button .icon { width: .84rem; height: .84rem; }
+.scroll-button .icon { width: 1.1rem; height: 1.1rem; }
 .assistant-status {
     display: inline-flex;
     align-items: center;
