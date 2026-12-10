@@ -305,7 +305,7 @@ button:disabled { cursor: default; }
     overscroll-behavior: contain;
     min-width: 0;
     min-height: 0;
-    padding: clamp(1rem, 5vh, 3.4rem) var(--gutter) .85rem;
+    padding: clamp(1rem, 5vh, 3.4rem) var(--gutter) 0;
     scrollbar-gutter: stable both-edges;
 }
 :is(.messages, .task-board, .task-list, .task-path) {
@@ -325,7 +325,7 @@ button:disabled { cursor: default; }
 .chat.is-empty .messages { visibility: hidden; }
 .message-list {
     display: grid;
-    gap: clamp(1.1rem, 3.7vh, 2.15rem);
+    gap: clamp(.5rem, 1.5vh, 1rem);
     width: min(100%, var(--feed));
     margin-inline: auto;
 }
@@ -351,6 +351,23 @@ button:disabled { cursor: default; }
 .message { display: flex; flex-direction: column; align-items: flex-start; gap: .38rem; min-width: 0; }
 .message.user { align-items: flex-end; }
 .message:focus { outline: none; }
+.message-meta {
+    display: flex; align-items: center; gap: .35rem; min-height: 1.5rem; max-width: 100%;
+    color: var(--quiet); font-size: .73rem; font-variant-numeric: tabular-nums;
+}
+.message-copy {
+    display: grid; place-items: center; width: 1.6rem; height: 1.6rem;
+    border: 0; padding: 0; border-radius: .4rem; background: transparent; color: inherit;
+}
+.message-copy .icon { width: .95rem; height: .95rem; }
+.message-copy:is(:hover, :focus-visible) { color: var(--ink); background: var(--hover); }
+.message-meta { opacity: 0; pointer-events: none; transition: opacity .14s ease; }
+.message-meta:has(.message-copy:focus-visible) { opacity: 1; }
+.message:not(:hover) .message-meta:has(.message-copy:focus-visible) time { visibility: hidden; }
+@media (any-hover: hover) {
+    /* 操作行始终占位，鼠标移到按钮上时不会离开消息或推挤相邻气泡。 */
+    .message:hover .message-meta { opacity: 1; pointer-events: auto; }
+}
 .bubble {
     min-width: 0;
     width: fit-content;
@@ -413,7 +430,7 @@ button:disabled { cursor: default; }
 .source-link:hover { border-color: #c9c9c9; }
 .message-image {
     display: block;
-    max-width: min(85%, 24rem);
+    max-width: min(85%, 14rem);
     border-radius: 1.5rem;
     overflow: hidden;
     cursor: zoom-in;
@@ -423,9 +440,26 @@ button:disabled { cursor: default; }
     width: auto;
     height: auto;
     max-width: 100%;
-    max-height: 22rem;
+    max-height: 12rem;
     border-radius: inherit;
     object-fit: contain;
+}
+.message-gallery {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .38rem;
+    width: min(85%, 17rem);
+}
+.message-gallery .message-image {
+    position: relative;
+    max-width: 100%; min-width: 0; aspect-ratio: 1;
+    border-radius: 1rem; background: var(--hover);
+}
+.message-gallery .chat-image {
+    /* 格子决定尺寸，横图和竖图都等比铺满；大图预览独立布局。 */
+    position: absolute; inset: 0;
+    width: 100%; height: 100%; max-height: none;
+    object-fit: cover;
 }
 .image-preview {
     position: fixed;
@@ -454,8 +488,8 @@ button:disabled { cursor: default; }
     .image-preview[open] .preview-zoom { animation: preview-in .18s var(--ease); }
     @keyframes preview-in { from { opacity: .5; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
 }
-.message-arrival > :is(.bubble, .message-image) { animation: message-in .34s var(--ease) both; }
-.message-target > :is(.bubble, .message-image) { animation: target-glow .88s ease-out; }
+.message-arrival > :is(.bubble, .message-image, .message-gallery) { animation: message-in .34s var(--ease) both; }
+.message-target > :is(.bubble, .message-image, .message-gallery) { animation: target-glow .88s ease-out; }
 @keyframes message-in {
     from { opacity: 0; transform: translateY(.65rem) scale(.985); }
     to { opacity: 1; transform: translateY(0) scale(1); }
@@ -509,12 +543,13 @@ button:disabled { cursor: default; }
 @media (hover: none) { .intro-toggle { opacity: 1; } }
 
 .chat-bottom {
+    --composer-gutter: max(.55rem, calc(var(--gutter) - 1.25rem));
     position: relative;
     grid-column: 1;
     grid-row: 2;
     justify-self: center;
     width: min(100%, calc(var(--feed) + 2 * var(--gutter)));
-    padding: .45rem var(--gutter) max(1.4rem, env(safe-area-inset-bottom));
+    padding: 0 var(--composer-gutter) max(1.4rem, env(safe-area-inset-bottom));
 }
 .composer {
     display: grid;
@@ -558,7 +593,7 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
 .send { width: 2.25rem; height: 2.25rem; background: var(--ink); color: var(--white); }
 .send:hover { background: var(--muted); }
 .send:disabled { background: var(--selected); color: var(--quiet); }
-.attachments { display: flex; gap: .5rem; overflow-x: auto; padding: .15rem .25rem; }
+.attachments { display: flex; flex-wrap: wrap; gap: .5rem; padding: .15rem .25rem; }
 .attachment { position: relative; flex: none; }
 .attachment img { display: block; width: 4.2rem; height: 4.2rem; border-radius: .6rem; object-fit: cover; }
 .attachment button {
@@ -583,7 +618,7 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
 .composer-strip {
     position: absolute;
     z-index: 1;
-    inset-inline: var(--gutter);
+    inset-inline: var(--composer-gutter);
     bottom: calc(100% + .35rem);
     display: flex;
     justify-content: center;
@@ -949,7 +984,7 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
     .chat-bottom { padding-bottom: max(.7rem, env(safe-area-inset-bottom)); }
     .messages { padding-top: 1.25rem; scrollbar-gutter: auto; }
     .bubble { max-width: 91%; padding: .54rem .72rem; font-size: .93rem; }
-    .message-image { max-width: min(91%, 24rem); }
+    .message-image { max-width: min(91%, 12rem); }
     .welcome h1 { padding-inline: .7rem; font-size: clamp(1.35rem, 6.3vw, 2rem); }
     .intro-toggle { right: -1.3rem; }
     .composer { padding: .62rem .58rem .45rem; border-radius: .94rem; }

@@ -14,7 +14,7 @@
 | `scripts/build_release.py` | 从源码白名单构建 wheel 与发布包，生成外部校验值 |
 | `infra/azure/deploy.py` | 服务器端安装、切换、检查、回退和恢复 |
 | `infra/azure/bookfinder-worker.service` | 发布时渲染的 systemd 模板，不直接复制安装 |
-| `src/bookfinder_shop/runtime.py` | worker 停机处理、心跳与候选版本检查 |
+| `src/bookfinder_shop/runtime.py` | 网页进程健康、数据库和候选版本检查 |
 | `.github/workflows/check.yml` | 分支、标签和 PR 的检查与构建，也供正式发布复用 |
 | `.github/workflows/release.yml` | 推送 `main` 时自动发布，以及 `main` 的手动验证、发布、回退与恢复 |
 | `scripts/publish_azure.py`、`scripts/azure_release_vm.py` | 启动 Azure 发布命令，由 VM 下载 GitHub Actions 产物并校验后安装 |
@@ -54,11 +54,11 @@ sudo python3 /path/to/deploy.py status
 2. 在新版本目录安装独立虚拟环境、固定依赖与应用 wheel，执行 `pip check`；旧服务继续运行。
 3. 使用相同用户、配置和文件系统沙箱检查候选版本：数据库连接、必需字段、来源配置格式和数据目录写入权限。预检不登录书库、不占下载额度、不改业务数据。
 4. 写入恢复事务，停止旧 worker，确认退出后原子切换 `current`，安装服务模板并启动。
-5. 检查数据库、版本心跳和本机 Agent HTTP 探针，核对进程、版本，并要求同一进程和重启计数连续稳定至少 15 秒；失败时恢复之前的程序和服务单元。旧版没有 Agent 标记时沿用旧版健康检查，因此可回退到仅运行下载 worker 的版本。
+5. 检查数据库、版本心跳和本机 Agent HTTP 探针，核对进程、版本，并要求同一进程和重启计数连续稳定至少 15 秒；失败时恢复之前的程序和服务单元。
 
-SIGTERM/SIGINT 使新 worker 停止领取下一项任务，当前任务继续使用原租约执行。systemd 最多等待 900 秒；超过上限可能强停，随后依靠已落盘检查点、文件锁和租约过期规则恢复，不保证每次发布完全不中断下载。
+收到停机信号后，服务结束当前进程。重启时依据已提交的消息、持久任务和检查点恢复。
 
-`bookfinder-worker.service` 保留原服务名，运行只提供检索的网页 Agent。网页只监听 `127.0.0.1:8765`，由 Caddy 接收 HTTPS。发布标识中的组件决定检查项目：网页检查 HTTP 的进程和版本，旧版下载 worker 继续检查心跳。正式模型与书源调用在发布后单独验收。
+`bookfinder-worker.service` 保留原服务名，运行只提供检索的网页 Agent。网页只监听 `127.0.0.1:8765`，由 Caddy 接收 HTTPS。发布标识中的组件决定检查项目：网页检查 HTTP 的进程和版本。正式模型与书源调用在发布后单独验收。
 
 ## 版本与数据
 
@@ -77,7 +77,7 @@ SIGTERM/SIGINT 使新 worker 停止领取下一项任务，当前任务继续使
 
 发布与回退共用持久目录。备份时使用 SQLite 备份接口或停写后的完整快照，一起保留两个数据库、访客文件和签名文件。代码回退无法撤销数据库变更。
 
-旧环境迁移时，先停写 PostgreSQL 网页服务，使用新版本的 Python 环境执行 `scripts/migrate_web_sqlite.py <空目录>`。脚本在只读事务内复制网页记录和检查点，并校验完整性。将结果交给 `bookfinder` 用户后切换到 `BOOKFINDER_SQLITE_PATH`。原 PostgreSQL 数据可用于迁移验收，历史渠道和下载表由其原入口维护。
+旧环境迁移时，先停写 PostgreSQL 网页服务，使用新版本的 Python 环境执行 `scripts/migrate_web_sqlite.py <空目录>`。脚本在只读事务内复制网页记录和检查点，并校验完整性。将结果交给 `bookfinder` 用户后切换到 `BOOKFINDER_SQLITE_PATH`。原 PostgreSQL 数据可用于迁移验收。
 
 失败候选和历史版本保留用于排查，不自动清理；重试构建使用新版本号。磁盘清理策略另行实现，不要直接删除当前版本、上一版本或首次迁移使用的探针版本。
 
@@ -98,7 +98,6 @@ sudo python3 /path/to/deploy.py recover
 
 发布前在隔离目录验证了固定依赖安装、候选预检、真实 systemd 持续健康检查、停止心跳拒绝及失败恢复。该阶段的历史证据见 [发布脚本验证证据](research/evidence/release-validation.json)。
 
-GitHub Actions 使用每次任务创建、结束即销毁的 PostgreSQL 16 服务运行集成测试，不使用正式数据库。2026-10-25 已完成首次正式发布及服务器健康复查，具体结果见 [Azure 实例验证](research/azure-instance-validation.md)。本地业务验证见 [开发说明](development.md)。
 
 ## GitHub Actions 使用
 
@@ -124,7 +123,3 @@ OIDC 主体前缀从 GitHub 的仓库设置读取。新仓库的默认主体可�
 传输同时核对包、控制器和 Git 提交；远端再次核验后才运行。发布器检查脚本真实执行状态、退出码和唯一结果标记，不能把控制面 `Succeeded` 当成脚本成功。写请求网络结果未知时只查询同一命令，不重新提交。执行失败或等待超时保留命令供排查；成功后删除临时命令和传输目录。
 
 手动取消 Actions 不保证已经开始的远端命令停止。此时先检查 VM 上的托管命令和 `transaction.json`，必要时执行恢复；不要盲目重试。回退恢复的控制器锁仍防止同一节点同时切换。
-
-## 历史网盘验证
-
-公开网页只回复来源链接，发布时不需要百度网盘授权。旧版正式环境的独立网盘测试见[网盘接入调研](research/baidu-netdisk.md)。

@@ -2,7 +2,6 @@
 
 import asyncio
 import os
-import re
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -10,7 +9,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from ..links import ANNAS_CATALOG, anna_link, indexed_book_links
+from ..links import listed_anna_links
 from ..models import (
     BookfinderError,
     Candidate,
@@ -20,6 +19,7 @@ from ..models import (
     SourceRef,
     ToolError,
 )
+from .catalog_pages import verify_catalog_links
 from .metadata import catalog_metadata
 
 
@@ -110,11 +110,9 @@ class StdioMCPCaller:
 class LibgenMCPAdapter:
     name = "libgen_mcp"
 
-    def __init__(self, caller: MCPCaller, *, annas_only=False):
+    def __init__(self, caller: MCPCaller, *, transport=None):
         self.caller = caller
-        self.annas_only = annas_only
-        if annas_only:
-            self.name = "annas"
+        self.transport = transport
 
     async def search(self, query: SearchQuery) -> tuple[Candidate, ...]:
         payload = await self.caller.call(
@@ -137,44 +135,55 @@ class LibgenMCPAdapter:
                     code=ErrorCode.SOURCE_UNAVAILABLE, message="MCP 未能连接书库", retryable=True
                 )
             )
-        try:
-            candidates = []
-            if self.annas_only:
-                # MCP 把安娜的独立命中追加在主目录后。先按真实来源选取，再应用条数限制。
-                rows = [
-                    row for row in rows if isinstance(row, dict) and row.get("origin") == "annas"
-                ]
-            for row in rows[: query.limit]:
+        eligible = [
+            row
+            for row in rows
+            if isinstance(row, dict) and row.get("origin") in ("annas", "libgen")
+        ]
+        candidates = []
+        for row in eligible:
+            try:
                 if not isinstance(row, dict) or not row.get("md5"):
                     raise ValueError("缺少文件指纹")
                 metadata = catalog_metadata(row)
                 md5 = str(row["md5"]).lower()
-                links = indexed_book_links(row.get("downloads"), md5)
-                if self.annas_only:
-                    if not re.fullmatch(r"[a-f0-9]{32}", md5):
-                        raise ValueError("安娜记录缺少有效指纹")
-                    # 安娜命中自带原生 MD5，有的 MCP 版本省略该记录的永久链接。
-                    links = (
-                        next(
-                            (url for url in links if anna_link(url, md5)),
-                            f"{ANNAS_CATALOG}/md5/{md5}",
-                        ),
-                    )
+                links = listed_anna_links(row, md5)
                 candidates.append(
                     Candidate(
                         metadata=metadata,
                         public_links=links,
                         source=SourceRef(
-                            provider=str(row.get("origin") or "libgen"),
+                            provider=row["origin"],
                             adapter="libgen_mcp",
+                            mode="checked_catalog",
                             record_id=md5,
                             hints=SourceHints(md5=md5, format=metadata.format),
                         ),
                     )
                 )
-            # open_access 中可能只有书目或论文，不能作为整本图书候选混入。
-            return tuple(candidates)
-        except (ValueError, TypeError, ValidationError):
+            except (ValueError, TypeError, ValidationError):
+                # 单条记录缺少有效指纹或元数据，不能使同批其他来源全部失效。
+                continue
+        if eligible and not candidates:
             raise BookfinderError(
                 ToolError(code=ErrorCode.INVALID_RESPONSE, message="MCP 文件记录结构与预期不一致")
-            ) from None
+            )
+        candidates = candidates[: query.limit]
+        checked = await verify_catalog_links(
+            [(url, c.source.record_id) for c in candidates for url in c.public_links],
+            transport=self.transport,
+        )
+        return tuple(
+            c.model_copy(
+                update={
+                    "public_links": tuple(
+                        dict.fromkeys(
+                            checked[key]
+                            for url in c.public_links
+                            if (key := (url, c.source.record_id)) in checked
+                        )
+                    )
+                }
+            )
+            for c in candidates
+        )

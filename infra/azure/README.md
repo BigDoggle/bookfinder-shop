@@ -2,7 +2,7 @@
 
 发布与回退入口为 `deploy.py`，服务模板为 `bookfinder-worker.service`。完整用法、前置条件、版本目录和故障恢复见 [单机版本发布](../../docs/deployment.md)，不要手工把带占位符的模板直接复制到 systemd。
 
-云资源、首次下载与正式发布验收见 [Azure 实例验证](../../docs/research/azure-instance-validation.md)。正式服务使用 `/opt/bookfinder/current` 指向的版本目录；首次部署目录已保留为回退目标。后续发布以服务器部署状态和对应 Actions 结果为准。
+安装、验收和回退步骤见[部署说明](../../docs/deployment.md)。正式服务使用 `/opt/bookfinder/current` 指向的版本目录；首次部署目录已保留为回退目标。后续发布以服务器部署状态和对应 Actions 结果为准。
 
 书源配置和正式模型密钥放在 `/etc/bookfinder/worker.env`，文件由 root 持有，权限为 600。`BOOKFINDER_SQLITE_PATH` 指向 `/var/lib/bookfinder/sqlite/web.sqlite3`，相邻文件保存 LangGraph 检查点。网页发布过程共用这组持久文件。
 

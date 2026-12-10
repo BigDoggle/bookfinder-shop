@@ -5,9 +5,7 @@ import unittest
 
 import httpx
 from langchain_core.messages import AIMessage, ToolMessage
-from test_agent_eval import summarize
 
-from experiments.agent_eval.cases import CASES
 from experiments.agent_eval.memory import (
     MemoryTrace,
     fixture_validity,
@@ -43,10 +41,10 @@ class MemoryFixtureTests(unittest.TestCase):
         self.assertIsNone(fixture_validity("archive", "REF-1", "REF-1", {"messages": []}, True))
 
     def test_target_is_selected_before_compression_and_not_leaked_by_question(self):
-        for case in (c for c in CASES if c.group == "memory"):
-            messages, label, value = memory_history(case.detail, 1, "123456ABCDEF")
+        for mode in ("archive", "summary"):
+            messages, label, value = memory_history(mode, 1, "123456ABCDEF")
             self.assertEqual(value, "REF-123456ABCDEF")
-            self.assertNotIn(value, case.message.format(label=label))
+            self.assertNotIn(value, f"{label} 的资料编号是什么？")
             matching = [m.text for m in messages if value in m.text]
             self.assertEqual(len(matching), 1)
             self.assertIn("资料编号", matching[0])
@@ -85,27 +83,6 @@ class MemoryFixtureTests(unittest.TestCase):
         self.assertFalse(
             recalled_from_new_tools(messages, set(), "REF-123", ["/conversation_history/a.md"])[0]
         )
-
-    def test_invalid_fixture_excluded_from_accuracy_but_counted_in_coverage(self):
-        base = dict(
-            case="x",
-            holdout=False,
-            intent_correct=None,
-            recoverable_case=False,
-            wrong_old_uses=0,
-            old_result_exercised=False,
-            group="memory",
-            failures=[],
-            operating_error=None,
-        )
-        rows = [
-            dict(base, passed=False, status="invalid_fixture"),
-            dict(base, case="y", passed=True, status="passed"),
-        ]
-        summary = summarize(rows, 1)
-        self.assertEqual(summary["end_to_end"], {"passed": 1, "total": 1})
-        self.assertEqual(summary["invalid_fixtures"], 1)
-        self.assertEqual(summary["requested_trials"], 2)
 
 
 class TraceTests(unittest.IsolatedAsyncioTestCase):

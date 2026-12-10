@@ -64,7 +64,6 @@ jobs:
           ruff check src tests scripts infra/azure/deploy.py
           node --test tests/frontend-http.test.cjs
           python -m unittest discover -s tests -v
-          python -m unittest discover -s experiments/scripts -p 'test_*.py' -v
       - name: Build release
         id: build
         run: python scripts/ci_build.py

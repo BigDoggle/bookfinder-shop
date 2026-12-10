@@ -7,6 +7,7 @@ import os
 import tempfile
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from threading import Event
 from uuid import uuid4
@@ -27,7 +28,6 @@ from bookfinder_shop.agent.web import create_app
 from bookfinder_shop.agent.web_research import source_ref
 from bookfinder_shop.books.models import BookfinderError, Candidate, ErrorCode, SourceRef, ToolError
 from bookfinder_shop.books.search import SearchService
-from bookfinder_shop.books.storage import FileStore
 from bookfinder_shop.books.tools import BookTools
 
 ALPHA, BETA = "化工原理", "国际组织"
@@ -92,7 +92,7 @@ class Source:
 
 
 class WebLookupChecks:
-    def setup_web(self, database_url=None, book_repository=None):
+    def setup_web(self, database_url=None):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         self.settings = Settings(
@@ -107,8 +107,6 @@ class WebLookupChecks:
         self.general_inputs = []
         self.books = BookTools(
             SearchService([self.source], max_attempts=1),
-            book_repository,
-            FileStore(self.settings.storage_root),
         )
 
     def router(self, messages):
@@ -129,12 +127,9 @@ class WebLookupChecks:
         if incoming.additional_kwargs.get("input_kind") == "result":
             result = json.loads(incoming.text.split("] ", 1)[1])
             item = next(row for row in items if row["id"] == result["item_id"])
-            if result["status"] == "completed":
-                ref = {"item_id": item["id"], "revision": item["revision"]}
-                return call("CustomerReply", {"task_results": [ref]})
-            ref = {"item_id": item["id"], "revision": item["revision"], "mode": "summarize"}
-            if result["status"] == "need_input":
-                return call("CustomerReply", {"text": result["question"], "task_results": [ref]})
+            ref = {"item_id": item["id"], "revision": item["revision"]}
+            if result["status"] in {"completed", "need_input"}:
+                return call("CustomerReply", {"text": result["answer"], "task_results": [ref]})
             if result["status"] != "found":
                 return call("CustomerReply", {"text": "这次暂时没能查到。", "task_results": [ref]})
             [choice] = item["candidates"]
@@ -190,7 +185,7 @@ class WebLookupChecks:
             )
         if message == ACADEMIC_INPUT:
             return call("submit_task", {"instruction": ACADEMIC_TASK, "book_link_only": True})
-        if message.startswith(("找", "根据这张封面")):
+        if message.startswith(("找", "根据这张封面", "根据这组封面")):
             title = ALPHA if message != "找国际组织" else BETA
             if message == "找暂时无法检索":
                 title = "暂时无法检索"
@@ -199,7 +194,7 @@ class WebLookupChecks:
                 "title": f"{title}第四版",
                 "book_link_only": True,
             }
-            if message.startswith("根据这张封面"):
+            if message.startswith(("根据这张封面", "根据这组封面")):
                 args["image_ids"] = incoming.additional_kwargs["media_ids"]
                 args["instruction"] = f"根据相关封面查找《{ALPHA}》。"
             return call("submit_task", args)
@@ -217,11 +212,14 @@ class WebLookupChecks:
             self.assertNotIn(CATALOG, messages[-1].text)
             if not search.get("candidates"):
                 # 用容易混淆的模型结论验证程序仍能区分书源失败。
-                return call("WorkerReport", {"status": "not_found"})
+                return call(
+                    "WorkerReport", {"status": "not_found", "answer": "本轮没有找到匹配条目。"}
+                )
             return call(
                 "WorkerReport",
                 {
                     "status": "found",
+                    "answer": "已核对本轮检索返回的书目。",
                     "candidate_ids": [search["candidates"][0]["id"]],
                 },
             )
@@ -240,9 +238,7 @@ class WebLookupChecks:
             text = message.text.split("请润色：", 1)[1]
             return call("WorkerReport", {"status": "completed", "answer": f"润色结果：{text}"})
         if "杭州" not in message.text:
-            return call(
-                "WorkerReport", {"status": "need_input", "question": "去哪里，计划玩几天？"}
-            )
+            return call("WorkerReport", {"status": "need_input", "answer": "去哪里，计划玩几天？"})
         return call("WorkerReport", {"status": "completed", "answer": TRAVEL_PLAN})
 
     def app(self):
@@ -254,13 +250,12 @@ class WebLookupChecks:
                 telemetry,
                 saver,
                 model=model(*[self.router] * 60),
-                web_chat=True,
             )
 
         def worker_factory(settings, repo, books, telemetry, saver):
             def execute(messages):
                 instruction = last_input(messages).text
-                if any(name in instruction for name in (ALPHA, BETA, "暂时无法检索")):
+                if any(name in instruction for name in (ALPHA, BETA, "暂时无法检索", "高等数学")):
                     return self.worker(messages)
                 return self.general_worker(messages)
 
@@ -319,6 +314,39 @@ class WebLookupChecks:
     def result_keys(self, cid):
         return [x["external_id"] for x in self.repo.pending(cid, 0) if x["kind"] == "result"]
 
+    def test_worker_can_use_linkless_catalog_metadata_to_ask_about_edition(self):
+        async def lookup(query):
+            return [
+                Candidate(
+                    metadata={
+                        "title": "高等数学",
+                        "edition": edition,
+                        "authors": ["同济大学数学系"],
+                    },
+                    source=SourceRef(provider="libgen", adapter="libgen_mcp", record_id=edition),
+                )
+                for edition in ("6", "7")
+            ]
+
+        self.source.search = lookup
+        question = "查到了同济教材的第六版和第七版，你要哪一版？"
+
+        def worker(messages):
+            if isinstance(messages[-1], ToolMessage):
+                result = json.loads(messages[-1].text)
+                self.assertEqual(result["candidates"], [])
+                self.assertEqual([c["edition"] for c in result["catalog_clues"]], ["6", "7"])
+                return call("WorkerReport", {"status": "need_input", "answer": question})
+            return call("search_books", {"query": {"title": "高等数学"}})
+
+        self.worker = worker
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "找高等数学")
+            self.until(lambda: self.replies(client, cid))
+            self.assertEqual(self.replies(client, cid)[-1], question)
+            self.assertFalse(self.repo.items(cid)[0]["candidates"])
+
     def test_worker_reviews_typo_against_attached_user_input_before_link_is_published(self):
         def worker(messages):
             if isinstance(messages[-1], ToolMessage):
@@ -331,6 +359,7 @@ class WebLookupChecks:
                     "WorkerReport",
                     {
                         "status": "found",
+                        "answer": "已核对本轮检索返回的书目。",
                         "candidate_ids": [book["id"]],
                         "reviews": [
                             {
@@ -360,26 +389,17 @@ class WebLookupChecks:
             self.assertEqual(choice["review"]["strict_match"]["differences"], ["title"])
             self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
 
-    def test_router_can_quote_or_summarize_a_book_without_a_search_report(self):
+    def test_router_text_and_verified_link_are_each_delivered_once(self):
         original_router = self.router
-        mode = "quote"
+        sentence = "这本找到了。"
 
         def router(messages):
             incoming = last_input(messages)
             if incoming.additional_kwargs.get("input_kind") == "result":
                 event = json.loads(incoming.text.split("] ", 1)[1])
                 ref = {"item_id": event["item_id"], "revision": event["revision"]}
-                reply = {
-                    "text": "这本找到了。"
-                    if mode == "summarize"
-                    else "不应附上的检索笔记。"
-                    if mode == "duplicate"
-                    else "",
-                    "task_results": [
-                        {**ref, "mode": "quote" if mode in {"selection", "duplicate"} else mode}
-                    ],
-                }
-                if mode == "selection":
+                reply = {"text": sentence, "task_results": [ref]}
+                if specific:
                     [entry] = self.repo.item(cid, event["item_id"])["candidates"]
                     reply["presentations"] = [{**ref, "candidate_id": entry["id"]}]
                 return call("CustomerReply", reply)
@@ -387,19 +407,42 @@ class WebLookupChecks:
 
         self.router = router
         with self.client() as client:
-            for mode, sentence in [
-                ("quote", "找到《化工原理》第4版了。"),
-                ("selection", "找到《化工原理》第4版了。"),
-                ("duplicate", "找到《化工原理》第4版了。"),
-                ("summarize", "这本找到了。"),
-            ]:
-                with self.subTest(mode=mode):
+            for specific in [False, True]:
+                with self.subTest(specific=specific):
                     cid = self.chat(client)
                     self.send(client, cid, "找化工原理")
                     self.until(lambda cid=cid: self.replies(client, cid))
                     [reply] = client.get(f"/api/conversations/{cid}").json()["replies"]
                     self.assertEqual(reply["content"], sentence + "\n\n" + CATALOG + "alpha-4")
                     self.assertEqual(reply["source_links"], [CATALOG + "alpha-4"])
+
+    def test_unavailable_textbook_report_reaches_router_and_router_question_reaches_user(self):
+        request = "你找一下高等数学的教材。"
+        report = "目前没有可以确认的条目。\n\n用户没指定教材。可以问是学校指定用书，还是任选一本。"
+        question = "你们学校有指定教材吗，还是想找一本适合自学的？"
+        seen = []
+
+        def router(messages):
+            incoming = last_input(messages)
+            if incoming.additional_kwargs.get("input_kind") == "result":
+                event = json.loads(incoming.text.split("] ", 1)[1])
+                seen.append((event["status"], event["answer"]))
+                ref = {k: event[k] for k in ("item_id", "revision")}
+                return call("CustomerReply", {"text": question, "task_results": [ref]})
+            if isinstance(messages[-1], ToolMessage):
+                return call("CustomerReply", {"send": False})
+            return call("submit_task", {"instruction": request, "book_link_only": True})
+
+        self.router = router
+        self.worker = lambda messages: call(
+            "WorkerReport", {"status": "unavailable", "answer": report}
+        )
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, request)
+            self.until(lambda: self.replies(client, cid))
+            self.assertEqual(seen, [("unavailable", report)])
+            self.assertEqual(self.replies(client, cid), [question])
 
     def test_short_answer_stays_in_router_while_general_and_book_tasks_can_overlap(self):
         release = self.source.waiting[(ALPHA, "4")] = Event()
@@ -408,7 +451,15 @@ class WebLookupChecks:
             cid = self.chat(client)
             self.send(client, cid, "你好")
             self.until(lambda: self.replies(client, cid))
-            self.assertEqual(client.get(f"/api/conversations/{cid}").json()["tasks"], [])
+            initial = client.get(f"/api/conversations/{cid}").json()
+            self.assertEqual(initial["tasks"], [])
+            for payload, stored in [
+                (initial["messages"][0], self.repo.history(cid)[0]),
+                (initial["replies"][0], self.repo.replies(cid)[0]),
+            ]:
+                self.assertEqual(
+                    datetime.fromisoformat(payload["created_at"]), stored["created_at"]
+                )
             self.send(client, cid, "找化工原理")
             self.until(lambda: (ALPHA, "4") in self.source.calls)
             self.send(client, cid, "帮我制定杭州两天旅游规划")
@@ -463,12 +514,12 @@ class WebLookupChecks:
                     "CustomerReply",
                     {
                         "text": "见 https://invented.example/file",
-                        "task_results": [{**ref, "mode": "summarize"}],
+                        "task_results": [ref],
                     },
                 )
             if len(attempts) <= 3:
                 return call("CustomerReply", {"text": "上一条已经发过链接了。"})
-            return call("CustomerReply", {"task_results": [ref]})
+            return call("CustomerReply", {"text": "找到这本了。", "task_results": [ref]})
 
         self.router = retrying
         with self.client() as client:
@@ -723,28 +774,35 @@ class WebLookupChecks:
             self.until(lambda: self.replies(client, cid))
             self.assertEqual(self.repo.items(cid), [])
             self.assertEqual(self.source.calls, [])
-            raw = io.BytesIO()
-            Image.new("RGB", (160, 200), "grey").save(raw, "PNG")
-            uploaded = client.post(
-                f"/api/conversations/{cid}/images",
-                content=raw.getvalue(),
-                headers={"Content-Type": "image/png"},
-            )
-            self.assertEqual(uploaded.status_code, 200, uploaded.text)
-            image_id = uploaded.json()["id"]
-            self.send(client, cid, "根据这张封面找书", [image_id])
+            image_ids = []
+            for color in ("grey", "red", "blue", "green"):
+                raw = io.BytesIO()
+                Image.new("RGB", (160, 200), color).save(raw, "PNG")
+                uploaded = client.post(
+                    f"/api/conversations/{cid}/images",
+                    content=raw.getvalue(),
+                    headers={"Content-Type": "image/png"},
+                )
+                self.assertEqual(uploaded.status_code, 200, uploaded.text)
+                image_ids.append(uploaded.json()["id"])
+            self.send(client, cid, "根据这组封面找书", image_ids)
             self.until(lambda: (ALPHA, None) in self.source.calls)
             self.send(client, cid, "只要第四版")
             self.until(lambda: self.repo.items(cid)[0]["revision"] == 2)
             first_scan.set()
             self.until(lambda: len(self.replies(client, cid)) == 2)
             [_, (incoming, messages)] = self.worker_inputs
-            self.assertEqual(incoming.additional_kwargs["media_ids"], [image_id])
+            self.assertEqual(incoming.additional_kwargs["media_ids"], image_ids)
             vision = [
                 m for m in messages if m.additional_kwargs.get("input_kind") == "viewed_images"
             ]
             self.assertEqual(len(vision), 1)
-            self.assertEqual(vision[0].content[1]["type"], "image_url")
+            urls = [
+                block["image_url"]["url"]
+                for block in vision[0].content
+                if block["type"] == "image_url"
+            ]
+            self.assertEqual(len(set(urls)), 4)
             self.assertIn("只要第四版", incoming.text)
             self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
             self.assertEqual(len(self.result_keys(cid)), 1)
@@ -800,16 +858,17 @@ class WebLookupChecks:
 class WebLookupTests(WebLookupChecks, PostgresTestCase):
     def setUp(self):
         super().setUp()
-        self.setup_web(os.environ["BOOKFINDER_TEST_DSN"], self.repository)
+        self.setup_web(os.environ["BOOKFINDER_TEST_DSN"])
         self.repo = AgentRepository(self.pool, channel="web")
         self.repo.initialize()
         self.repo.query(
-            "TRUNCATE agent.checkouts,agent.outbox,agent.inbox,agent.media,"
-            "agent.items,agent.conversations CASCADE"
+            "TRUNCATE agent.outbox,agent.inbox,agent.media,agent.items,agent.conversations CASCADE"
         )
 
     def assert_no_downloads(self):
-        self.assertEqual(self.repo.query("SELECT id FROM bookfinder.download_jobs"), [])
+        self.assertIsNone(
+            self.repo.query("SELECT to_regclass('bookfinder.download_jobs') AS t", one=True)["t"]
+        )
 
 
 class SQLiteWebLookupTests(WebLookupChecks, unittest.TestCase):

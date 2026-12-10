@@ -28,26 +28,12 @@ from bookfinder_shop.agent.auth import (
     session_visitor,
     visitor_cookie_name,
 )
-from bookfinder_shop.agent.harness import ALLOWED, DurableSummary, RunContext, build_harness
-from bookfinder_shop.agent.replies import CustomerReply
+from bookfinder_shop.agent.harness import DurableSummary, RunContext, build_harness
 from bookfinder_shop.agent.repository import AgentRepository
-from bookfinder_shop.agent.service import AgentService
 from bookfinder_shop.agent.settings import Settings
-from bookfinder_shop.agent.shopping import payment_route
 from bookfinder_shop.agent.telemetry import Telemetry, compact_exception, error_details, sanitize
 from bookfinder_shop.agent.tools import tool_failure
 from bookfinder_shop.agent.web import create_app
-from bookfinder_shop.books.models import (
-    BookMatch,
-    BookMetadata,
-    Candidate,
-    MatchStatus,
-    PrepareResult,
-    SearchHit,
-    SearchResult,
-    SourceHints,
-    SourceRef,
-)
 
 
 class ScriptedModel(ChatOpenAI):
@@ -150,19 +136,6 @@ class LogTests(unittest.TestCase):
         self.assertEqual(retry["error"]["action"], "retry")
         self.assertIn("页码超出范围", retry["error"]["message"])
 
-    def test_silent_reply_is_allowed_and_formal_route_is_not_console(self):
-        from pydantic import ValidationError
-
-        silent = CustomerReply.model_validate({"send": False, "text": "", "presentations": []})
-        self.assertFalse(silent.send)
-        spoken = CustomerReply.model_validate({"text": "您可以先拍下，然后我发链接。"})
-        self.assertTrue(spoken.send)
-        with self.assertRaises(ValidationError):
-            CustomerReply.model_validate({"send": True, "text": "  ", "presentations": []})
-        self.assertEqual(payment_route("console"), "owner_test")
-        self.assertEqual(payment_route("taobao"), "formal")
-        self.assertEqual(payment_route("pinduoduo"), "formal")
-
     def test_exception_keeps_stack_without_message_or_locals(self):
         try:
             raise RuntimeError("secret-password")
@@ -184,12 +157,10 @@ class LogTests(unittest.TestCase):
 class AgentDatabaseTests(PostgresTestCase):
     def setUp(self):
         super().setUp()
-        self.repo = AgentRepository(self.pool)
+        self.repo = AgentRepository(self.pool, channel="web", visitor="test-owner")
         self.repo.initialize()
         self.repo.query(
-            "TRUNCATE agent.xianyu_payment_allocations,agent.xianyu_orders,"
-            "agent.checkouts, agent.outbox, agent.inbox, "
-            "agent.media, agent.items, agent.conversations"
+            "TRUNCATE agent.outbox, agent.inbox, agent.media, agent.items, agent.conversations"
         )
         self.cid = self.repo.create()["id"]
         self.temp = tempfile.TemporaryDirectory()
@@ -228,22 +199,6 @@ class AgentDatabaseTests(PostgresTestCase):
         finally:
             self.repo.unlock(conn, self.cid)
 
-    def test_revision_change_invalidates_confirmation_and_jobs(self):
-        item = self.repo.save_search(self.cid, "first", {"edition": "第四版"}, [])
-        self.repo.select(
-            self.cid, item["id"], 1, {"candidate_id": "A", "job_id": "J"}, {"message_seq": 1}
-        )
-        changed = self.repo.save_search(
-            self.cid, "second", {"edition": "第五版"}, [], item["id"], 1
-        )
-        self.assertEqual(changed["revision"], 2)
-        self.assertIsNone(changed["confirmed"])
-        self.assertEqual(changed["selections"], [])
-        with self.assertRaises(ValueError):
-            self.repo.select(self.cid, item["id"], 1, {"candidate_id": "A"})
-        with self.assertRaises(LookupError):
-            self.repo.item(uuid4(), item["id"])
-
     def test_running_model_absorbs_followup_and_drops_old_answer(self):
         async def scenario():
             self.repo.receive(self.cid, "one", "找第四版")
@@ -271,59 +226,6 @@ class AgentDatabaseTests(PostgresTestCase):
                 self.assertNotIn("old-reply", [x["id"] for x in getattr(message, "tool_calls", ())])
             self.assertTrue(any("第五版" in x.text for x in m._seen[-1]))
             self.assertEqual(result["consumed_seq"], self.repo.latest(self.cid))
-
-        self.run_async(scenario())
-
-    def test_search_tool_roundtrip_uses_actual_booktools_result(self):
-        async def scenario():
-            self.repo.receive(self.cid, "one", "找测试教材第四版 PDF")
-            candidate = Candidate(
-                metadata=BookMetadata(title="测试教材", edition="第四版", format="pdf"),
-                source=SourceRef(
-                    provider="test", adapter="test", record_id="1", hints=SourceHints(format="pdf")
-                ),
-            )
-            self.books.search_books = AsyncMock(
-                return_value=SearchResult(
-                    sources=(),
-                    candidates=(
-                        SearchHit(candidate=candidate, match=BookMatch(status=MatchStatus.MATCH)),
-                    ),
-                )
-            )
-            self.books.prepare_book.return_value = PrepareResult(job_id=uuid4())
-
-            def prepare(messages):
-                response = json.loads(
-                    next(x.content for x in reversed(messages) if isinstance(x, ToolMessage))
-                )
-                item = response["item"]
-                return tool_call(
-                    "prepare_book",
-                    {
-                        "item_id": item["id"],
-                        "revision": item["revision"],
-                        "candidate_id": item["candidates"][0]["id"],
-                    },
-                    "prepare",
-                )
-
-            m = model(
-                tool_call(
-                    "search_books",
-                    {"query": {"title": "测试教材", "edition": "第四版", "format": "pdf"}},
-                ),
-                prepare,
-                AIMessage(content="亲，您看是第四版这本吗？"),
-            )
-            result = await self.graph(m).ainvoke(
-                {"messages": []},
-                {"configurable": {"thread_id": str(self.cid)}},
-                context=self.context(),
-            )
-            self.assertTrue(result["structured_response"]["text"].startswith("亲"))
-            self.books.prepare_book.assert_called_once()
-            self.assertEqual(len(self.repo.items(self.cid)[0]["selections"]), 1)
 
         self.run_async(scenario())
 
@@ -409,16 +311,6 @@ class AgentDatabaseTests(PostgresTestCase):
             )
 
         self.run_async(scenario())
-
-    def test_display_confirmation_is_bound_to_revision_and_message_order(self):
-        seq = self.repo.receive(self.cid, "one", "找书")["seq"]
-        item = self.repo.save_search(self.cid, "op", {"title": "测试教材"}, [])
-        reference = f"{item['id']}:1:candidate"
-        self.repo.finish(self.cid, seq, "亲，您看是这本吗？", [reference])
-        confirm = self.repo.receive(self.cid, "two", "确认候选 candidate")["seq"]
-        self.assertIsNotNone(self.repo.displayed(self.cid, reference, confirm))
-        self.assertIsNone(self.repo.displayed(self.cid, reference, seq))
-        self.assertIsNone(self.repo.displayed(self.cid, f"{item['id']}:2:candidate", confirm))
 
     def test_postgres_checkpoint_survives_new_graph(self):
         async def scenario():
@@ -509,114 +401,7 @@ class AgentDatabaseTests(PostgresTestCase):
                 session_visitor(saved, secret, now=1000),
             )
 
-    def test_web_routes_ignore_legacy_channel_and_do_not_publish_unbound_files(self):
-        settings = replace(
-            self.settings, log_root=Path(self.temp.name), storage_root=Path(self.temp.name)
-        )
-
-        def factory(config, repo, books, telemetry, saver):
-            return build_harness(
-                config,
-                repo,
-                books,
-                telemetry,
-                saver,
-                model=model(AIMessage(content="好的")),
-                web_chat=True,
-            )
-
-        app = create_app(settings, graph_factory=factory, books_override=self.books)
-        self.repo.receive(self.cid, "legacy", "旧版待处理输入")
-        legacy_web = AgentRepository(self.pool, channel="web").create()["id"]
-        with (
-            patch.dict(os.environ, {"BOOKFINDER_XIANYU_ENABLED": "1"}),
-            TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
-        ):
-            url = f"/api/files/{uuid4()}/share"
-            headers = {"Authorization": "Bearer console-test"}
-            self.assertEqual(client.post(url, json={}, headers=headers).status_code, 404)
-            self.assertEqual(client.get("/xianyu", headers=headers).status_code, 404)
-            self.assertEqual(client.get("/api/xianyu/status", headers=headers).status_code, 404)
-            self.assertEqual(client.get("/static/xianyu.js").status_code, 404)
-            self.assertEqual(client.get("/api/conversations", headers=headers).json(), [])
-            old_url = f"/api/conversations/{self.cid}"
-            self.assertEqual(client.get(old_url, headers=headers).status_code, 404)
-            self.assertEqual(client.delete(old_url, headers=headers).status_code, 404)
-            self.assertEqual(client.get(f"/api/conversations/{legacy_web}").status_code, 404)
-            self.assertEqual(app.state.repo.runnable(), [])
-            self.assertEqual(self.repo.replies(self.cid), [])
-
     def test_paused_conversation_does_not_commit_reply(self):
         seq = self.repo.receive(self.cid, "one", "找书")["seq"]
         self.repo.pause(self.cid, True)
         self.assertFalse(self.repo.finish(self.cid, seq, "不应发送", []))
-
-    def test_background_waits_for_all_volumes_and_deduplicates_notice(self):
-        async def scenario():
-            expected = {"title": "测试教材", "volumes": ["上册", "下册"]}
-            item = self.repo.save_search(self.cid, "volumes", expected, [])
-            upper_job, lower_job = uuid4(), uuid4()
-            for candidate_id, volume, job in [
-                ("upper", "上册", upper_job),
-                ("lower", "下册", lower_job),
-            ]:
-                self.repo.select(
-                    self.cid,
-                    item["id"],
-                    1,
-                    {
-                        "candidate_id": candidate_id,
-                        "job_id": str(job),
-                        "expected": {"title": "测试教材", "volumes": [volume]},
-                    },
-                )
-            from bookfinder_shop.books.models import DownloadResult, JobState
-
-            def result(job, expected):
-                state = JobState.SUCCEEDED if job == upper_job else JobState.RUNNING
-                return DownloadResult(
-                    job_id=job,
-                    state=state,
-                    attempt_count=1,
-                    file_id=uuid4() if state == JobState.SUCCEEDED else None,
-                )
-
-            self.books.get_download.side_effect = result
-            service = AgentService(Mock(), self.repo, self.books, self.logs, self.settings)
-            service.wake = Mock()
-            await service.check_results()
-            self.assertFalse(self.repo.pending(self.cid, 0))
-            self.books.get_download.side_effect = lambda job, expected: DownloadResult(
-                job_id=job, state=JobState.SUCCEEDED, attempt_count=1, file_id=uuid4()
-            )
-            await service.check_results()
-            self.assertEqual(len(self.repo.pending(self.cid, 0)), 1)
-            await service.check_results()
-            self.assertEqual(len(self.repo.pending(self.cid, 0)), 1)
-            service.wake.assert_called_once()
-
-        self.run_async(scenario())
-
-    def test_read_tool_names_are_explicit_allowlist(self):
-        self.assertEqual(
-            ALLOWED - {"ls", "glob", "grep", "read_file"},
-            {
-                "search_books",
-                "update_book_request",
-                "delegate_finding",
-                "prepare_book",
-                "get_download",
-                "inspect_book_pages",
-                "view_images",
-                "get_trade_context",
-                "choose_purchase",
-                "record_service_issue",
-                "resend_purchase",
-                "deliver_purchase",
-                "CustomerReply",
-                "stop_finding",
-                "inspect_purchase",
-                "repair_purchase_link",
-                "resolve_service_issue",
-            },
-        )

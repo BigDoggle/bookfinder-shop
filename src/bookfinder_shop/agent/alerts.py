@@ -22,7 +22,6 @@ _FIELDS = (
     "run_id",
     "item_id",
     "job_id",
-    "checkout_id",
     "code",
     "error_type",
     "route",
@@ -105,7 +104,6 @@ def alert_text(row):
         "run_id": "运行",
         "item_id": "事项",
         "job_id": "任务",
-        "checkout_id": "结算",
         "code": "代码",
         "error_type": "异常",
         "route": "路径",
@@ -153,7 +151,7 @@ class FeishuAlerter:
             row.get("conversation_id"),
             row.get("error_type"),
             row.get("code"),
-            row.get("job_id") or row.get("item_id") or row.get("checkout_id"),
+            row.get("job_id") or row.get("item_id"),
             (row.get("message") or "")[:180],
         )
         if self.queue is not None:

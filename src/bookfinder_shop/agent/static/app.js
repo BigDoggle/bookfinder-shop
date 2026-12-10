@@ -485,6 +485,59 @@ imagePreview.addEventListener('close', () => {
     previewOrigin = null;
 });
 
+const messageClock = new Intl.DateTimeFormat('zh-CN', {
+    hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+});
+
+function formatMessageTime(date, today = new Date()) {
+    const clock = messageClock.format(date);
+    const sameYear = date.getFullYear() === today.getFullYear();
+    if (sameYear && date.getMonth() === today.getMonth() && date.getDate() === today.getDate()) {
+        return clock;
+    }
+    const year = sameYear ? '' : date.getFullYear() + '年';
+    return year + (date.getMonth() + 1) + '月' + date.getDate() + '日 ' + clock;
+}
+
+function messageMeta(message, row) {
+    const meta = element('div', 'message-meta');
+    if (message.text?.trim()) {
+        const copy = element('button', 'message-copy');
+        copy.type = 'button';
+        copy.setAttribute('aria-label', '复制消息');
+        copy.dataset.noTooltip = '';
+        copy.append(icon('copy'));
+        let resetTimer;
+        copy.onclick = async () => {
+            try {
+                // 使用保存的消息原文，保留换行、Markdown 和完整来源链接。
+                await navigator.clipboard.writeText(message.text);
+                copy.replaceChildren(icon('copied'));
+                copy.setAttribute('aria-label', '已复制');
+                clearTimeout(resetTimer);
+                resetTimer = setTimeout(() => {
+                    copy.replaceChildren(icon('copy'));
+                    copy.setAttribute('aria-label', '复制消息');
+                }, 1400);
+            } catch {
+                showError(new Error('未能复制，可以选中文字后手动复制。'));
+            }
+        };
+        meta.append(copy);
+    }
+    if (message.createdAt) {
+        const date = new Date(message.createdAt);
+        if (Number.isFinite(date.getTime())) {
+            const time = element('time', '', formatMessageTime(date));
+            time.dateTime = message.createdAt;
+            // 对话可能跨午夜一直开着，重新悬浮时按此刻的本地日期显示。
+            row.addEventListener('pointerenter', () => { time.textContent = formatMessageTime(date); });
+            meta.append(time);
+        }
+    }
+    return meta;
+}
+
 function createMessage(message, cid, animate) {
     const row = element('article', 'message ' + message.role + (animate ? ' message-arrival' : ''));
     row.tabIndex = -1;
@@ -499,10 +552,13 @@ function createMessage(message, cid, animate) {
         addReplyText(bubble, message);
         row.append(bubble);
     }
-    for (const image of message.images) {
+    const gallery = message.images.length > 1 ? element('div', 'message-gallery') : null;
+    if (gallery) row.append(gallery);
+    for (const [index, image] of message.images.entries()) {
         const img = element('img', 'chat-image');
         img.src = '/api/conversations/' + cid + '/images/' + encodeURIComponent(image.id);
         img.alt = message.role === 'assistant' ? '助手发送的图片' : '你发送的图片';
+        if (gallery) img.alt += '（' + (index + 1) + '/' + message.images.length + '）';
         img.decoding = 'async';
         const link = element('a', 'message-image');
         link.setAttribute('aria-haspopup', 'dialog');
@@ -510,18 +566,20 @@ function createMessage(message, cid, animate) {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.append(img);
-        row.append(link);
+        (gallery || row).append(link);
     }
+    const meta = messageMeta(message, row);
+    if (meta.childElementCount) row.append(meta);
     return row;
 }
 
 function renderMessages(data, cid) {
     const user = data.messages.map(message => ({
-        seq: message.seq, role: 'user', text: message.content,
+        seq: message.seq, role: 'user', text: message.content, createdAt: message.created_at,
         images: (message.media_ids || []).map(id => ({id}))
     }));
     const replies = data.replies.map(reply => ({
-        seq: reply.input_seq, role: 'assistant', text: reply.content,
+        seq: reply.input_seq, role: 'assistant', text: reply.content, createdAt: reply.created_at,
         sourceLinks: reply.source_links || [], images: reply.images || []
     }));
     const all = [...user, ...replies].sort((a, b) => a.seq - b.seq || (a.role === 'assistant') - (b.role === 'assistant'));
@@ -827,8 +885,7 @@ async function poll() {
             $('chat').setAttribute('aria-label', '对话：' + data.conversation.title);
             $('resume').hidden = !data.conversation.paused;
             const tasks = data.tasks || [];
-            const status = data.conversation.paused ? '对话已暂停' :
-                data.conversation.has_error ? '这次处理未完成，可以继续发送消息。' : '';
+            const status = data.conversation.paused ? '对话已暂停' : '';
             $('activity').textContent = status;
             $('activity').hidden = !status;
             if (opening) messageList.replaceChildren();
@@ -892,19 +949,23 @@ function renderAttachments() {
 
 function addImages(files) {
     showError(null);
-    for (const file of files) {
-        if (!supportedImages.has(file.type)) {
-            showError(new Error('请选择 JPEG、PNG、WebP 或 GIF 图片。'));
-            continue;
+    const batch = Array.from(files);
+    // 先核对整批，避免一组只加入一部分，让用户误以为已选齐。
+    if (attachments.length + batch.length > 4) {
+        showError(new Error('一条消息最多发 4 张图片，这批未添加。请减少图片后再选。'));
+        return;
+    }
+    for (const file of batch) {
+        if (!supportedImages.has(file.type) && (file.type || !/\.(?:jpe?g|png|webp|gif)$/i.test(file.name))) {
+            showError(new Error('这批未添加：“' + file.name + '”格式不支持，请选 JPEG、PNG、WebP 或 GIF。'));
+            return;
         }
         if (file.size > 10 * 1024 * 1024) {
-            showError(new Error('图片单张最多 10 MB。'));
-            continue;
+            showError(new Error('这批未添加：“' + file.name + '”超过单张 10 MB 的限制。'));
+            return;
         }
-        if (attachments.length >= 4) {
-            showError(new Error('一条消息最多发 4 张图片。'));
-            break;
-        }
+    }
+    for (const file of batch) {
         attachments.push({file, id: crypto.randomUUID(), preview: URL.createObjectURL(file)});
     }
     renderAttachments();

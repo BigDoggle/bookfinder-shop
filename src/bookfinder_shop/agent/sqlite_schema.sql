@@ -44,8 +44,6 @@ CREATE TABLE IF NOT EXISTS items (
     revision INTEGER NOT NULL DEFAULT 1,
     operation_id TEXT NOT NULL,
     candidates TEXT NOT NULL DEFAULT '[]',
-    selections TEXT NOT NULL DEFAULT '[]',
-    confirmed TEXT,
     cancelled INTEGER NOT NULL DEFAULT 0,
     waiting INTEGER NOT NULL DEFAULT 1,
     updated_at REAL NOT NULL DEFAULT (now()),

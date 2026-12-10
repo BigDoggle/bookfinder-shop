@@ -33,13 +33,13 @@ class SearchService:
         adapters: Sequence[SearchAdapter],
         *,
         timeout_seconds: float = 60,
-        max_attempts: int = 2,
+        max_attempts: int | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ):
         if not adapters or len({a.name for a in adapters}) != len(adapters):
             raise ValueError("来源不能为空，且来源名称不能重复")
-        if timeout_seconds <= 0 or not 1 <= max_attempts <= 3:
-            raise ValueError("超时必须大于 0，尝试次数为 1～3")
+        if timeout_seconds <= 0 or (max_attempts is not None and not 1 <= max_attempts <= 5):
+            raise ValueError("超时必须大于 0，尝试次数为 1～5")
         self.adapters = tuple(adapters)
         self.timeout_seconds = timeout_seconds
         self.max_attempts = max_attempts
@@ -47,12 +47,14 @@ class SearchService:
 
     async def _one(self, adapter: SearchAdapter, query: SearchQuery) -> SourceSearchResult:
         attempt = 0
+        # Z-Library 的短时断连较多，仅对这个来源提高默认上限；显式配置仍然优先。
+        limit = self.max_attempts or (5 if adapter.name == "zlibrary" else 2)
         current_query = query
         error = ToolError(code=ErrorCode.TIMEOUT, message="书库查询超时", retryable=True)
         try:
             # 总预算包含重试等待，不能每重试一轮就重新获得完整预算。
             async with asyncio.timeout(self.timeout_seconds):
-                for attempt in range(1, self.max_attempts + 1):
+                for attempt in range(1, limit + 1):
                     logger.info("来源检索开始 source=%s attempt=%s", adapter.name, attempt)
                     try:
                         candidates = tuple(await adapter.search(current_query))
@@ -60,7 +62,7 @@ class SearchService:
                             not candidates
                             and current_query.isbns
                             and current_query.title
-                            and attempt < self.max_attempts
+                            and attempt < limit
                         ):
                             # ISBN 目录可能不全；用明确提供的书名回退，仍计入同一调用预算。
                             current_query = current_query.model_copy(update={"isbns": ()})
@@ -83,7 +85,7 @@ class SearchService:
                             error.code,
                             error.retryable,
                         )
-                    if not error.retryable or attempt == self.max_attempts:
+                    if not error.retryable or attempt == limit:
                         break
                     await self.sleep(max(2 ** (attempt - 1), error.retry_after_seconds or 0))
         except TimeoutError:

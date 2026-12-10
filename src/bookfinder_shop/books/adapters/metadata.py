@@ -27,6 +27,13 @@ def catalog_metadata(row: dict) -> BookMetadata:
             else:
                 volumes.append(match[0])
         title = re.sub(pattern, " ", title, flags=re.IGNORECASE)
+    # 目录常用“第7版 上”或“第七版下”。只识别独立的尾标，保留“向上”等原书名。
+    short_volume = re.search(r"\s+([上中下])\s*$", title)
+    if short_volume:
+        volume = short_volume[1] + "册"
+        if volume not in volumes:
+            volumes.append(volume)
+        title = title[: short_volume.start()]
     title = re.sub(r"[（(]\s*[）)]", "", title).strip(" .，,;；-—()（）")
     author = row.get("authors") or row.get("author") or ""
     authors = (
@@ -34,8 +41,12 @@ def catalog_metadata(row: dict) -> BookMetadata:
         if isinstance(author, list)
         else tuple(x.strip() for x in re.split(r"[;；]", html.unescape(str(author))) if x.strip())
     )
+    # 团体作者末尾的“编”表示责任方式，不属于机构名称。
+    authors = tuple(
+        re.sub(r"(大学|学院|学系|教研室|编写组|编委会)\s*编(?:著)?$", r"\1", x) for x in authors
+    )
     isbns = []
-    for key in ("isbn", "isbn10", "isbn13", "identifier"):
+    for key in ("isbn", "isbns", "isbn10", "isbn13", "identifier"):
         raw = row.get(key) or ""
         if isinstance(raw, list):
             raw = ";".join(str(x) for x in raw)

@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl
 
 import httpx
 
-from ..books.links import public_https_url
+from ..books.links import public_https_url, withdrawn_host
 
 
 def source_ref(url):
@@ -20,6 +20,8 @@ def web_url(value):
     if not parts or any(ch in value for ch in '<>"\x00'):
         return None
     host = parts.hostname.lower().rstrip(".")
+    if withdrawn_host(host):
+        return None
     try:
         if not ipaddress.ip_address(host).is_global:
             return None
@@ -34,10 +36,14 @@ def web_url(value):
     return value
 
 
-def unverified_links(text, allowed):
-    """对模型生成的显式网址逐项比对，不能用已知网址作前缀拼出新的目标。"""
+def referenced_links(text, allowed):
+    """从正文逐个识别有依据的网址，并保留实际引用与未获核实的区别。"""
     urls = re.findall(r"""https?://[^\s<>"'\]】），。；、]+""", text, re.I)
-    return any(url not in allowed and url.rstrip(").,;!?") not in allowed for url in urls)
+    return {url if url in allowed else url.rstrip(").,;!?") for url in urls}
+
+
+def unverified_links(text, allowed):
+    return bool(referenced_links(text, allowed) - set(allowed))
 
 
 class WebResearch:

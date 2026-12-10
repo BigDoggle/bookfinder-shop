@@ -2,7 +2,6 @@
 
 from enum import StrEnum
 from typing import Annotated, Literal
-from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -45,6 +44,7 @@ class SourceHints(Model):
     format: Literal["pdf", "epub"] | None = None
     # 记录定位用的公开标识，不是账号认证信息或临时下载地址。
     record_hash: Identifier | None = None
+    edition_id: Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]*$")] | None = None
 
 
 class SourceRef(Model):
@@ -75,19 +75,8 @@ class ErrorCode(StrEnum):
     SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"
     INVALID_RESPONSE = "INVALID_RESPONSE"
     INTERNAL = "INTERNAL"
-    NOT_FOUND = "NOT_FOUND"
-    INVALID_RETRY = "INVALID_RETRY"
-    CANDIDATE_MISMATCH = "CANDIDATE_MISMATCH"
     BUSY = "BUSY"
     BUDGET_EXHAUSTED = "BUDGET_EXHAUSTED"
-    DOWNLOAD_QUOTA = "DOWNLOAD_QUOTA"
-    LEASE_LOST = "LEASE_LOST"
-    INVALID_FILE = "INVALID_FILE"
-    RANGE_MISMATCH = "RANGE_MISMATCH"
-    INTEGRITY_ERROR = "INTEGRITY_ERROR"
-    CONTENT_REJECTED = "CONTENT_REJECTED"
-    IO_ERROR = "IO_ERROR"
-    REVIEW_CONFLICT = "REVIEW_CONFLICT"
     UNSUPPORTED_SOURCE = "UNSUPPORTED_SOURCE"
 
 
@@ -132,32 +121,3 @@ class SourceSearchResult(Model):
 class SearchResult(Model):
     candidates: tuple[SearchHit, ...]
     sources: tuple[SourceSearchResult, ...]
-
-
-class JobState(StrEnum):
-    QUEUED = "QUEUED"
-    RUNNING = "RUNNING"
-    WAITING_RETRY = "WAITING_RETRY"
-    NEEDS_REVIEW = "NEEDS_REVIEW"
-    SUCCEEDED = "SUCCEEDED"
-    FAILED = "FAILED"
-    CANCELLED = "CANCELLED"
-
-
-class PrepareResult(Model):
-    job_id: UUID | None = None
-    file_id: UUID | None = None
-    state: JobState | None = None
-    match: BookMatch | None = None
-
-
-class DownloadResult(Model):
-    job_id: UUID
-    state: JobState
-    attempt_count: int
-    received_bytes: int = Field(default=0, ge=0)
-    total_bytes: int | None = Field(default=None, gt=0)
-    file_id: UUID | None = None
-    file_available: bool = False
-    match: BookMatch | None = None
-    error: ToolError | None = None

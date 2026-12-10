@@ -1,10 +1,9 @@
 """现有 EAPI 检索的独立适配器；账号会话不进入候选、任务或日志。"""
 
 import asyncio
-import hashlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import ValidationError
@@ -19,7 +18,6 @@ from ..models import (
     SourceRef,
     ToolError,
 )
-from ..transfer import ResolvedFile, fail
 from .metadata import catalog_metadata
 
 
@@ -221,94 +219,3 @@ class ZLibraryAdapter:
             raise BookfinderError(
                 ToolError(code=ErrorCode.INVALID_RESPONSE, message="书库记录缺少可靠的文件定位信息")
             ) from None
-
-
-class ZLibraryDownloadSource:
-    """账号锁由 worker 跨进程持有，覆盖额度核对、取址和整次文件传输。"""
-
-    def __init__(self, credentials: ZLibraryCredentials, *, client_factory=None):
-        self.credentials = credentials
-        self.account_key = hashlib.sha256(
-            ("zlibrary\0" + credentials.email.casefold()).encode()
-        ).hexdigest()
-        self.client_factory = client_factory or (
-            lambda: httpx.Client(
-                timeout=httpx.Timeout(20, connect=10), follow_redirects=False, trust_env=False
-            )
-        )
-
-    def resolve(self, source: SourceRef) -> ResolvedFile:
-        if (
-            source.provider != "zlibrary"
-            or not source.record_id.isdigit()
-            or not source.hints.record_hash
-        ):
-            fail(ErrorCode.INVALID_RESPONSE, "来源缺少有效的书库文件编号")
-        origin = self.credentials.origin
-        try:
-            with self.client_factory() as client:
-                login = read_api_response(
-                    client.post(
-                        origin + "/eapi/user/login",
-                        data={
-                            "email": self.credentials.email,
-                            "password": self.credentials.password,
-                        },
-                    )
-                )
-                user = login.get("user", {})
-                if (
-                    login.get("success") != 1
-                    or not isinstance(user, dict)
-                    or not user.get("id")
-                    or not user.get("remix_userkey")
-                ):
-                    fail(ErrorCode.AUTH_REQUIRED, "书库接口登录未成功")
-                for name, value in (
-                    ("remix_userid", user["id"]),
-                    ("remix_userkey", user["remix_userkey"]),
-                ):
-                    client.cookies.set(name, str(value), domain=urlsplit(origin).hostname, path="/")
-                profile = read_api_response(client.get(origin + "/eapi/user/profile"))
-                account = profile.get("user", {})
-                if profile.get("success") != 1 or str(account.get("id")) != str(user["id"]):
-                    fail(ErrorCode.AUTH_REQUIRED, "书库未能确认当前账号会话")
-                limit = account.get("downloads_limit", account.get("dailyDownloadLimit"))
-                used = account.get("downloads_today", account.get("dailyDownloadsCount"))
-                if type(limit) is int and type(used) is int and used >= limit:
-                    fail(ErrorCode.DOWNLOAD_QUOTA, "书库账号当前没有下载额度")
-                base = origin + f"/eapi/book/{source.record_id}/{source.hints.record_hash}"
-                detail = read_api_response(client.get(base))
-                book = detail.get("book", {})
-                if detail.get("success") != 1 or str(book.get("id")) != source.record_id:
-                    fail(ErrorCode.INVALID_RESPONSE, "书库详情与下载任务不是同一文件")
-                if book.get("deleted") or book.get("active") == 0:
-                    fail(ErrorCode.SOURCE_UNAVAILABLE, "书库记录已不可用")
-                metadata = catalog_metadata(book)
-                if metadata.format != "pdf":
-                    fail(ErrorCode.UNSUPPORTED_SOURCE, "当前下载 worker 仅验收 PDF 文件")
-                payload = read_api_response(client.get(base + "/file"))
-                nested = payload.get("file") or {}
-                link = (
-                    nested.get("downloadLink")
-                    or payload.get("downloadLink")
-                    or payload.get("url")
-                    or payload.get("link")
-                )
-                if not isinstance(link, str) or not link:
-                    fail(ErrorCode.INVALID_RESPONSE, "书库没有提供文件地址")
-                size = book.get("filesize")
-                hints = source.hints.model_copy(
-                    update={
-                        "format": "pdf",
-                        "size_bytes": int(size)
-                        if str(size).isdigit() and int(size) > 0
-                        else source.hints.size_bytes,
-                    }
-                )
-                # 临时地址只交给内存中的传输对象；不落库、清单或日志。
-                return ResolvedFile(url=urljoin(origin + "/", link), hints=hints)
-        except httpx.TimeoutException:
-            fail(ErrorCode.TIMEOUT, "书库取址超时", retryable=True)
-        except httpx.TransportError:
-            fail(ErrorCode.NETWORK, "书库取址网络故障", retryable=True)

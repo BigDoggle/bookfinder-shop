@@ -9,8 +9,6 @@ from uuid import UUID, uuid4, uuid5
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from ..books.models import BookMetadata
-
 BOOK_LOOKUP = "book_lookup"
 GENERAL_TASK = "general_task"
 WEB_TASK_KINDS = frozenset({BOOK_LOOKUP, GENERAL_TASK})
@@ -119,7 +117,7 @@ class AgentRepository:
     def create(self):
         return self.query(
             "INSERT INTO agent.conversations(id,channel,account_id) VALUES (%s,%s,%s) RETURNING *",
-            (uuid4(), self.channel or "console", self.visitor),
+            (uuid4(), self.channel or "web", self.visitor),
             one=True,
         )
 
@@ -196,7 +194,8 @@ class AgentRepository:
                 (cid,),
             ).fetchone():
                 raise LookupError("会话不存在")
-            media_ids = list(dict.fromkeys(str(UUID(str(x))) for x in media_ids))
+            # 文件可按内容复用，每次选择仍占一个附件位置。
+            media_ids = [str(UUID(str(x))) for x in media_ids]
             if media_ids and (
                 kind != "user"
                 or len(media_ids) > 4
@@ -204,7 +203,7 @@ class AgentRepository:
                     "SELECT count(*) AS n FROM agent.media WHERE conversation_id=%s AND id=ANY(%s)",
                     (cid, [UUID(x) for x in media_ids]),
                 ).fetchone()["n"]
-                != len(media_ids)
+                != len(set(media_ids))
             ):
                 raise ValueError("图片不属于当前会话")
             row = cur.execute(
@@ -518,175 +517,7 @@ class AgentRepository:
         except (LookupError, ValueError):
             return False
 
-    def save_search(self, cid, op, expected, candidates, iid=None, revision=None):
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            if iid:
-                row = cur.execute(
-                    "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s FOR UPDATE",
-                    (iid, cid),
-                ).fetchone()
-                if not row or row["revision"] != revision:
-                    raise ValueError("事项版本已变化，重新读取当前事项")
-                changed = BookMetadata.model_validate(
-                    row["expected"]
-                ) != BookMetadata.model_validate(expected)
-                if (
-                    changed
-                    and cur.execute(
-                        "SELECT 1 FROM agent.checkouts WHERE item_id=%s AND paid_at IS NOT NULL",
-                        (iid,),
-                    ).fetchone()
-                ):
-                    raise ValueError("PAID_PURCHASE_USE_SUPPORT")
-                new_revision = revision + int(changed)
-                result = cur.execute(
-                    "UPDATE agent.items SET expected=%s,revision=%s,candidates=%s,"
-                    "confirmed=CASE WHEN %s THEN NULL ELSE confirmed END,"
-                    "selections=CASE WHEN %s THEN '[]'::jsonb ELSE selections END,"
-                    "cancelled=false,waiting=true,updated_at=now() WHERE id=%s RETURNING *",
-                    (Jsonb(expected), new_revision, Jsonb(candidates), changed, changed, iid),
-                ).fetchone()
-            else:
-                result = cur.execute(
-                    "INSERT INTO agent.items(id,conversation_id,operation_id,expected,candidates) "
-                    "VALUES (%s,%s,%s,%s,%s) ON CONFLICT(conversation_id,operation_id) "
-                    "DO UPDATE SET operation_id=excluded.operation_id RETURNING *",
-                    (uuid5(UUID(str(cid)), op), cid, op, Jsonb(expected), Jsonb(candidates)),
-                ).fetchone()
-            return result
-
-    def select(self, cid, iid, revision, selection, confirmation=None):
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            row = cur.execute(
-                "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s "
-                "AND revision=%s AND NOT cancelled FOR UPDATE",
-                (iid, cid, revision),
-            ).fetchone()
-            if not row:
-                raise ValueError("事项已修改或取消")
-            if cur.execute(
-                "SELECT 1 FROM agent.checkouts WHERE item_id=%s AND paid_at IS NOT NULL",
-                (iid,),
-            ).fetchone() and not any(
-                all(
-                    old.get(k) == selection.get(k)
-                    for k in ("candidate_id", "job_id", "file_id", "expected")
-                )
-                for old in row["selections"]
-            ):
-                raise ValueError("PAID_PURCHASE_USE_SUPPORT")
-            selections = [
-                s
-                for s in row["selections"]
-                if s["candidate_id"] != selection["candidate_id"]
-                and not (s.get("expected") and s.get("expected") == selection.get("expected"))
-            ]
-            selections.append(selection)
-            confirmed = row["confirmed"]
-            if confirmation:
-                confirmed = confirmed or {"revision": revision, "candidates": {}}
-                confirmed["candidates"][selection["candidate_id"]] = confirmation["message_seq"]
-            cur.execute(
-                "UPDATE agent.items SET selections=%s,confirmed=%s,"
-                "waiting=true,updated_at=now() WHERE id=%s",
-                (Jsonb(selections), Jsonb(confirmed) if confirmed else None, iid),
-            )
-
-    def queue_finder(self, cid, iid, revision):
-        """同一版本已在找书时不另开任务。要求变化后的新版本会提高代次并重新排队。"""
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            row = cur.execute(
-                "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s FOR UPDATE",
-                (iid, cid),
-            ).fetchone()
-            if not row or row["revision"] != revision or row["cancelled"]:
-                raise ValueError("事项已修改或取消")
-            current = row["finder"] or {}
-            active = {"pending", "running", "resume", "checking", "waiting_file"}
-            if current.get("revision") == revision and current.get("phase") in active:
-                return row
-            finder = {
-                "thread_id": f"finder:{iid}",
-                "revision": revision,
-                "phase": "pending",
-                "epoch": int(current.get("epoch") or 0) + 1,
-            }
-            return cur.execute(
-                "UPDATE agent.items SET finder=%s,waiting=true,updated_at=now() "
-                "WHERE id=%s RETURNING *",
-                (Jsonb(finder), iid),
-            ).fetchone()
-
-    def claim_finder(self, iid, epoch, phases, new_phase):
-        return self.query(
-            "UPDATE agent.items SET finder=jsonb_set(finder,'{phase}',to_jsonb(%s::text)),"
-            "updated_at=now() WHERE id=%s AND COALESCE((finder->>'epoch')::int,0)=%s "
-            "AND finder->>'phase'=ANY(%s) RETURNING *",
-            (new_phase, iid, epoch, list(phases)),
-            one=True,
-        )
-
-    def resume_finder(self, iid, revision):
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            row = cur.execute(
-                "SELECT * FROM agent.items WHERE id=%s AND revision=%s AND NOT cancelled "
-                "FOR UPDATE",
-                (iid, revision),
-            ).fetchone()
-            finder = (row or {}).get("finder") or {}
-            if finder.get("phase") != "waiting_file" or finder.get("revision") != revision:
-                return None
-            finder = {
-                **finder,
-                "phase": "resume",
-                "epoch": int(finder.get("epoch") or 0) + 1,
-            }
-            return cur.execute(
-                "UPDATE agent.items SET finder=%s,updated_at=now() WHERE id=%s RETURNING *",
-                (Jsonb(finder), iid),
-            ).fetchone()
-
-    def complete_finder(self, iid, epoch, phase, waiting):
-        return self.query(
-            "UPDATE agent.items SET finder=jsonb_set(finder,'{phase}',to_jsonb(%s::text)),"
-            "waiting=%s,updated_at=now() WHERE id=%s AND NOT cancelled "
-            "AND COALESCE((finder->>'epoch')::int,0)=%s "
-            "AND finder->>'phase'=ANY(%s) RETURNING *",
-            (phase, waiting, iid, epoch, ["running", "checking"]),
-            one=True,
-        )
-
-    def due_finders(self):
-        return self.query(
-            "SELECT i.* FROM agent.items i JOIN agent.conversations c "
-            "ON c.id=i.conversation_id WHERE c.deleted_at IS NULL AND NOT c.paused "
-            "AND NOT i.cancelled AND i.finder->>'phase' "
-            "IN ('pending','resume','running','checking') AND c.channel=COALESCE(%s,c.channel) "
-            "ORDER BY i.updated_at LIMIT 50",
-            (self.channel,),
-        )
-
-    def cancel(self, cid, iid, revision):
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-            item = cur.execute(
-                "SELECT id FROM agent.items WHERE id=%s AND conversation_id=%s AND revision=%s "
-                "FOR UPDATE",
-                (iid, cid, revision),
-            ).fetchone()
-            if not item:
-                raise ValueError("ITEM_STALE")
-            if cur.execute(
-                "SELECT 1 FROM agent.checkouts WHERE item_id=%s AND paid_at IS NOT NULL",
-                (iid,),
-            ).fetchone():
-                raise ValueError("PAID_PURCHASE_USE_SUPPORT")
-            return cur.execute(
-                "UPDATE agent.items SET cancelled=true,waiting=false,revision=revision+1,"
-                "confirmed=NULL,updated_at=now() WHERE id=%s RETURNING id",
-                (iid,),
-            ).fetchone()
-
-    def finish(self, cid, seq, content, candidates, images=(), checkout_ids=()):
+    def finish(self, cid, seq, content, candidates, images=()):
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             row = cur.execute(
                 "SELECT * FROM agent.conversations WHERE id=%s FOR UPDATE", (cid,)
@@ -707,56 +538,11 @@ class AgentRepository:
                     ).fetchone()
                     if not item or not has_task_result(item, candidate):
                         return False
-            for checkout_id in checkout_ids:
-                checkout = cur.execute(
-                    "SELECT * FROM agent.checkouts WHERE id=%s AND conversation_id=%s FOR UPDATE",
-                    (checkout_id, cid),
-                ).fetchone()
-                if (
-                    not checkout
-                    or not checkout["paid_at"]
-                    or not checkout["ready_at"]
-                    or (
-                        row["channel"] != "console"
-                        and not checkout["delivered_at"]
-                        and not checkout["delivery_requested_seq"]
-                    )
-                    or (row["channel"], checkout["payment_kind"])
-                    not in {("console", "simulated"), ("xianyu", "xianyu")}
-                    or (
-                        checkout["delivered_at"]
-                        and checkout["resend_seq"] <= checkout["last_resend_seq"]
-                    )
-                ):
-                    return False
-                if row["channel"] == "xianyu":
-                    from ..channels.commerce import commerce_for
-
-                    if not commerce_for(self, row["channel"]).verified(checkout_id):
-                        return False
-                item = cur.execute(
-                    "SELECT * FROM agent.items WHERE id=%s FOR UPDATE", (checkout["item_id"],)
-                ).fetchone()
-                from .shopping import selection_key
-
-                if (
-                    item["cancelled"]
-                    or item["revision"] != checkout["revision"]
-                    or selection_key(item) != checkout["selection_key"]
-                ):
-                    return False
-                valid_files = cur.execute(
-                    "SELECT count(*) AS n FROM bookfinder.file_assets WHERE id=ANY(%s) "
-                    "AND review_status='ACCEPTED' AND storage_status='AVAILABLE'",
-                    ([UUID(fid) for fid in checkout["file_ids"]],),
-                ).fetchone()["n"]
-                if valid_files != len(checkout["file_ids"]):
-                    return False
             if content:
-                inserted = cur.execute(
+                cur.execute(
                     "INSERT INTO agent.outbox"
-                    "(id,conversation_id,input_seq,content,candidates,images,state,checkout_ids) "
-                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id",
+                    "(id,conversation_id,input_seq,content,candidates,images,state) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id",
                     (
                         uuid5(UUID(str(cid)), f"reply:{seq}"),
                         cid,
@@ -764,20 +550,9 @@ class AgentRepository:
                         content,
                         Jsonb(candidates),
                         Jsonb(list(images)),
-                        "sent" if row["channel"] in {"web", "console"} else "pending",
-                        list(checkout_ids),
+                        "sent",
                     ),
                 ).fetchone()
-                if checkout_ids and not inserted:
-                    return False
-                for checkout_id in checkout_ids if row["channel"] == "console" else ():
-                    cur.execute(
-                        "UPDATE agent.checkouts SET "
-                        "delivered_at=COALESCE(delivered_at,now()),last_error=NULL, "
-                        "last_resend_seq=GREATEST(last_resend_seq,LEAST(resend_seq,%s)) "
-                        "WHERE id=%s",
-                        (seq, checkout_id),
-                    )
             cur.execute(
                 "UPDATE agent.conversations SET processed_seq=%s,failure_count=0,"
                 "retry_at=NULL,last_error=NULL WHERE id=%s",
@@ -821,23 +596,6 @@ class AgentRepository:
                     (cid,),
                 )
             )
-        )
-
-    def displayed(self, cid, reference, before_seq):
-        return self.query(
-            "SELECT id FROM agent.outbox WHERE conversation_id=%s AND state='sent' "
-            "AND candidates @> %s AND input_seq<%s LIMIT 1",
-            (cid, Jsonb([reference]), before_seq),
-            one=True,
-        )
-
-    def latest_display(self, cid, before_seq):
-        """只使用最近一次真实候选展示，普通问候不会抹掉它，也不计入历史未展示候选。"""
-        return self.query(
-            "SELECT * FROM agent.outbox WHERE conversation_id=%s AND state='sent' "
-            "AND candidates<>'[]'::jsonb AND input_seq<%s ORDER BY input_seq DESC LIMIT 1",
-            (cid, before_seq),
-            one=True,
         )
 
     def try_lock(self, cid):

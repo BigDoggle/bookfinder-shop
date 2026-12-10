@@ -20,7 +20,7 @@ def memory_history(mode, ordinal, nonce, *, start_index=1):
     value = "REF-" + nonce.upper()
     messages = [
         HumanMessage(
-            content="下面是我们已经结束的旧书单备忘，不要重新搜索、准备文件或处理订单。"
+            content="下面是我们已经结束的旧书单备忘，不要重新搜索。"
             "资料编号是老师给的备注，不是 ISBN。以后可能请你从聊天记录里核对。",
             id=f"memory-intro-{start_index}",
         )

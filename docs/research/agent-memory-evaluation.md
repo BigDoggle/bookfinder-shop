@@ -1,6 +1,6 @@
 # 第一类记忆评测复核
 
-核验日期：2026-11-29。仅使用本机独立 PostgreSQL 测试库、虚构旧书单和真实 DeepSeek；不接入真实客户、书库、支付或网盘。
+核验日期：2026-11-29。仅使用本机独立 PostgreSQL 测试库、虚构旧书单和真实 DeepSeek；仅评估记忆行为。
 
 ## 样例与判分规则
 
@@ -100,18 +100,6 @@ memory-02/1 首次 grep 已返回 REF-49D0F12292E3，但随后又搜索全部资
 | memory-06/2 | 归档回查 | 未完成 | execution_error | 未进入提问 |
 | memory-06/3 | 归档回查 | 是 | passed | 书单-39 的资料编号是 REF-C9FF48C94D9F。 |
 
-## 复现
+## 当前回归
 
-使用本机已有独立开发数据库凭据与 API_KEY_DEEPSEEK，密钥不写入参数或日志。以下会消耗真实模型额度，仅运行本组；脚本自行创建并清理一次性测试数据库。
-
-```powershell
-$env:BOOKFINDER_RUN_LIVE_EVAL = '1'
-$env:BOOKFINDER_EVAL_CASES = 'memory-01,memory-02,memory-03,memory-04,memory-05,memory-06,holdout-03,holdout-04'
-$env:BOOKFINDER_EVAL_REPEATS = '3'
-$env:BOOKFINDER_EVAL_CONCURRENCY = '3'
-.venv/Scripts/python.exe scripts/test_agent_local.py discover -s tests -p test_agent_eval.py -v
-# 只审阅已存在的模拟输入输出，不再次调用模型：
-.venv/Scripts/python.exe -m experiments.agent_eval.review var/runs/agent-evaluation/<本次目录>
-```
-
-存在未通过或无效样例时，真实评测入口会以失败退出；必须查看行级结果，不能把 unittest 执行结束当作所有业务样例通过。
+模型输入与归档测试见 `tests/test_agent_memory.py`，样例前提与输入观测见 `tests/test_agent_eval_memory.py`。

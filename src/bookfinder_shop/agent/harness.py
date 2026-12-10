@@ -20,45 +20,16 @@ from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import HumanMessage, RemoveMessage, SystemMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
-from ..channels.commerce import commerce_for
 from .context import RunContext
 from .media import MediaStore
 from .memory import BudgetedSummary
-from .prompts import SYSTEM_PROMPT, WEB_SYSTEM_PROMPT
-from .replies import CustomerReply, WebReply
-from .shopping import checkout_views, payment_route
+from .prompts import WEB_SYSTEM_PROMPT
+from .replies import WebReply
 from .telemetry import error_details
-from .tools import WEB_TOOLS, make_tools, public_item, web_item
+from .tools import WEB_TOOLS, make_tools, web_item
 
 WEB_ALLOWED = WEB_TOOLS | {"CustomerReply", "ls", "glob", "grep", "read_file"}
 
-ALLOWED = frozenset(
-    {
-        "stop_finding",
-        "inspect_purchase",
-        "repair_purchase_link",
-        "resolve_service_issue",
-        "get_trade_context",
-        "choose_purchase",
-        "record_service_issue",
-        "resend_purchase",
-        "deliver_purchase",
-        "search_books",
-        "update_book_request",
-        "delegate_finding",
-        "prepare_book",
-        "get_download",
-        "inspect_book_pages",
-        "view_images",
-        "CustomerReply",
-        "ls",
-        "glob",
-        "grep",
-        "read_file",
-    }
-)
-
-# 替换通用编程助手的探索说明；参数校验和工具执行仍由上游负责。
 HISTORY_TOOL_DESCRIPTIONS = {
     "grep": (
         "在当前会话虚拟文件中搜索字面字符串，不支持正则。"
@@ -77,7 +48,7 @@ HISTORY_TOOL_DESCRIPTIONS = {
 }
 
 
-def model_tools(tools, allowed=ALLOWED):
+def model_tools(tools, allowed=WEB_ALLOWED):
     """按请求复制工具说明，避免修改跨会话共享的上游工具对象。"""
     return [
         tool.model_copy(update={"description": HISTORY_TOOL_DESCRIPTIONS[tool.name]})
@@ -95,7 +66,6 @@ class State(DeepAgentState):
 class DurableSummary(BudgetedSummary):
     """替换同名官方中间件；归档失败不得继续采用有损摘要。"""
 
-    web_chat = False
     patch_tool_calls = PatchToolCallsMiddleware()
 
     @property
@@ -111,44 +81,8 @@ class DurableSummary(BudgetedSummary):
         if patched:
             request = request.override(messages=patched["messages"][1:])
         items = await asyncio.to_thread(self.repository.items, ctx.cid)
-        views = []
-        for item in items[-20:]:
-            if self.web_chat:
-                views.append(web_item(item))
-                continue
-            view = public_item(item)
-            view["candidates"] = [
-                {"id": x["id"], "metadata": x["candidate"]["metadata"], "match": x["match"]}
-                for x in view["candidates"][:8]
-            ]
-            views.append(view)
+        views = [web_item(item) for item in items[-20:]]
         business = {"items": views, "latest_input_seq": ctx.seen_seq}
-        if not self.web_chat:
-            conversation = await asyncio.to_thread(self.repository.conversation, ctx.cid)
-            route = payment_route(conversation["channel"])
-            configured = getattr(self, "settings", None)
-            trade = await asyncio.to_thread(
-                commerce_for(self.repository, conversation["channel"]).context, ctx.cid
-            )
-            business.update(
-                {
-                    "channel": conversation["channel"],
-                    "route": route,
-                    "purchase": conversation.get("purchase_intent"),
-                    "trade": trade,
-                    "price": {
-                        "unit_cents": trade.get("unit_cents"),
-                        "pricing_enabled": trade.get("pricing_enabled", False),
-                        "orders": trade.get("quotes", []),
-                    },
-                    "payment_connected": trade["connected"],
-                    "simulated_payment": route == "owner_test"
-                    and bool(configured and configured.simulated_payment),
-                    "checkouts": (
-                        await asyncio.to_thread(checkout_views, self.repository, ctx.cid)
-                    )[-20:],
-                }
-            )
         context = json.dumps(business, ensure_ascii=False, default=str)
         if len(context) > 40000:
             raise RuntimeError("BUSINESS_CONTEXT_BUDGET_EXHAUSTED")
@@ -167,7 +101,7 @@ class DurableSummary(BudgetedSummary):
         # 工具筛选和临时图片必须先完成，预算计算才对应模型实际接收的输入。
         request = request.override(
             system_message=system,
-            tools=model_tools(request.tools, WEB_ALLOWED if self.web_chat else ALLOWED),
+            tools=model_tools(request.tools, WEB_ALLOWED),
         )
         request = await attach_viewed_images(
             request,
@@ -222,10 +156,7 @@ async def attach_viewed_images(request, media, telemetry, image_limit):
     )
     for message in request.messages[boundary:]:
         ids = message.additional_kwargs.get("media_ids", [])
-        if isinstance(message, ToolMessage) and message.name in {
-            "inspect_book_pages",
-            "view_images",
-        }:
+        if isinstance(message, ToolMessage) and message.name == "view_images":
             try:
                 ids = [x["id"] for x in json.loads(message.content).get("images", [])]
             except (ValueError, TypeError, KeyError):
@@ -260,7 +191,7 @@ async def attach_viewed_images(request, media, telemetry, image_limit):
 
 
 class ConversationMiddleware(AgentMiddleware):
-    def __init__(self, repository, telemetry, media=None, image_limit=6, *, allowed=ALLOWED):
+    def __init__(self, repository, telemetry, media=None, image_limit=6, *, allowed=WEB_ALLOWED):
         self.repository, self.telemetry, self.media = repository, telemetry, media
         self.image_limit = image_limit
         self.allowed = allowed
@@ -533,9 +464,6 @@ def build_harness(
     telemetry,
     checkpointer,
     model=None,
-    *,
-    delivery=None,
-    web_chat=False,
 ):
     if model is None:
         model = build_model(settings)
@@ -566,14 +494,13 @@ def build_harness(
     summary.telemetry = telemetry
     summary.repository = repository
     summary.settings = settings
-    summary.web_chat = web_chat
     summary.media = media
     summary.image_limit = min(6, max(1, settings.input_tokens // 2048))
     return create_deep_agent(
         model=model,
-        system_prompt=WEB_SYSTEM_PROMPT if web_chat else SYSTEM_PROMPT,
-        tools=make_tools(repository, books, telemetry, media, delivery=delivery, web_chat=web_chat),
-        response_format=ToolStrategy((WebReply if web_chat else CustomerReply).model_json_schema()),
+        system_prompt=WEB_SYSTEM_PROMPT,
+        tools=make_tools(repository, books, telemetry, media),
+        response_format=ToolStrategy((WebReply).model_json_schema()),
         backend=backend,
         checkpointer=checkpointer,
         context_schema=RunContext,
@@ -585,7 +512,7 @@ def build_harness(
                 telemetry,
                 media,
                 min(6, max(1, settings.input_tokens // 2048)),
-                allowed=WEB_ALLOWED if web_chat else ALLOWED,
+                allowed=WEB_ALLOWED,
             ),
         ],
     )

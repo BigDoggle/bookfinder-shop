@@ -114,6 +114,17 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_withdrawn_link_rejected_for_new_text_and_web_research(self):
+        from bookfinder_shop.agent.reply_policy import ReplyPolicyError
+        from bookfinder_shop.agent.service import AgentService
+
+        address = "https://cdn.LIBGEN.xyz/book/sample"
+        self.assertIsNone(web_url(address))
+        with self.assertRaisesRegex(ReplyPolicyError, "WITHDRAWN_SOURCE_LINK"):
+            AgentService.resolve_reply(
+                None, "unused", {"structured_response": {"text": f"[书目]({address})"}}
+            )
+
     def test_review_shortlist_preserves_explicit_constraints(self):
         original = BookMetadata(
             title="Restoring Balance",
@@ -148,7 +159,10 @@ class EvidenceTests(unittest.TestCase):
             self.assertEqual(score(**conflict), 0)
 
     def test_fuzzy_candidate_needs_its_own_review_and_current_user_reference(self):
-        data = self.book_result({"status": "found", "candidate_ids": ["book1"]}, {"zlibrary": "OK"})
+        data = self.book_result(
+            {"status": "found", "answer": "核对过下册。", "candidate_ids": ["book1"]},
+            {"zlibrary": "OK"},
+        )
         artifact = data["messages"][-1].artifact
         entry = artifact["entries"].pop()
         entry.update(
@@ -168,7 +182,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(entry["match"]["status"], "MISMATCH")
         data["structured_response"] = {
             "status": "need_input",
-            "question": "你要找的是哪位作者写的？",
+            "answer": "你要找的是哪位作者写的？",
         }
         facts, selected = worker_facts(data, "current", book_link_only=True)
         self.assertEqual((facts["status"], selected), ("need_input", []))
@@ -217,7 +231,7 @@ class EvidenceTests(unittest.TestCase):
             "structured_response": report,
         }
 
-    def test_book_success_keeps_the_selected_link_and_no_research_memo(self):
+    def test_book_success_preserves_worker_report_and_selected_source(self):
         data = self.book_result(
             {"status": "found", "answer": "## 检索说明\n旁证\n" * 60, "candidate_ids": ["book1"]},
             {"zlibrary": "OK", "annas": "EMPTY"},
@@ -225,11 +239,14 @@ class EvidenceTests(unittest.TestCase):
         facts, selected = worker_facts(data, "current", book_link_only=True)
         self.assertEqual(
             (facts["answer"], facts["sources"], [s["id"] for s in selected]),
-            ("找到《示例》第4版下册了。", [], ["book1"]),
+            (data["structured_response"]["answer"], [], ["book1"]),
         )
         for match, provider in [("UNKNOWN", "zlibrary"), ("MATCH", "other")]:
             data = self.book_result(
-                {"status": "found", "candidate_ids": ["book1"]}, {}, match, provider
+                {"status": "found", "answer": "核对过下册。", "candidate_ids": ["book1"]},
+                {},
+                match,
+                provider,
             )
             with self.assertRaises(ValueError):
                 worker_facts(data, "current", book_link_only=True)
@@ -245,10 +262,11 @@ class EvidenceTests(unittest.TestCase):
             worker_facts(data, "current", book_link_only=True)
         self.assertEqual(worker_facts(data, "current")[0]["answer"], report["answer"])
 
-    def test_miss_and_incomplete_search_get_different_replies(self):
+    def test_miss_and_incomplete_search_preserve_text_and_report_channel_facts(self):
         for channels, status in [
             ({"zlibrary": "EMPTY", "annas": "EMPTY"}, "not_found"),
-            ({"zlibrary": "OK", "annas": "FAILED"}, "unavailable"),
+            ({"zlibrary": "OK", "libgen_mcp": "FAILED"}, "unavailable"),
+            ({"libgen_mcp": "EMPTY"}, "not_found"),
             ({}, "unavailable"),
         ]:
             data = self.book_result(
@@ -258,22 +276,29 @@ class EvidenceTests(unittest.TestCase):
             facts, _ = worker_facts(data, "current", book_link_only=True)
             self.assertEqual(facts["status"], status)
             self.assertTrue(facts["answer"])
-            self.assertNotIn("内部检索记录", facts["answer"])
+            self.assertEqual(facts["answer"], data["structured_response"]["answer"])
             self.assertEqual(facts["sources"], [])
-        data = self.book_result({"status": "not_found"}, {"zlibrary": "OK", "annas": "EMPTY"})
+        data = self.book_result(
+            {"status": "not_found", "answer": "只看到了其他分册。"},
+            {"zlibrary": "OK", "annas": "EMPTY"},
+        )
         data["messages"][-1].artifact.update(entries=[], other_versions_seen_in=["volumes"])
-        self.assertIn("分册", worker_facts(data, "current", book_link_only=True)[0]["answer"])
+        self.assertEqual(
+            worker_facts(data, "current", book_link_only=True)[0]["other_versions_seen_in"],
+            ["volumes"],
+        )
 
-    def test_duplicate_reply_mode_is_accepted_only_when_unambiguous(self):
+    def test_router_owns_visible_text_and_references_have_no_delivery_mode(self):
         ref = {"item_id": str(uuid4()), "revision": 1}
-        for item in [ref, {**ref, "mode": "quote"}]:
-            reply = WebReply.model_validate({"mode": "quote", "task_results": [item]})
-            self.assertEqual(reply.task_results[0].mode, "quote")
+        self.assertEqual(
+            WebReply.model_validate({"text": "要哪一版？", "task_results": [ref]}).text,
+            "要哪一版？",
+        )
         for wrong in [
-            {"mode": "quote", "task_results": [{**ref, "mode": "summarize"}], "text": "已找到"},
-            {"mode": "quote", "task_results": [], "text": "已找到"},
-            {"mode": "quote", "task_results": [{"revision": 1}]},
-            {"mode": "quote", "task_results": [ref], "other": "不可忽略"},
+            {"task_results": [ref]},
+            {"send": False, "task_results": [ref]},
+            {"text": "已找到", "task_results": [{**ref, "mode": "quote"}]},
+            {"text": "已找到", "mode": "summarize"},
         ]:
             with self.assertRaises(ValueError):
                 WebReply.model_validate(wrong)

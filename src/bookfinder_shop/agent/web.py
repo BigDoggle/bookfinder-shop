@@ -8,7 +8,6 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from importlib.resources import files
 from pathlib import Path
-from types import SimpleNamespace
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
@@ -20,10 +19,9 @@ from psycopg_pool import AsyncConnectionPool, ConnectionPool
 from pydantic import BaseModel, Field, model_validator
 
 from ..books.links import public_https_url
-from ..books.repository import BookRepository
+from ..books.sources import search_service
 from ..books.storage import FileStore
 from ..books.tools import BookTools
-from ..cli import search_service
 from .alerts import FeishuAlerter
 from .auth import load_visitor_secret, session_visitor, set_session, visitor_cookie_name
 from .harness import build_harness
@@ -134,7 +132,7 @@ def task_cards(rows, messages, replies, *, paused):
 
 
 def web_reply(row):
-    view = {key: row[key] for key in ("input_seq", "content", "images")}
+    view = {key: row[key] for key in ("input_seq", "content", "images", "created_at")}
     if any(not reference.endswith(":" + TASK_RESULT_REF) for reference in row["candidates"]):
         _, separator, tail = row["content"].rpartition("\n\n")
         links = tail.splitlines()
@@ -155,7 +153,7 @@ async def open_databases(config):
         async with AsyncSqliteSaver.from_conn_string(str(checkpoint_path)) as saver:
             await saver.setup()
             await saver.conn.execute("PRAGMA busy_timeout=10000")
-            yield repo, saver, None
+            yield repo, saver
         return
 
     # 每个 Router 和 Worker 可持有一个连接级锁，业务短事务使用其余连接。
@@ -189,7 +187,7 @@ async def open_databases(config):
         await checkpoints.wait(10)
         saver = AsyncPostgresSaver(checkpoints)
         await saver.setup()
-        yield repo, saver, BookRepository(pool)
+        yield repo, saver
 
 
 def create_app(
@@ -215,20 +213,17 @@ def create_app(
 
             for name in ("httpx", "httpcore", "openai", "psycopg.pool"):
                 logging.getLogger(name).setLevel(logging.CRITICAL)
-            async with open_databases(config) as (repo, saver, book_repo):
-                args = SimpleNamespace(
-                    zlibrary_login_file=Path(os.environ["ZLIBRARY_LOGIN_FILE"])
-                    if os.getenv("ZLIBRARY_LOGIN_FILE")
-                    else None,
-                    mcp_executable=None,
-                    work_directory=config.storage_root / "mcp-search",
-                )
+            async with open_databases(config) as (repo, saver):
+                login_file = os.getenv("ZLIBRARY_LOGIN_FILE")
                 try:
-                    search = search_service(args, web_libraries=True)
+                    search = search_service(
+                        login_file=Path(login_file) if login_file else None,
+                        work_directory=config.storage_root / "mcp-search",
+                    )
                 except ValueError:
-                    # 仅未配置任何来源时使用文件库；损坏的账号配置必须显式报错。
+                    # 未配置书源时仍允许通用任务运行；损坏的账号配置必须显式报错。
                     configured = bool(
-                        args.zlibrary_login_file
+                        login_file
                         or os.getenv("ZLIBRARY_ORIGIN")
                         or os.getenv("LIBGEN_MCP_EXECUTABLE")
                     )
@@ -236,7 +231,7 @@ def create_app(
                         raise
                     search = None
                 storage = FileStore(config.storage_root)
-                books = books_override or BookTools(search, book_repo, storage)
+                books = books_override or BookTools(search)
                 app.state.visitor_secret = await asyncio.to_thread(load_visitor_secret, storage)
                 graph = graph_factory(
                     config,
@@ -244,15 +239,12 @@ def create_app(
                     books,
                     telemetry,
                     saver,
-                    **({"web_chat": True} if graph_factory is build_harness else {}),
                 )
                 service = AgentService(
                     graph,
                     repo,
-                    books,
                     telemetry,
                     config,
-                    web_chat=True,
                     worker_graph=worker_factory(config, repo, books, telemetry, saver),
                 )
                 app.state.settings, app.state.repo = config, repo
@@ -437,7 +429,8 @@ def create_app(
                 "has_error": bool(conversation["last_error"]),
             },
             "messages": [
-                {key: msg[key] for key in ("seq", "content", "media_ids")} for msg in messages
+                {key: msg[key] for key in ("seq", "content", "media_ids", "created_at")}
+                for msg in messages
             ],
             "replies": [web_reply(reply) for reply in replies],
             "tasks": tasks,

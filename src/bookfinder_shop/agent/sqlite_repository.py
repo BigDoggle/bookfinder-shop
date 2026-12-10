@@ -30,8 +30,6 @@ JSON_FIELDS = frozenset(
         "finder",
         "expected",
         "candidates",
-        "selections",
-        "confirmed",
         "binding",
         "images",
         "steps",
@@ -143,7 +141,8 @@ class SQLiteWebRepository(AgentRepository):
 
     def receive(self, cid, external_id, content, kind="user", media_ids=()):
         cid = str(cid)
-        media_ids = list(dict.fromkeys(str(UUID(str(value))) for value in media_ids))
+        # 附件按用户选择的顺序保存，重复选图只复用文件，不合并展示位置。
+        media_ids = [str(UUID(str(value))) for value in media_ids]
         with self.connection(write=True) as conn:
             if not self._active(conn, cid):
                 raise LookupError("会话不存在")
@@ -155,7 +154,7 @@ class SQLiteWebRepository(AgentRepository):
                     "AND id IN (SELECT value FROM json_each(?))",
                     (cid, json_text(media_ids)),
                 ).fetchone()["n"]
-                != len(media_ids)
+                != len(set(media_ids))
             ):
                 raise ValueError("图片不属于当前会话")
             row = conn.execute(
@@ -363,9 +362,7 @@ class SQLiteWebRepository(AgentRepository):
                 (cid, f"lookup:{iid}:{revision}", json_text(event)),
             ).fetchone()
 
-    def finish(self, cid, seq, content, candidates, images=(), checkout_ids=()):
-        if checkout_ids:
-            raise ValueError("网页入口不支持结算")
+    def finish(self, cid, seq, content, candidates, images=()):
         cid = str(cid)
         with self.connection(write=True) as conn:
             if (

@@ -1,24 +1,17 @@
-# 只解密当前 Windows 用户的本地开发数据库，不读取正式数据库凭据。
+# 与生产一致，默认把会话和检查点保存在本地 SQLite。
 param([int]$Port = 8765)
 $ErrorActionPreference = 'Stop'
-$projectRoot = Split-Path -Parent $PSScriptRoot
-$configPath = Join-Path $projectRoot '.local/agent-database.dpapi'
-if (-not (Test-Path -LiteralPath $configPath)) { throw '请先按开发说明配置本地数据库' }
-$secureConfig = Get-Content -LiteralPath $configPath -Raw | ConvertTo-SecureString
-$buffer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureConfig)
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $env:API_KEY_DEEPSEEK) { throw '当前进程缺少 API_KEY_DEEPSEEK' }
+Push-Location $root
 try {
-    $localConfig = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($buffer) | ConvertFrom-Json
-    $env:BOOKFINDER_DATABASE_URL = $localConfig.dsn
-} finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($buffer) }
-if (-not $env:API_KEY_DEEPSEEK) { throw '当前进程缺少 API_KEY_DEEPSEEK，请设置后重新启动' }
-$env:ZLIBRARY_LOGIN_FILE = Join-Path $projectRoot '.local/zlibrary-login.dpapi'
-$env:LIBGEN_MCP_EXECUTABLE = Join-Path $projectRoot 'var/tools/libgen-mcp/libgen-mcp.exe'
-# WSL 的后台数据库服务本身不保证发行版持续驻留；保持一个前台进程到控制台退出。
-$wslKeeper = Start-Process -FilePath 'wsl.exe' -ArgumentList @('-d','Ubuntu-20.04','-u','root','--','tail','-f','/dev/null') -WindowStyle Hidden -PassThru
-& wsl.exe -d Ubuntu-20.04 -u root -- pg_ctlcluster 12 bookfinder start 2>$null
-Push-Location $projectRoot
-try { & '.\.venv\Scripts\python.exe' -m bookfinder_shop.agent.web --port $Port }
-finally {
-    Pop-Location
-    if (-not $wslKeeper.HasExited) { Stop-Process -Id $wslKeeper.Id }
-}
+    if (-not $env:BOOKFINDER_SQLITE_PATH) { $env:BOOKFINDER_SQLITE_PATH = Join-Path $root 'var/bookfinder/web.sqlite3' }
+    if (-not $env:ZLIBRARY_LOGIN_FILE -and (Test-Path '.local/zlibrary-login.dpapi')) {
+        $env:ZLIBRARY_LOGIN_FILE = Join-Path $root '.local/zlibrary-login.dpapi'
+    }
+    if (-not $env:LIBGEN_MCP_EXECUTABLE -and (Test-Path 'var/tools/libgen-mcp/libgen-mcp.exe')) {
+        $env:LIBGEN_MCP_EXECUTABLE = Join-Path $root 'var/tools/libgen-mcp/libgen-mcp.exe'
+    }
+    & '.venv/Scripts/python.exe' -m bookfinder_shop.agent.web --port $Port
+    exit $LASTEXITCODE
+} finally { Pop-Location }
