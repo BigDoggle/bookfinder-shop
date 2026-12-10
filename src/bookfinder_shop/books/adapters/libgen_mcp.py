@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import sys
 from datetime import timedelta
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from ..links import indexed_book_links
+from ..links import ANNAS_CATALOG, anna_link, indexed_book_links
 from ..models import (
     BookfinderError,
     Candidate,
@@ -109,8 +110,11 @@ class StdioMCPCaller:
 class LibgenMCPAdapter:
     name = "libgen_mcp"
 
-    def __init__(self, caller: MCPCaller):
+    def __init__(self, caller: MCPCaller, *, annas_only=False):
         self.caller = caller
+        self.annas_only = annas_only
+        if annas_only:
+            self.name = "annas"
 
     async def search(self, query: SearchQuery) -> tuple[Candidate, ...]:
         payload = await self.caller.call(
@@ -135,15 +139,31 @@ class LibgenMCPAdapter:
             )
         try:
             candidates = []
+            if self.annas_only:
+                # MCP 把安娜的独立命中追加在主目录后。先按真实来源选取，再应用条数限制。
+                rows = [
+                    row for row in rows if isinstance(row, dict) and row.get("origin") == "annas"
+                ]
             for row in rows[: query.limit]:
                 if not isinstance(row, dict) or not row.get("md5"):
                     raise ValueError("缺少文件指纹")
                 metadata = catalog_metadata(row)
                 md5 = str(row["md5"]).lower()
+                links = indexed_book_links(row.get("downloads"), md5)
+                if self.annas_only:
+                    if not re.fullmatch(r"[a-f0-9]{32}", md5):
+                        raise ValueError("安娜记录缺少有效指纹")
+                    # 安娜命中自带原生 MD5，有的 MCP 版本省略该记录的永久链接。
+                    links = (
+                        next(
+                            (url for url in links if anna_link(url, md5)),
+                            f"{ANNAS_CATALOG}/md5/{md5}",
+                        ),
+                    )
                 candidates.append(
                     Candidate(
                         metadata=metadata,
-                        public_links=indexed_book_links(row.get("downloads"), md5),
+                        public_links=links,
                         source=SourceRef(
                             provider=str(row.get("origin") or "libgen"),
                             adapter="libgen_mcp",

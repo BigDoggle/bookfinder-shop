@@ -12,11 +12,12 @@ from langchain.tools import ToolRuntime, tool
 from pydantic import Field, StringConstraints, ValidationError
 
 from ..books.bdpan import DeliveryError
-from ..books.links import public_https_url
+from ..books.links import library_link
 from ..books.matching import match_book, normalized
 from ..books.models import BookfinderError, BookMetadata, Candidate, MatchStatus, SearchQuery
 from .context import RunContext
 from .media import MediaError
+from .repository import BOOK_LOOKUP, GENERAL_TASK, WEB_TASK_KINDS
 from .status import selection_status
 from .telemetry import compact_exception, error_details
 
@@ -67,22 +68,50 @@ def lookup_instruction(item):
     return "请按旧任务线索找书。" + "；".join(lines)
 
 
-def web_item(item):
-    """模型只看书目信息与来源是否可用，网址由发送层从原始候选取出。"""
+def book_label(metadata):
+    title = f"《{metadata['title']}》" if metadata.get("title") else "这本书"
+    edition = metadata.get("edition") or ""
+    if edition.isdecimal():
+        edition = f"第{edition}版"
+    return title + edition + "、".join(metadata.get("volumes", []))
+
+
+def found_books_line(labels):
+    return "找到" + "、".join(dict.fromkeys(labels)) + "了。"
+
+
+def web_item(item, *, include_answer=False):
+    """日常路由只看任务概览；主动查详情时才带完整答案和来源。"""
     task = item.get("finder") or {}
     status = instruction = None
-    if task.get("kind") == "book_lookup":
+    kind = task.get("kind")
+    if kind in WEB_TASK_KINDS:
         status = "cancelled" if item["cancelled"] else task.get("status", task["phase"])
         instruction = lookup_instruction(item)
-    return {
+    view = {
         "id": str(item["id"]),
+        "kind": kind,
         "title": task.get("title"),
         "instruction": instruction,
+        "book_link_only": task.get("book_link_only", kind == BOOK_LOOKUP),
         "revision": item["revision"],
         "status": status,
         "question": task.get("question") if status == "need_input" else None,
         "candidates": web_candidates(item["candidates"]),
     }
+    if view["book_link_only"] and not include_answer:
+        # Worker 已用完整元数据核对。日常对话只需区分书名、版次和分册，详情可按需回读。
+        for candidate in view["candidates"]:
+            candidate["metadata"] = {
+                k: v
+                for k, v in candidate["metadata"].items()
+                if k in {"title", "edition", "volumes"}
+            }
+    if include_answer and task.get("answer"):
+        view["answer"] = task["answer"]
+    if include_answer and task.get("sources"):
+        view["sources"] = task["sources"]
+    return view
 
 
 def web_candidates(entries):
@@ -92,9 +121,7 @@ def web_candidates(entries):
             "id": entry["id"],
             "metadata": entry["candidate"]["metadata"],
             "match": entry["match"],
-            "source_available": any(
-                public_https_url(url) for url in entry["candidate"].get("public_links", ())
-            ),
+            "source_available": bool(library_link(entry["candidate"])),
         }
         for entry in eligible[:8]
     ]
@@ -104,8 +131,21 @@ _STOP_CODES = frozenset(
     {"AUTH_REQUIRED", "VERIFICATION_REQUIRED", "DOWNLOAD_QUOTA", "BUDGET_EXHAUSTED"}
 )
 WEB_TOOLS = frozenset(
-    {"submit_book_lookup", "cancel_book_lookup", "get_book_lookup", "view_images"}
+    {
+        "submit_task",
+        "cancel_task",
+        "get_task",
+        "view_images",
+    }
 )
+TaskInstruction = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2400)
+]
+TaskTitle = Annotated[
+    str | None, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)
+]
+TaskImages = Annotated[list[UUID] | None, Field(max_length=4)]
+TaskMessage = Annotated[int | None, Field(ge=1)]
 
 
 def tool_failure(code, exc, retryable):
@@ -240,6 +280,11 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
             value = tool_failure(
                 "TOOL_UNAVAILABLE", RuntimeError("工具暂时不可用，请停止此路线"), False
             )
+        logged = value
+        if name in WEB_TOOLS and isinstance(value, dict) and "item" in value:
+            # 网页任务可包含用户原文和 Worker 成品，日志只需要任务标识及进度。
+            item = value["item"]
+            logged = {"item": {key: item[key] for key in ("id", "kind", "revision", "status")}}
         telemetry.emit(
             "tool.completed",
             conversation_id=ctx.cid,
@@ -247,7 +292,7 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
             tool=name,
             call_id=runtime.tool_call_id,
             elapsed_ms=round((time.monotonic() - started) * 1000),
-            result=value,
+            result=logged,
         )
         return value
 
@@ -558,32 +603,30 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
 
         return await invoke(runtime, "view_images", execute)
 
-    @tool
-    async def submit_book_lookup(
-        runtime: ToolRuntime[RunContext],
-        instruction: Annotated[
-            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1200)
-        ],
-        image_ids: Annotated[list[UUID] | None, Field(max_length=4)] = None,
-        item_id: UUID | None = None,
-        revision: int | None = None,
-        title: Annotated[
-            str | None, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)
-        ] = None,
-        message_seq: Annotated[int | None, Field(ge=1)] = None,
-    ) -> dict:
-        """用自然语言分派一项找书任务。更新同一项须传 item_id、revision 和完整任务说明。
-
-        instruction 可引用或概括用户的描述，保留书目线索、偏好和未确定的信息。
-        新任务用 title 给任务卡取简短名称，更新时可以保留或改名。
-        message_seq 可指定关联的用户消息序号。
-        用户发封面时填相关 image_ids，更新时省略则保留原图，传空列表则移除原图。
-        查找中无需反复查询，后台会把结果送到本对话。明确请求重试不可用任务时传当前编号及版本。
-        """
-
+    async def submit_web_task(
+        runtime,
+        name,
+        kind,
+        instruction,
+        image_ids,
+        item_id,
+        revision,
+        title,
+        message_seq,
+        message_seqs=None,
+        book_link_only=None,
+    ):
         async def execute(ctx):
             if (item_id is None) != (revision is None):
                 raise ValueError("更新必须提供任务编号与版本")
+            selected = message_seqs
+            if book_link_only and item_id is None and selected is None and message_seq is None:
+                # 单条用户输入触发的找书可直接绑定原话；混合批次由 Router 明确挑选。
+                batch = await asyncio.to_thread(
+                    repository.uncommitted_inputs, ctx.cid, ctx.seen_seq
+                )
+                if len(batch) == 1 and batch[0]["kind"] == "user":
+                    selected = [batch[0]["seq"]]
             item = await asyncio.to_thread(
                 repository.change_lookup,
                 ctx.cid,
@@ -594,16 +637,81 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
                 revision=revision,
                 title=" ".join(title.split()) if title else None,
                 message_seq=message_seq,
+                message_seqs=selected,
+                kind=kind,
+                book_link_only=book_link_only,
             )
             return {"item": web_item(item)}
 
-        return await invoke(runtime, "submit_book_lookup", execute)
+        return await invoke(runtime, name, execute)
 
     @tool
-    async def cancel_book_lookup(
-        item_id: UUID, revision: int, runtime: ToolRuntime[RunContext]
+    async def submit_book_lookup(
+        runtime: ToolRuntime[RunContext],
+        instruction: TaskInstruction,
+        image_ids: TaskImages = None,
+        item_id: UUID | None = None,
+        revision: int | None = None,
+        title: TaskTitle = None,
+        message_seq: TaskMessage = None,
     ) -> dict:
-        """取消用户明确不再需要的找书任务。多项任务之间有歧义时先向用户确认。"""
+        """分派找书、核对书目或版次的任务。说明保留用户原有线索和不确定项。
+
+        title 是简短任务名，message_seq 关联用户消息，image_ids 引用相关封面。
+        更新同一项时传 item_id、revision 和完整说明。省略图片保留原图，传空列表移除。
+        """
+        return await submit_web_task(
+            runtime,
+            "submit_book_lookup",
+            BOOK_LOOKUP,
+            instruction,
+            image_ids,
+            item_id,
+            revision,
+            title,
+            message_seq,
+        )
+
+    @tool
+    async def submit_task(
+        runtime: ToolRuntime[RunContext],
+        instruction: TaskInstruction,
+        image_ids: TaskImages = None,
+        item_id: UUID | None = None,
+        revision: int | None = None,
+        title: TaskTitle = None,
+        message_seqs: Annotated[list[int] | None, Field(max_length=8)] = None,
+        book_link_only: bool | None = None,
+    ) -> dict:
+        """将一个独立目标交给后台 Worker。只取图书来源链接时设 book_link_only=true。
+        instruction 是完整自然语言委托。只传需要的用户消息序号 message_seqs 和图片 image_ids。
+        同一目标的补充传原 item_id、revision，省略材料和书源限制表示沿用。
+        交付内容改为撰写或分析时可将 book_link_only 改为 false。
+        后台会主动回报。等待期间不用轮询或代写成品。
+        """
+        result = await submit_web_task(
+            runtime,
+            "submit_task",
+            GENERAL_TASK,
+            instruction,
+            image_ids,
+            item_id,
+            revision,
+            title,
+            None,
+            message_seqs,
+            book_link_only,
+        )
+        if result.get("item", {}).get("status") in {"pending", "running"}:
+            result["next_action"] = (
+                "任务已安排，Worker 会自动回报。若本轮只有这项安排，"
+                "用 CustomerReply(send=false) 结束。等 Worker 回报 need_input 后再追问。"
+            )
+        return result
+
+    @tool
+    async def cancel_task(item_id: UUID, revision: int, runtime: ToolRuntime[RunContext]) -> dict:
+        """取消用户明确不再需要的任务。多项任务之间有歧义时先向用户确认。"""
 
         async def execute(ctx):
             item = await asyncio.to_thread(
@@ -611,17 +719,17 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
             )
             return {"item": web_item(item)}
 
-        return await invoke(runtime, "cancel_book_lookup", execute)
+        return await invoke(runtime, "cancel_task", execute)
 
     @tool
-    async def get_book_lookup(item_id: UUID, runtime: ToolRuntime[RunContext]) -> dict:
-        """用户询问指定书的进展时查询该任务。等待结果时无需主动轮询。"""
+    async def get_task(item_id: UUID, runtime: ToolRuntime[RunContext]) -> dict:
+        """查询指定任务的进展或已完成的结果。等待后台回传时无需主动轮询。"""
 
         async def execute(ctx):
             item = await asyncio.to_thread(repository.item, ctx.cid, item_id)
-            return {"item": web_item(item)}
+            return {"item": web_item(item, include_answer=True)}
 
-        return await invoke(runtime, "get_book_lookup", execute)
+        return await invoke(runtime, "get_task", execute)
 
     @tool
     async def delegate_finding(
@@ -874,7 +982,16 @@ def make_tools(repository, books, telemetry, media=None, *, delivery=None, web_c
         return await invoke(runtime, "resolve_service_issue", execute)
 
     if web_chat:
-        return [submit_book_lookup, cancel_book_lookup, get_book_lookup, view_images]
+        return [
+            submit_book_lookup,
+            submit_task,
+            cancel_task,
+            get_task,
+            view_images,
+            # 保留旧检查点中已经发出、尚未执行的工具调用。
+            cancel_task.model_copy(update={"name": "cancel_book_lookup"}),
+            get_task.model_copy(update={"name": "get_book_lookup"}),
+        ]
 
     return [
         stop_finding,

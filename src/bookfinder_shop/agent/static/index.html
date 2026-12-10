@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/static/fonts/noto-sans-sc.css">
   <link rel="stylesheet" href="/static/style.css">
   <script defer src="/static/mascot.js"></script>
+  <script defer src="/static/markdown-it.min.js"></script>
+  <script defer src="/static/message-markdown.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
 <body>
@@ -91,12 +93,10 @@
         </div>
         <div class="task-board">
           <p id="no-tasks" class="task-empty">暂无任务</p>
-          <section id="active-group" class="task-group" aria-labelledby="active-heading" hidden>
-            <h2 id="active-heading" class="task-group-title">运行中</h2>
+          <section id="active-group" class="task-group" aria-label="运行中的任务" hidden>
             <div id="active-tasks" class="task-list" aria-label="运行中的任务"></div>
           </section>
-          <section id="ended-group" class="task-group" aria-labelledby="ended-heading" hidden>
-            <h2 id="ended-heading" class="task-group-title">已结束</h2>
+          <section id="ended-group" class="task-group" aria-label="已结束的任务" hidden>
             <div id="completed-list" class="task-list" aria-label="已结束的任务"></div>
           </section>
         </div>

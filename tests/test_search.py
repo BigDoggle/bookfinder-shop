@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from bookfinder_shop.books.adapters.libgen_mcp import LibgenMCPAdapter
 from bookfinder_shop.books.adapters.metadata import catalog_metadata
 from bookfinder_shop.books.adapters.zlibrary import ZLibraryAdapter, ZLibraryCredentials
+from bookfinder_shop.books.links import ANNAS_CATALOG, library_link
 from bookfinder_shop.books.matching import match_book
 from bookfinder_shop.books.models import (
     BookfinderError,
@@ -173,10 +174,79 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_web_accepts_only_native_anna_records_before_applying_limit(self):
+        caller = AsyncMock()
+        digest = "a" * 32
+        url = f"https://annas-archive.pk/md5/{digest}"
+        record = {"title": "教材", "md5": digest, "extension": "pdf"}
+        # 综合索引的首条结果可能带安娜镜像，但它本身来自其他渠道。
+        rows = [
+            {"origin": "libgen", **record, "downloads": [{"url": url}]},
+            {"origin": "annas", **record},
+        ]
+        caller.call.return_value = {"results": rows}
+        adapter = LibgenMCPAdapter(caller, annas_only=True)
+        query = SearchQuery(title="教材", limit=1)
+        [native] = await adapter.search(query)
+        self.assertEqual(native.source.provider, "annas")
+        self.assertEqual(library_link(native.model_dump()), f"{ANNAS_CATALOG}/md5/{digest}")
+        rows[1]["downloads"] = [{"url": url}]
+        [mirror] = await adapter.search(query)
+        self.assertEqual(library_link(mirror.model_dump()), url)
+        del rows[1:]
+        self.assertEqual(await adapter.search(query), ())
+
+    def test_book_links_are_bound_to_origin_and_anna_record_id(self):
+        digest = "b" * 32
+        native = {"adapter": "libgen_mcp", "provider": "annas", "record_id": digest}
+        path = "/md5/" + digest
+        for addr in [
+            "https://annas-archive.gl.example" + path,
+            "https://annas-archive.gl/md5/" + "a" * 32,
+            "https://annas-archive.gl" + path + "?token=x",
+            "https://u:p@annas-archive.gl" + path,
+        ]:
+            self.assertIsNone(library_link({"source": native, "public_links": [addr]}))
+        self.assertIsNone(
+            library_link(
+                {"source": {**native, "provider": "libgen"}, "public_links": [ANNAS_CATALOG + path]}
+            )
+        )
+
     def credentials(self):
         return ZLibraryCredentials(
             "https://library.example", "dummy@example.invalid", "dummy-secret"
         )
+
+    async def test_volume_search_falls_back_in_the_same_session_but_does_not_retry_errors(self):
+        from urllib.parse import parse_qs
+
+        for first, expected in [
+            ({"success": 1, "books": []}, ["化工原理 下册", "化工原理"]),
+            ({"success": 0}, ["化工原理 下册"]),
+        ]:
+            terms, logins = [], []
+
+            def respond(request, logins=logins, terms=terms, first=first):
+                if request.url.path.endswith("/login"):
+                    logins.append(1)
+                    return httpx.Response(
+                        200, json={"success": 1, "user": {"id": 1, "remix_userkey": "fixture"}}
+                    )
+                terms.append(parse_qs(request.content.decode())["message"][0])
+                return httpx.Response(200, json=first)
+
+            adapter = ZLibraryAdapter(
+                self.credentials(),
+                client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+            )
+            query = SearchQuery(title="化工原理", volumes=("下册",))
+            if first["success"]:
+                self.assertEqual(await adapter.search(query), ())
+            else:
+                with self.assertRaises(BookfinderError):
+                    await adapter.search(query)
+            self.assertEqual((terms, len(logins)), (expected, 1))
 
     async def test_zlibrary_does_not_follow_login_redirect_with_credentials(self):
         requests = []

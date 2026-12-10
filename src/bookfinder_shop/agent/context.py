@@ -16,6 +16,8 @@ class RunContext:
     actor: str = "main"
     finding_item_id: str | None = None
     finding_revision: int | None = None
+    source_seqs: tuple[int, ...] = ()
+    book_link_only: bool = False
     model_calls: int = 0
     tool_calls: int = 0
     total_tokens: int = 0

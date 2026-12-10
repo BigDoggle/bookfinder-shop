@@ -1,5 +1,6 @@
 """内部回复协议只选择真实候选和图片；买家只看文字与图片。"""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -40,4 +41,52 @@ class CustomerReply(BaseModel):
             raise ValueError("回复不能为空")
         if not self.send and (self.text or self.presentations):
             raise ValueError("不发送时文字和图片必须为空")
+        return self
+
+
+class TaskResultReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    item_id: UUID
+    revision: int = Field(ge=1)
+
+    mode: Literal["quote", "summarize"] = Field(
+        default="quote", description="附上原稿或使用 Router 自己的整合正文"
+    )
+
+
+class WebReply(CustomerReply):
+    """由 Router 决定发言、采用原稿、综合或者静默。"""
+
+    model_config = ConfigDict(title="CustomerReply")
+    text: str = Field(default="", max_length=8000)
+    task_results: list[TaskResultReference] = Field(
+        default_factory=list, max_length=5, description="本次采用的任务和版本"
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_shared_mode(cls, data):
+        # 模型偶尔在外层重复填写所有引用共有的 mode。只归一化等价写法，任务和版本仍逐条核验。
+        if isinstance(data, dict) and (mode := data.get("mode")) in ("quote", "summarize"):
+            refs = data.get("task_results")
+            if (
+                isinstance(refs, list)
+                and refs
+                and all(isinstance(ref, dict) and ref.get("mode", mode) == mode for ref in refs)
+            ):
+                return {
+                    **{key: value for key, value in data.items() if key != "mode"},
+                    "task_results": [{**ref, "mode": mode} for ref in refs],
+                }
+        return data
+
+    @model_validator(mode="after")
+    def meaningful_text(self):
+        if not self.task_results:
+            return super().meaningful_text()
+        if not self.send:
+            raise ValueError("不发送时不能引用任务结果")
+        self.text = self.text.strip()
+        if not self.text and any(ref.mode == "summarize" for ref in self.task_results):
+            raise ValueError("整合任务时请提供正文")
         return self

@@ -14,6 +14,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from psycopg import connect, sql
 from psycopg.rows import dict_row
 
+from bookfinder_shop.agent.repository import WEB_TASK_KINDS
 from bookfinder_shop.agent.sqlite_repository import JSON_FIELDS, SQLiteWebRepository, json_text
 
 TABLES = ("conversations", "inbox", "media", "items", "outbox")
@@ -58,7 +59,7 @@ def copy_business(pg, db):
             threads.extend(
                 f"lookup:{row['id']}"
                 for row in values
-                if (row["finder"] or {}).get("kind") == "book_lookup"
+                if (row["finder"] or {}).get("kind") in WEB_TASK_KINDS
             )
     if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("业务表存在缺失的关联记录")

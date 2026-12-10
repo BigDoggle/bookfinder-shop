@@ -129,7 +129,9 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 ### 本机 Windows 启动
 
-直接使用 SQLite 时，在 PowerShell 设置 `$env:BOOKFINDER_SQLITE_PATH = Join-Path $PWD 'var/agent/web.sqlite3'` 后运行 `bookfinder-console`。如需读取原本机历史，可用下方启动器连接独立 WSL `12/bookfinder` 开发集群，端口 55432，数据库 `bookfinder_agent_dev`，凭据由当前 Windows 用户的 DPAPI 保护。
+直接使用 SQLite 时，在 PowerShell 设置 `$env:BOOKFINDER_SQLITE_PATH = Join-Path $PWD 'var/agent/web.sqlite3'` 后运行 `bookfinder-console`。验证两个书源时，将 `ZLIBRARY_LOGIN_FILE` 指向本机已有的加密配置，将 `LIBGEN_MCP_EXECUTABLE` 指向已安装的书源工具。网页从 MCP 结果中提取安娜书库的原生记录。只要书籍入口时不会用普通网页补位。通用任务仍可按需联网。书库详情页本身不能证明整本 PDF 已经下载或验证。
+
+如需读取原本机历史，可用下方启动器连接独立 WSL `12/bookfinder` 开发集群，端口 55432，数据库 `bookfinder_agent_dev`，凭据由当前 Windows 用户的 DPAPI 保护。
 
 ```powershell
 .\scripts\start_agent_local.ps1
@@ -141,7 +143,9 @@ worker 先领取数据库任务，再取得任务文件锁；心跳续租贯穿�
 
 页面支持新建、改名、删除和恢复对话，也可在处理期间继续发送消息。输入支持选图、粘贴、拖拽、预览和移除，可单独发图。访客可上传封面帮助确定书名和版次。
 
-Router 在会话中分派、更新或取消找书任务。后台 Worker 选择检索词并核对书目，结果通过同一会话的收件箱返回。服务端核验任务版本后，在 Router 回复中附上对应来源链接。会话与 Worker 各有并发上限，均使用当前环境的 `BOOKFINDER_AGENT_CONCURRENCY` 配置。
+Router 关闭推理，统一 Worker 开启推理。Router 用一次 `submit_task` 委托一个独立目标，可选多条原话与图片。Worker 自主选用书源检索、网页搜索和页面读取。普通工具动作只更新任务卡。回报进入相应会话的收件箱，是否引用原稿、整合回答、补查或静默由 Router 决定。会话与后台任务并发上限分别使用 `BOOKFINDER_AGENT_CONCURRENCY`。
+
+网页工具复用当前环境的 `API_KEY_DEEPSEEK` 以及 `DEEPSEEK_BASE_URL` 指定的服务。兼容网关需要支持 `/v1/tools/search` 和 `/v1/tools/fetch`。接口的费用按成功请求计算，见[官方说明](https://api-docs.deepseek.com/zh-cn/guides/search/)。不向访问者请求额外的搜索密钥。
 
 ### 摘要预算与恢复验证
 
@@ -177,7 +181,9 @@ agent/media.py 管理当前会话的图片，数据存放于存储根目录的 m
 
 需要 WSL 开发集群正在运行，可在控制台运行期间执行。脚本只删除自己本次创建的测试库，不清理开发库。无本机 WSL 时仍可用现有 `scripts/test_postgres.py`，或向测试进程注入专用 `BOOKFINDER_TEST_DSN`。测试替身模型不消耗真实 Key，真实 DeepSeek 联调记录保存在被忽略的 `var/runs/agent-live`。
 
-仅验证 Router 与 Worker 时运行 `scripts/test_agent_local.py discover -s tests -p test_web_lookup.py -v`。用真实 HTTP 路由、Deep Agents 和 PostgreSQL 检查点验证任务并行、需求变更、取消、图片传递、重启和结果去重。模型和书源用可控制的替身注入延迟及失败。
+仅验证 Router 与 Worker 时运行 `python -m unittest discover -s tests -p test_web_lookup.py -v`。测试通过真实 HTTP 路由、Deep Agents 和 SQLite 验证规划派工、不同任务并行、补充和取消、图片传递、重启和结果去重。设置独立 PostgreSQL 测试库时还会运行对应的旧库回归。模型和书源用可控替身注入延迟及失败。前端 Markdown 和书源按钮用 `node --test tests/frontend-http.test.cjs` 验证。
+
+`python -m unittest discover -s tests -p test_worker_research.py -v` 使用模拟 HTTP 验证推理字段跨工具轮次回传、来源等级与任务修订隔离。要用当前环境的真实 DeepSeek Key 通过本地网页接口检查两项并发、找书下册修订及行程引用，可手动运行 `python scripts/verify_web_worker.py`。脚本使用临时 SQLite、关闭飞书告警；真实调用会产生模型和网页工具费用，不作为 CI 的通过条件。
 
 ### 历史渠道资料
 

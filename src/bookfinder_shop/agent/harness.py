@@ -25,7 +25,7 @@ from .context import RunContext
 from .media import MediaStore
 from .memory import BudgetedSummary
 from .prompts import SYSTEM_PROMPT, WEB_SYSTEM_PROMPT
-from .replies import CustomerReply
+from .replies import CustomerReply, WebReply
 from .shopping import checkout_views, payment_route
 from .telemetry import error_details
 from .tools import WEB_TOOLS, make_tools, public_item, web_item
@@ -392,7 +392,13 @@ class ConversationMiddleware(AgentMiddleware):
         ctx.tool_calls += 1
         if ctx.tool_calls > ctx.max_tool_calls:
             raise RuntimeError("TOOL_BUDGET_EXHAUSTED")
-        if name not in self.allowed:
+        # 已持久化的旧工具调用仍可完成，但新 Router 的模型工具表只暴露统一入口。
+        legacy_resume = self.allowed == WEB_ALLOWED and name in {
+            "submit_book_lookup",
+            "get_book_lookup",
+            "cancel_book_lookup",
+        }
+        if name not in self.allowed and not legacy_resume:
             return ToolMessage(content="工具未授权", tool_call_id=request.tool_call["id"])
         if name in {"ls", "glob", "grep", "read_file"}:
             args = dict(request.tool_call["args"])
@@ -422,14 +428,35 @@ class DeepSeekModel(ChatOpenAI):
             for tool in tools or []
         )
 
+    def _create_chat_result(self, response, generation_info=None):
+        result = super()._create_chat_result(response, generation_info)
+        if (self.extra_body or {}).get("thinking", {}).get("type") == "enabled":
+            # LangChain 的 OpenAI 转换会忽略 DeepSeek 的扩展字段。仅保留在私有任务线程。
+            choices = response["choices"] if isinstance(response, dict) else response.choices
+            for generation, choice in zip(result.generations, choices, strict=True):
+                value = (
+                    choice["message"].get("reasoning_content")
+                    if isinstance(choice, dict)
+                    else getattr(choice.message, "reasoning_content", None)
+                )
+                if isinstance(value, str):
+                    generation.message.additional_kwargs["reasoning_content"] = value
+        return result
+
     def _get_request_payload(self, input_, *, stop=None, **kwargs):
         payload = super()._get_request_payload(input_, stop=stop, **kwargs)
         if "max_completion_tokens" in payload:
             payload["max_tokens"] = payload.pop("max_completion_tokens")
-        # ToolStrategy 会强制选择一个工具；允许模型在证据充分时直接用普通文字结束。
-        # 仅适配客服回复，摘要和找书子 Agent 的输出协议保持各自配置。
-        if payload.get("tool_choice") == "required" and self._has_customer_reply(
-            payload.get("tools")
+        thinking = (payload.get("extra_body") or {}).get("thinking", {}).get("type") == "enabled"
+        if thinking and "messages" in payload:
+            for message, wire in zip(
+                self._convert_input(input_).to_messages(), payload["messages"], strict=True
+            ):
+                if wire["role"] == "assistant" and "reasoning_content" in message.additional_kwargs:
+                    wire["reasoning_content"] = message.additional_kwargs["reasoning_content"]
+        # DeepSeek 推理模式允许自主调用函数，不支持 ToolStrategy 的强制选取。
+        if payload.get("tool_choice") == "required" and (
+            thinking or self._has_customer_reply(payload.get("tools"))
         ):
             payload["tool_choice"] = "auto"
         return payload
@@ -477,7 +504,7 @@ class DeepSeekModel(ChatOpenAI):
         return self._customer_reply_result(result, kwargs.get("tools"))
 
 
-def build_model(settings, *, http_async_client=None):
+def build_model(settings, *, http_async_client=None, max_output_tokens=2048, thinking=False):
     """统一模型配置；注入客户端时由调用方在所属事件循环中关闭。"""
     return DeepSeekModel(
         model=settings.model,
@@ -486,8 +513,10 @@ def build_model(settings, *, http_async_client=None):
         temperature=0.4,
         timeout=60,
         max_retries=2,
-        max_tokens=2048,
-        extra_body={"thinking": {"type": "disabled"}},
+        max_tokens=max_output_tokens,
+        extra_body={"thinking": {"type": "enabled" if thinking else "disabled"}},
+        disable_streaming=thinking,
+        use_responses_api=False,
         profile={
             "max_input_tokens": settings.input_tokens,
             "tool_calling": True,
@@ -544,7 +573,7 @@ def build_harness(
         model=model,
         system_prompt=WEB_SYSTEM_PROMPT if web_chat else SYSTEM_PROMPT,
         tools=make_tools(repository, books, telemetry, media, delivery=delivery, web_chat=web_chat),
-        response_format=ToolStrategy(CustomerReply.model_json_schema()),
+        response_format=ToolStrategy((WebReply if web_chat else CustomerReply).model_json_schema()),
         backend=backend,
         checkpointer=checkpointer,
         context_schema=RunContext,

@@ -10,19 +10,32 @@ from langchain_core.messages import HumanMessage, ToolMessage
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from ..books.links import public_https_url
+from ..books.links import library_link
 from ..books.models import BookfinderError, BookMetadata
 from ..books.review import ReviewService
 from .finder import FindingReport, accept_report, finder_message, sample_covers
 from .harness import RunContext
-from .lookup import LookupWorker
+from .lookup import WebTaskWorker
 from .media import MediaError, MediaStore
-from .replies import CustomerReply
+from .replies import CustomerReply, WebReply
 from .reply_policy import PAYMENT_CLAIM, PRICE_CLAIM, ReplyPolicyError, validate_customer_text
+from .repository import TASK_RESULT_REF, has_task_result
 from .shopping import ShoppingCoordinator
 from .status import selection_status
 from .telemetry import TRACE, compact_exception, error_details
-from .tools import public_item
+from .tools import book_label, found_books_line, public_item
+from .web_research import unverified_links
+
+_WEB_RECOVERY = (
+    "[恢复未发布的回复] 上次草稿没有发给用户。请按最新要求处理待回复的输入。"
+    "可用 task_results 采用原稿并附来源，也可自行整合。不要把草稿当成已发消息。"
+)
+_WEB_CORRECTION = (
+    "本次草稿未发送，原因 {reason}。待处理任务及版本为 {refs}。"
+    "如决定转达，可在 task_results 填当前 item_id、revision、mode=quote，text 留空。"
+    "系统会附上原稿和真实来源。自行整合用 summarize 并写正文。不要手写网址或宣称已发过。"
+    "只展示部分书目可用 presentations。"
+)
 
 
 class AgentService:
@@ -37,7 +50,7 @@ class AgentService:
         finder_graph=None,
         *,
         web_chat=False,
-        lookup_graph=None,
+        worker_graph=None,
     ):
         self.graph, self.repo, self.books = graph, repository, books
         self.telemetry, self.settings = telemetry, settings
@@ -50,7 +63,7 @@ class AgentService:
         self.media = MediaStore(settings.storage_root, repository)
         self.web_chat = web_chat
         self.lookup_worker = (
-            LookupWorker(lookup_graph, repository, telemetry, settings) if lookup_graph else None
+            WebTaskWorker(worker_graph, repository, telemetry, settings) if worker_graph else None
         )
         self.shopping = (
             None
@@ -73,12 +86,22 @@ class AgentService:
 
     def resolve_reply(self, cid, result, batch_kinds=()):
         """最终选择显式校验，不能把所有搜索结果误记为已经向用户展示。"""
-        reply = CustomerReply.model_validate(result.get("structured_response"))
+        reply = (WebReply if self.web_chat else CustomerReply).model_validate(
+            result.get("structured_response")
+        )
         if not reply.send:
             # 不发送也正常提交 consumed_seq，避免致谢或表情被反复处理。
             if reply.presentations:
                 raise ValueError("SILENT_REPLY_HAS_PRESENTATION")
             return "", [], []
+        if (
+            self.web_chat
+            and batch_kinds
+            and set(batch_kinds) == {"result"}
+            and not (reply.task_results or reply.presentations)
+        ):
+            # 单由任务回报唤醒时，最终事务也要能核对实际引用的版本，普通文字同样如此。
+            raise ReplyPolicyError("TASK_RESULT_REFERENCE_REQUIRED")
         price_verified = payment_verified = False
         if not self.web_chat and (
             PRICE_CLAIM.search(reply.text) or PAYMENT_CLAIM.search(reply.text)
@@ -100,12 +123,6 @@ class AgentService:
                 payment_verified = bool(outstanding) and all(
                     x["stage"] == "paid" for x in outstanding
                 )
-        validate_customer_text(
-            reply.text,
-            price_verified=price_verified,
-            payment_verified=payment_verified,
-            web_chat=self.web_chat,
-        )
         viewed = set()
         for message in result.get("messages", []):
             if isinstance(message, ToolMessage) and message.name in {
@@ -117,6 +134,7 @@ class AgentService:
                 except (ValueError, TypeError, KeyError):
                     continue
         references, images, links = [], [], []
+        selected_labels = {}
         for selection in reply.presentations:
             item = self.repo.item(cid, selection.item_id)
             entry = next(
@@ -136,9 +154,14 @@ class AgentService:
             if self.web_chat:
                 if selection.image_ids:
                     raise ValueError("WEB_SOURCE_HAS_NO_PAGE_IMAGES")
-                for link in entry["candidate"].get("public_links", []):
-                    if public_https_url(link) and link not in links:
-                        links.append(link)
+                link = library_link(entry["candidate"])
+                if not link or entry["match"]["status"] != "MATCH":
+                    raise ReplyPolicyError("UNVERIFIED_BOOK_LINK")
+                if link not in links:
+                    links.append(link)
+                selected_labels.setdefault(selection.item_id, []).append(
+                    book_label(entry["candidate"]["metadata"])
+                )
                 continue
             current_files = set()
             for prepared in item["selections"]:
@@ -177,7 +200,95 @@ class AgentService:
                 ):
                     raise ValueError("INVALID_REPLY_IMAGE_SOURCE")
                 images.append(self.media.describe(row))
-        text = "\n\n".join(filter(None, (reply.text, "\n".join(links))))
+        answers, sources = [], {}
+        text = reply.text
+        if self.web_chat:
+            specific_items = {s.item_id for s in reply.presentations}
+            for selection in reply.task_results:
+                item = self.repo.item(cid, selection.item_id)
+                if (
+                    item["cancelled"]
+                    or item["revision"] != selection.revision
+                    or not has_task_result(item, TASK_RESULT_REF)
+                ):
+                    raise ReplyPolicyError("STALE_TASK_RESULT")
+                reference = f"{selection.item_id}:{selection.revision}:{TASK_RESULT_REF}"
+                if reference in references:
+                    raise ReplyPolicyError("DUPLICATE_TASK_RESULT")
+                references.append(reference)
+                task = item["finder"]
+                book_only = task.get("book_link_only", task.get("kind") == "book_lookup")
+                if (
+                    set(batch_kinds) == {"result"}
+                    and len(reply.task_results) == 1
+                    and selection.mode == "quote"
+                    and (
+                        task.get("answer")
+                        or task.get("question")
+                        or (book_only and task.get("status") == "found")
+                    )
+                ):
+                    # 单独转交一份原稿时只发原稿。自行改写应选 summarize，混合新输入仍可另行回应。
+                    text = ""
+                if not book_only:
+                    sources.update({src["url"]: src for src in task.get("sources", [])})
+                labels = list(selected_labels.get(selection.item_id, ()))
+                if task.get("status") == "found" and selection.item_id not in specific_items:
+                    # 采用原稿或自行改写都交付真实入口。显式选择子集时只发选中的记录。
+                    for entry in public_item(item)["candidates"]:
+                        link = library_link(entry["candidate"])
+                        if link and entry["match"]["status"] == "MATCH":
+                            references.append(
+                                f"{selection.item_id}:{selection.revision}:{entry['id']}"
+                            )
+                            if link not in links:
+                                links.append(link)
+                            labels.append(book_label(entry["candidate"]["metadata"]))
+                    if book_only and not labels:
+                        raise ReplyPolicyError("UNVERIFIED_BOOK_LINK")
+                if book_only and task.get("status") == "found":
+                    if labels and not text:
+                        answers.append(found_books_line(labels))
+                    continue
+                if (
+                    book_only
+                    and len(reply.task_results) == 1
+                    and text
+                    and task.get("status") in {"not_found", "unavailable", "need_input"}
+                ):
+                    # 同一查询的原因或追问只说一次。Router 已写入正文时无需重发任务回报。
+                    continue
+                if selection.mode == "quote" and (
+                    body := task.get("answer") or task.get("question")
+                ):
+                    answers.append(body)
+        body = "\n\n".join(filter(None, (text, *answers)))
+        if self.web_chat and unverified_links(body, sources.keys() | set(links)):
+            raise ReplyPolicyError("UNVERIFIED_WEB_SOURCE")
+        validate_customer_text(
+            text,
+            payment_verified=payment_verified,
+            price_verified=price_verified,
+            web_chat=self.web_chat,
+            trusted_web_links=self.web_chat,
+        )
+        if self.web_chat and not (body or links):
+            raise ReplyPolicyError("EMPTY_TASK_REPLY")
+        if sources:
+            # 核实等级来自工具回执，不能由模型把搜索摘要升级成已读原文。
+            citations = []
+            unlabeled_snippet = False
+            for i, src in enumerate(sources.values(), 1):
+                level = "已读取网页" if src["level"] == "page" else "仅搜索摘要"
+                if src["url"] not in body:
+                    citations.append(f"- [来源 {i} · {level}](<{src['url']}>)")
+                elif src["level"] == "snippet" and f"[搜索摘要](<{src['url']}>)" not in body:
+                    unlabeled_snippet = True
+            if unlabeled_snippet:
+                citations.append("部分资料仅核对了搜索摘要。")
+            if citations:
+                answers.append("\n".join(citations))
+        text = "\n\n".join(filter(None, (text, *answers, "\n".join(links))))
         return text, references, images
 
     async def start(self):
@@ -609,7 +720,6 @@ class AgentService:
                     config = {"configurable": {"thread_id": cid}, "recursion_limit": 100}
                     correction = None
                     corrections = 0
-                    batch_kinds = ()
                     while True:
                         if not await self.channel_allowed(cid):
                             self.telemetry.emit("run.channel_blocked", conversation_id=cid)
@@ -619,6 +729,16 @@ class AgentService:
                         snapshot = await self.graph.aget_state(config)
                         previous = snapshot.values.get("consumed_seq", 0)
                         ctx.seen_seq = previous
+                        if self.web_chat and previous and incoming is None and not snapshot.next:
+                            if await asyncio.to_thread(self.repo.uncommitted_inputs, cid, previous):
+                                incoming = {
+                                    "messages": [
+                                        HumanMessage(
+                                            id=f"reply-recovery-{run_id}-{previous}",
+                                            content=_WEB_RECOVERY,
+                                        )
+                                    ]
+                                }
                         result = await self.graph.ainvoke(
                             incoming or (None if snapshot.next else {"messages": []}),
                             config,
@@ -626,17 +746,14 @@ class AgentService:
                             durability="sync",
                         )
                         seq = result.get("consumed_seq", 0)
-                        if incoming is None:
-                            # 只看本轮新吸收的收件箱。改正回复时沿用这一轮，避免把客户消息丢掉。
-                            batch_kinds = tuple(
-                                message.additional_kwargs.get("input_kind")
-                                for message in result.get("messages", [])
-                                if isinstance(message, HumanMessage)
-                                and message.additional_kwargs.get("input_seq", 0) > previous
-                            )
+                        inputs = (
+                            await asyncio.to_thread(self.repo.uncommitted_inputs, cid, seq)
+                            if self.web_chat
+                            else []
+                        )
                         try:
                             content, candidate_ids, images = await asyncio.to_thread(
-                                self.resolve_reply, cid, result, batch_kinds
+                                self.resolve_reply, cid, result, [row["kind"] for row in inputs]
                             )
                         except (ValueError, LookupError) as exc:
                             reason = (
@@ -653,10 +770,14 @@ class AgentService:
                             if corrections >= 1:
                                 raise
                             corrections += 1
+                            result_ids = [
+                                row["external_id"].removeprefix("lookup:")
+                                for row in inputs
+                                if row["kind"] == "result"
+                                and row["external_id"].startswith("lookup:")
+                            ][-5:]
                             feedback = (
-                                "text 只写书名、版次、分册等书目信息，不写网址、占位符或图片。"
-                                "把 source_available 为 true 的候选编号填到 presentations，"
-                                "由系统附上真实来源。"
+                                _WEB_CORRECTION.format(reason=reason, refs=result_ids)
                                 if self.web_chat
                                 else (
                                     "回复包含内部流程、未核验付款/链接，或候选图片引用无效。"
@@ -670,7 +791,11 @@ class AgentService:
                                     HumanMessage(
                                         content="[内部回复校验反馈，不发给用户] "
                                         + feedback
-                                        + "使用CustomerReply重新输出。",
+                                        + (
+                                            "完成所需派工后再用 CustomerReply 结束本轮。"
+                                            if self.web_chat
+                                            else "使用CustomerReply重新输出。"
+                                        ),
                                         id="reply-correction-" + run_id,
                                     )
                                 ]

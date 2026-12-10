@@ -16,12 +16,13 @@ const supportedImages = new Set(['image/jpeg', 'image/png', 'image/webp', 'image
 const introductions = ['想找什么书？', '手边有 ISBN 吗？', '从一张封面开始。', '记得哪个版本？'];
 const taskActions = {
     queued: '等待处理', updated: '收到补充', preparing: '准备任务',
-    searching: '检索中', checking: '核对结果', found: '结果已交回',
+    searching: '检索中', checking: '核对结果', working: '处理中', web_search: '搜索网页', reading: '读取网页',
+    found: '结果已交回', completed: '结果已交回',
     need_input: '等待你的补充', not_found: '本次未找到',
     unavailable: '暂时无法完成', cancelled: '已取消', paused: '已暂停'
 };
 const taskStates = {active: '执行中', waiting: '待继续', done: '已完成', closed: '已结束'};
-const runningActions = new Set(['preparing', 'searching', 'checking']);
+const runningActions = new Set(['preparing', 'searching', 'checking', 'working', 'web_search', 'reading']);
 const assistantPhases = {thinking: '思考中', working: '工作中'};
 const assistantFace = BookfinderMark.attach($('assistant-face'));
 const brand = $('brand');
@@ -39,7 +40,6 @@ let listVersion = 0;
 let attachments = [], sending = false, pendingMessage = null, polling = null;
 let following = true, showingMessages = false, justSent = null, messageSignature = '', listSignature = '';
 let historyPinned = false, historyTimer, taskPanelDismissed = false;
-let scrollIntentUntil = 0, scrollIndicatorTimer;
 let introIndex = 0, introLength = 0, introTimer, introPaused = false;
 const messageNodes = new Map();
 const taskNodes = new Map();
@@ -107,7 +107,8 @@ function positionPopup(popup, control, placement) {
 
 function tooltipControl(node) {
     const control = node instanceof Element ? node.closest('[data-tooltip], button[aria-label]') : null;
-    return control && !control.matches(':disabled') ? control : null;
+    // 卡片的无障碍名称供读屏使用，其可见标题和进度已足够，无需重复弹出。
+    return control && !control.matches(':disabled') && !control.closest('.task-card') ? control : null;
 }
 
 function hideTooltip() {
@@ -375,21 +376,28 @@ function setEmpty(empty, animate) {
     }
 }
 
-function addReplyText(bubble, text, assistant) {
-    // 链接只来自服务器附加的独立 HTTPS 行，书目与用户文字始终走纯文本。
-    for (const [index, line] of text.split('\n').entries()) {
-        if (index) bubble.append('\n');
-        const url = assistant && /^https:\/\/[^\s\\]+$/.test(line) ? URL.parse(line) : null;
-        if (!url || url.username || url.password) {
-            bubble.append(line);
-            continue;
-        }
-        const link = element('a', 'source-link', '打开来源 · ' + url.hostname);
+function addReplyText(bubble, message) {
+    if (message.role !== 'assistant') {
+        bubble.append(message.text);
+        return;
+    }
+    const {html, sources} = BookfinderMarkdown.renderAssistant(message.text, message.sourceLinks);
+    const prose = element('div', 'markdown-body');
+    // 渲染器关闭原始 HTML，链接和图片也先经过限制。
+    prose.innerHTML = html;
+    bubble.append(prose);
+    if (!sources.length) return;
+    const group = element('div', 'markdown-sources');
+    for (const [index, url] of sources.entries()) {
+        const label = sources.length === 1 ? '打开书籍' : '书源 ' + (index + 1);
+        const link = element('a', 'source-link', label);
+        link.setAttribute('aria-label', label + ' · ' + url.hostname);
         link.href = url.href;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        bubble.append(link);
+        group.append(link);
     }
+    bubble.append(group);
 }
 
 function createMessage(message, cid, animate) {
@@ -401,21 +409,23 @@ function createMessage(message, cid, animate) {
             if (event.animationName === 'message-in') row.classList.remove('message-arrival');
         });
     }
-    const bubble = element('div', 'bubble');
-    addReplyText(bubble, message.text, message.role === 'assistant');
+    if (message.text?.trim() || message.sourceLinks?.length) {
+        const bubble = element('div', 'bubble');
+        addReplyText(bubble, message);
+        row.append(bubble);
+    }
     for (const image of message.images) {
         const img = element('img', 'chat-image');
         img.src = '/api/conversations/' + cid + '/images/' + encodeURIComponent(image.id);
-        img.alt = message.role === 'assistant' ? '书籍页面' : '你发送的图片';
+        img.alt = message.role === 'assistant' ? '助手发送的图片' : '你发送的图片';
         img.decoding = 'async';
-        const link = element('a');
+        const link = element('a', 'message-image');
         link.href = img.src;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.append(img);
-        bubble.append(link);
+        row.append(link);
     }
-    row.append(bubble);
     return row;
 }
 
@@ -425,7 +435,8 @@ function renderMessages(data, cid) {
         images: (message.media_ids || []).map(id => ({id}))
     }));
     const replies = data.replies.map(reply => ({
-        seq: reply.input_seq, role: 'assistant', text: reply.content, images: reply.images || []
+        seq: reply.input_seq, role: 'assistant', text: reply.content,
+        sourceLinks: reply.source_links || [], images: reply.images || []
     }));
     const all = [...user, ...replies].sort((a, b) => a.seq - b.seq || (a.role === 'assistant') - (b.role === 'assistant'));
     const key = JSON.stringify(all);
@@ -554,7 +565,7 @@ function syncTaskShelf() {
     const hasTasks = activeCount + finishedCount > 0;
     $('no-tasks').hidden = hasTasks;
     for (const group of taskGroups) {
-        group.section.hidden = !hasTasks;
+        group.section.hidden = group.list.childElementCount === 0;
         syncTaskPile(group);
     }
 }
@@ -592,7 +603,8 @@ function createTask(task) {
     details.id = 'task-details-' + task.id;
     details.hidden = true;
     const steps = element('ol', 'task-path');
-    const jump = element('button', 'text-button task-jump', '定位到对话');
+    installScrollIndicator(steps);
+    const jump = element('button', 'task-jump', '定位到对话');
     jump.type = 'button';
     details.append(element('p', 'task-path-title', '执行路径'), steps, jump);
     summary.setAttribute('aria-controls', details.id);
@@ -627,7 +639,6 @@ function updateTask(entry, task, animate) {
     const {node, summary, title, action, spinner, jump} = entry;
     node.dataset.state = task.state;
     node.dataset.action = task.action;
-    summary.dataset.tooltip = task.title;
     summary.setAttribute('aria-label', [task.title, taskStates[task.state], taskActions[task.action]].filter(Boolean).join('，'));
     title.textContent = task.title;
     spinner.hidden = task.state !== 'active' || !runningActions.has(task.action);
@@ -960,33 +971,37 @@ narrow.addEventListener('change', () => {
 });
 $('jump-latest').onclick = followLatest;
 
-function hideChatScrollbar() {
-    clearTimeout(scrollIndicatorTimer);
-    scrollIntentUntil = 0;
-    scrollbox.classList.remove('is-user-scrolling');
-}
-
-function noteScrollIntent() {
-    scrollIntentUntil = performance.now() + 750;
-}
-
-scrollbox.addEventListener('wheel', noteScrollIntent, {passive: true});
-scrollbox.addEventListener('touchmove', noteScrollIntent, {passive: true});
-scrollbox.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'mouse' && event.button === 0 &&
-        event.clientX >= scrollbox.getBoundingClientRect().right - 10) noteScrollIntent();
-});
-scrollbox.addEventListener('keydown', event => {
-    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) noteScrollIntent();
-});
-scrollbox.addEventListener('scroll', () => {
-    // 新回复自动跟随和卡片定位都可以滚动消息区，滚动条只由访客的滚动唤起。
-    if (performance.now() < scrollIntentUntil) {
-        scrollbox.classList.add('is-user-scrolling');
-        clearTimeout(scrollIndicatorTimer);
-        noteScrollIntent();
-        scrollIndicatorTimer = setTimeout(hideChatScrollbar, 750);
+function installScrollIndicator(box) {
+    let intentUntil = 0, timer;
+    function hide() {
+        clearTimeout(timer);
+        intentUntil = 0;
+        box.classList.remove('is-user-scrolling');
     }
+    function noteIntent() { intentUntil = performance.now() + 750; }
+    box.addEventListener('wheel', noteIntent, {passive: true});
+    box.addEventListener('touchmove', noteIntent, {passive: true});
+    box.addEventListener('pointerdown', event => {
+        if (event.pointerType === 'mouse' && event.button === 0 &&
+            event.clientX >= box.getBoundingClientRect().right - 10) noteIntent();
+    });
+    box.addEventListener('keydown', event => {
+        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) noteIntent();
+    });
+    // 各区域单独计时，仅对实际发生的手动滚动显示滑块。
+    box.addEventListener('scroll', () => {
+        if (performance.now() >= intentUntil) return;
+        box.classList.add('is-user-scrolling');
+        clearTimeout(timer);
+        noteIntent();
+        timer = setTimeout(hide, 750);
+    }, {passive: true});
+    return hide;
+}
+
+const hideChatScrollbar = installScrollIndicator(scrollbox);
+for (const box of [activeTasks, completedTasks, activeTasks.closest('.task-board')]) installScrollIndicator(box);
+scrollbox.addEventListener('scroll', () => {
     following = scrollbox.scrollHeight - scrollbox.scrollTop - scrollbox.clientHeight < 84;
     $('jump-latest').hidden = following;
 }, {passive: true});

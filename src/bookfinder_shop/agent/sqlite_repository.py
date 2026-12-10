@@ -13,7 +13,16 @@ from uuid import UUID, uuid5
 import portalocker
 
 from ..books.storage import FileStore
-from .repository import AgentRepository, _lookup_steps
+from .repository import (
+    BOOK_LOOKUP,
+    GENERAL_TASK,
+    WEB_TASK_KINDS,
+    AgentRepository,
+    _lookup_steps,
+    has_task_result,
+    selected_messages,
+    web_task_operation,
+)
 
 JSON_FIELDS = frozenset(
     {
@@ -167,7 +176,7 @@ class SQLiteWebRepository(AgentRepository):
     def _lookup(conn, cid, iid):
         return conn.execute(
             "SELECT * FROM items WHERE conversation_id=? AND id=? "
-            "AND NOT cancelled AND finder->>'kind'='book_lookup'",
+            "AND NOT cancelled AND finder->>'kind' IN ('book_lookup','general_task')",
             (cid, str(iid)),
         ).fetchone()
 
@@ -182,6 +191,9 @@ class SQLiteWebRepository(AgentRepository):
         revision=None,
         title=None,
         message_seq=None,
+        message_seqs=None,
+        kind=None,
+        book_link_only=None,
     ):
         cid = str(cid)
         with self.connection(write=True) as conn:
@@ -195,6 +207,14 @@ class SQLiteWebRepository(AgentRepository):
             item = self._lookup(conn, cid, iid) if iid else None
             if iid and (not item or item["revision"] != revision):
                 raise ValueError("LOOKUP_STALE")
+            selected = selected_messages(message_seqs, message_seq, item["finder"] if item else {})
+            if selected and conn.execute(
+                "SELECT count(*) AS n FROM inbox WHERE conversation_id=? AND kind='user' "
+                "AND seq<=? AND seq IN (SELECT value FROM json_each(?))",
+                (cid, seen_seq, json_text(selected)),
+            ).fetchone()["n"] != len(selected):
+                raise ValueError("任务只能关联当前对话里已经收到的用户消息")
+            message_seq = message_seq or (selected[-1] if message_seqs and selected else None)
             anchor = conn.execute(
                 "SELECT seq FROM inbox WHERE conversation_id=? AND kind='user' "
                 "AND seq<=? AND (? IS NULL OR seq=?) ORDER BY seq DESC LIMIT 1",
@@ -204,6 +224,12 @@ class SQLiteWebRepository(AgentRepository):
                 raise ValueError("任务只能关联当前对话里已经收到的用户消息")
             request_seq = anchor["seq"] if anchor else None
             finder = item["finder"] if item else {}
+            kind = finder.get("kind") or kind or GENERAL_TASK
+            previous_scope = finder.get("book_link_only", kind == BOOK_LOOKUP)
+            if book_link_only is None:
+                book_link_only = previous_scope
+            if kind not in WEB_TASK_KINDS or (item and kind != finder["kind"]):
+                raise ValueError("任务类型不能变更")
             if instruction is None:
                 if not item:
                     raise ValueError("取消必须指定当前任务")
@@ -233,16 +259,24 @@ class SQLiteWebRepository(AgentRepository):
                 != len(refs)
             ):
                 raise ValueError("图片须出现在当前对话已接收的用户消息中")
-            if item and (finder.get("instruction"), finder.get("image_ids")) == (instruction, refs):
-                if finder.get("status") != "unavailable":
-                    return item
+            if (
+                item
+                and (finder.get("instruction"), finder.get("image_ids")) == (instruction, refs)
+                and finder.get("message_seqs", []) == selected
+                and finder.get("request_seq") == request_seq
+                and book_link_only == previous_scope
+                and finder.get("status") != "unavailable"
+            ):
+                return item
             task = {
-                "kind": "book_lookup",
+                "kind": kind,
+                "book_link_only": book_link_only,
                 "phase": "pending",
                 "instruction": instruction,
                 "image_ids": refs,
                 "title": title or finder.get("title"),
                 "request_seq": request_seq,
+                "message_seqs": selected,
                 "steps": _lookup_steps(finder, "updated" if item else "queued"),
             }
             if item:
@@ -251,16 +285,18 @@ class SQLiteWebRepository(AgentRepository):
                     "revision=revision+1,updated_at=now() WHERE id=? RETURNING *",
                     (json_text(task), str(iid)),
                 ).fetchone()
-            existing = conn.execute(
-                "SELECT * FROM items WHERE conversation_id=? AND NOT cancelled "
-                "AND finder->>'kind'='book_lookup' AND finder->>'instruction'=? "
-                "AND finder->'image_ids'=json(?) ORDER BY updated_at DESC LIMIT 1",
-                (cid, instruction, json_text(refs)),
-            ).fetchone()
-            if existing:
-                return existing
-            digest = hashlib.sha256(json.dumps([instruction, refs]).encode()).hexdigest()
-            operation = f"lookup:{seen_seq}:{digest}"
+            if kind == BOOK_LOOKUP:
+                existing = conn.execute(
+                    "SELECT * FROM items WHERE conversation_id=? AND NOT cancelled "
+                    "AND finder->>'kind'='book_lookup' AND finder->>'instruction'=? "
+                    "AND finder->'image_ids'=json(?) ORDER BY updated_at DESC LIMIT 1",
+                    (cid, instruction, json_text(refs)),
+                ).fetchone()
+                if existing:
+                    return existing
+            operation = web_task_operation(
+                kind, seen_seq, request_seq, instruction, refs, selected, book_link_only
+            )
             return conn.execute(
                 "INSERT INTO items(id,conversation_id,operation_id,finder) VALUES (?,?,?,?) "
                 "ON CONFLICT(conversation_id,operation_id) DO UPDATE "
@@ -320,7 +356,7 @@ class SQLiteWebRepository(AgentRepository):
                 "UPDATE items SET finder=?,candidates=?,waiting=0,updated_at=now() WHERE id=?",
                 (json_text(finder), json_text(candidates), iid),
             )
-            event = {"item_id": iid, "revision": revision, **report}
+            event = {"item_id": iid, "revision": revision, "kind": finder["kind"], **report}
             return conn.execute(
                 "INSERT INTO inbox(conversation_id,external_id,kind,content) "
                 "VALUES (?,?,'result',?) ON CONFLICT DO NOTHING RETURNING seq",
@@ -346,7 +382,7 @@ class SQLiteWebRepository(AgentRepository):
                 if (
                     not item
                     or item["revision"] != int(revision)
-                    or not any(entry["id"] == candidate for entry in item["candidates"])
+                    or not has_task_result(item, candidate)
                 ):
                     return False
             if content:

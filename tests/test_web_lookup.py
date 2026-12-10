@@ -12,17 +12,19 @@ from threading import Event
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from PIL import Image
 from test_agent import model, tool_call
 from test_repository import PostgresTestCase
 
 from bookfinder_shop.agent.harness import build_harness
-from bookfinder_shop.agent.lookup import build_lookup_worker
+from bookfinder_shop.agent.lookup import build_worker
 from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.settings import Settings
 from bookfinder_shop.agent.sqlite_repository import SQLiteWebRepository
+from bookfinder_shop.agent.tools import web_item
 from bookfinder_shop.agent.web import create_app
+from bookfinder_shop.agent.web_research import source_ref
 from bookfinder_shop.books.models import BookfinderError, Candidate, ErrorCode, SourceRef, ToolError
 from bookfinder_shop.books.search import SearchService
 from bookfinder_shop.books.storage import FileStore
@@ -32,6 +34,7 @@ ALPHA, BETA = "化工原理", "国际组织"
 CATALOG = "https://catalog.example/book/"
 ACADEMIC_INPUT = "帮我找天津大学的化工原理第四版，上下册 PDF。"
 ACADEMIC_TASK = "查找天津大学编写的《化工原理》第四版，优先提供上下册的 PDF 来源。"
+TRAVEL_PLAN = "## 杭州两天行程\n\n1. **第一天**沿西湖散步。\n2. **第二天**安排博物馆。"
 
 
 def call(name, args):
@@ -39,16 +42,16 @@ def call(name, args):
 
 
 def last_input(messages):
+    # 替身按真实收件序号辨认业务输入。重启时额外的恢复提示没有序号，也不是用户新消息。
     return next(
         message
         for message in reversed(messages)
-        if isinstance(message, HumanMessage)
-        and message.additional_kwargs.get("input_kind") != "viewed_images"
+        if isinstance(message, HumanMessage) and "input_seq" in message.additional_kwargs
     )
 
 
 class Source:
-    name = "test_catalog"
+    name = "zlibrary"
 
     def __init__(self):
         self.waiting = {}
@@ -71,7 +74,7 @@ class Source:
                 "format": "pdf",
                 "authors": ("柴诚敬",) if query.title == ALPHA else ("《国际组织》编写组",),
             },
-            source=SourceRef(provider=self.name, adapter=self.name, record_id=record_id),
+            source=SourceRef(provider=self.name, adapter="zlibrary_eapi", record_id=record_id),
             public_links=(CATALOG + record_id, "https://private:token@catalog.example/hidden"),
         )
         # 模拟书源把同名旧版排在指定版本之前，只返回查询额度内的记录。
@@ -101,6 +104,7 @@ class WebLookupChecks:
         )
         self.source = Source()
         self.worker_inputs = []
+        self.general_inputs = []
         self.books = BookTools(
             SearchService([self.source], max_attempts=1),
             book_repository,
@@ -125,8 +129,14 @@ class WebLookupChecks:
         if incoming.additional_kwargs.get("input_kind") == "result":
             result = json.loads(incoming.text.split("] ", 1)[1])
             item = next(row for row in items if row["id"] == result["item_id"])
+            if result["status"] == "completed":
+                ref = {"item_id": item["id"], "revision": item["revision"]}
+                return call("CustomerReply", {"task_results": [ref]})
+            ref = {"item_id": item["id"], "revision": item["revision"], "mode": "summarize"}
+            if result["status"] == "need_input":
+                return call("CustomerReply", {"text": result["question"], "task_results": [ref]})
             if result["status"] != "found":
-                return call("CustomerReply", {"text": "这次暂时没能查到。"})
+                return call("CustomerReply", {"text": "这次暂时没能查到。", "task_results": [ref]})
             [choice] = item["candidates"]
             self.assertTrue(choice["source_available"])
             return call(
@@ -143,31 +153,56 @@ class WebLookupChecks:
                 },
             )
         message = incoming.text.split("\n", 1)[1]
+        if message.startswith("请润色："):
+            return call(
+                "submit_task",
+                {
+                    "title": "润色文字",
+                    "instruction": "润色关联的用户原文。",
+                    "message_seqs": [incoming.additional_kwargs["input_seq"]],
+                },
+            )
+        if message in {"帮我制定旅游规划", "帮我制定杭州两天旅游规划", "去杭州，两天"}:
+            args = {
+                "title": "旅游规划",
+                "instruction": message,
+                "message_seqs": [incoming.additional_kwargs["input_seq"]],
+            }
+            if message == "去杭州，两天":
+                item = next(x for x in items if x["title"] == "旅游规划")
+                args.update(item_id=item["id"], revision=item["revision"])
+            return call("submit_task", args)
         if message == "取消化工原理":
             item = next(x for x in items if ALPHA in x["instruction"])
-            return call("cancel_book_lookup", {"item_id": item["id"], "revision": item["revision"]})
-        if message in {"改找第五版", "只要第四版"}:
+            return call("cancel_task", {"item_id": item["id"], "revision": item["revision"]})
+        if message in {"改找第五版", "只要第四版", "书只要下册"}:
             item = next(x for x in items if ALPHA in x["instruction"])
             return call(
-                "submit_book_lookup",
+                "submit_task",
                 {
                     "item_id": item["id"],
                     "revision": item["revision"],
-                    "instruction": f"查找《{ALPHA}》，{message}。",
+                    "instruction": f"查找《{ALPHA}》第四版，只要下册。"
+                    if message == "书只要下册"
+                    else f"查找《{ALPHA}》，{message}。",
                     "title": f"{ALPHA}第五版" if "第五版" in message else None,
                 },
             )
         if message == ACADEMIC_INPUT:
-            return call("submit_book_lookup", {"instruction": ACADEMIC_TASK})
+            return call("submit_task", {"instruction": ACADEMIC_TASK, "book_link_only": True})
         if message.startswith(("找", "根据这张封面")):
             title = ALPHA if message != "找国际组织" else BETA
             if message == "找暂时无法检索":
                 title = "暂时无法检索"
-            args = {"instruction": f"查找《{title}》第四版。", "title": f"{title}第四版"}
+            args = {
+                "instruction": f"查找《{title}》第四版。",
+                "title": f"{title}第四版",
+                "book_link_only": True,
+            }
             if message.startswith("根据这张封面"):
                 args["image_ids"] = incoming.additional_kwargs["media_ids"]
                 args["instruction"] = f"根据相关封面查找《{ALPHA}》。"
-            return call("submit_book_lookup", args)
+            return call("submit_task", args)
         return call("CustomerReply", {"text": "你好，有想找的书可以告诉我。"})
 
     def worker(self, messages):
@@ -182,9 +217,9 @@ class WebLookupChecks:
             self.assertNotIn(CATALOG, messages[-1].text)
             if not search.get("candidates"):
                 # 用容易混淆的模型结论验证程序仍能区分书源失败。
-                return call("LookupReport", {"status": "not_found"})
+                return call("WorkerReport", {"status": "not_found"})
             return call(
-                "LookupReport",
+                "WorkerReport",
                 {
                     "status": "found",
                     "candidate_ids": [search["candidates"][0]["id"]],
@@ -197,6 +232,18 @@ class WebLookupChecks:
         return call(
             "search_books", {"query": query, "requirements": {"title": title, "edition": edition}}
         )
+
+    def general_worker(self, messages):
+        message = last_input(messages)
+        self.general_inputs.append(message.text)
+        if "润色关联的用户原文" in message.text:
+            text = message.text.split("请润色：", 1)[1]
+            return call("WorkerReport", {"status": "completed", "answer": f"润色结果：{text}"})
+        if "杭州" not in message.text:
+            return call(
+                "WorkerReport", {"status": "need_input", "question": "去哪里，计划玩几天？"}
+            )
+        return call("WorkerReport", {"status": "completed", "answer": TRAVEL_PLAN})
 
     def app(self):
         def router_factory(settings, repo, books, telemetry, saver):
@@ -211,19 +258,26 @@ class WebLookupChecks:
             )
 
         def worker_factory(settings, repo, books, telemetry, saver):
-            return build_lookup_worker(
+            def execute(messages):
+                instruction = last_input(messages).text
+                if any(name in instruction for name in (ALPHA, BETA, "暂时无法检索")):
+                    return self.worker(messages)
+                return self.general_worker(messages)
+
+            return build_worker(
                 settings,
                 repo,
                 books,
                 telemetry,
                 saver,
-                model=model(*[self.worker] * 60),
+                model=model(*[execute] * 100),
+                research=getattr(self, "research", None),
             )
 
         return create_app(
             self.settings,
             graph_factory=router_factory,
-            lookup_factory=worker_factory,
+            worker_factory=worker_factory,
             books_override=self.books,
         )
 
@@ -265,6 +319,278 @@ class WebLookupChecks:
     def result_keys(self, cid):
         return [x["external_id"] for x in self.repo.pending(cid, 0) if x["kind"] == "result"]
 
+    def test_worker_reviews_typo_against_attached_user_input_before_link_is_published(self):
+        def worker(messages):
+            if isinstance(messages[-1], ToolMessage):
+                result = json.loads(messages[-1].text)
+                self.assertFalse(result["candidates"])
+                [book] = result["review_candidates"]
+                self.assertEqual(book["metadata"]["title"], "化工原理")
+                [seq] = result["user_message_seqs"]
+                return call(
+                    "WorkerReport",
+                    {
+                        "status": "found",
+                        "candidate_ids": [book["id"]],
+                        "reviews": [
+                            {
+                                "candidate_id": book["id"],
+                                "source_seq": seq,
+                                "basis": "用户写的是化工园理，作者柴诚敬和第四版均吻合。",
+                            }
+                        ],
+                    },
+                )
+            self.assertIn("找化工园理，柴诚敬，第四版", last_input(messages).text)
+            return call(
+                "search_books",
+                {
+                    "query": {"title": "化工原理", "edition": "4"},
+                    "requirements": {"title": "化工园理", "authors": ["柴诚敬"], "edition": "4"},
+                },
+            )
+
+        self.worker = worker
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "找化工园理，柴诚敬，第四版")
+            self.until(lambda: self.replies(client, cid))
+            [item] = self.repo.items(cid)
+            [choice] = item["candidates"]
+            self.assertEqual(choice["review"]["strict_match"]["differences"], ["title"])
+            self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
+
+    def test_router_can_quote_or_summarize_a_book_without_a_search_report(self):
+        original_router = self.router
+        mode = "quote"
+
+        def router(messages):
+            incoming = last_input(messages)
+            if incoming.additional_kwargs.get("input_kind") == "result":
+                event = json.loads(incoming.text.split("] ", 1)[1])
+                ref = {"item_id": event["item_id"], "revision": event["revision"]}
+                reply = {
+                    "text": "这本找到了。"
+                    if mode == "summarize"
+                    else "不应附上的检索笔记。"
+                    if mode == "duplicate"
+                    else "",
+                    "task_results": [
+                        {**ref, "mode": "quote" if mode in {"selection", "duplicate"} else mode}
+                    ],
+                }
+                if mode == "selection":
+                    [entry] = self.repo.item(cid, event["item_id"])["candidates"]
+                    reply["presentations"] = [{**ref, "candidate_id": entry["id"]}]
+                return call("CustomerReply", reply)
+            return original_router(messages)
+
+        self.router = router
+        with self.client() as client:
+            for mode, sentence in [
+                ("quote", "找到《化工原理》第4版了。"),
+                ("selection", "找到《化工原理》第4版了。"),
+                ("duplicate", "找到《化工原理》第4版了。"),
+                ("summarize", "这本找到了。"),
+            ]:
+                with self.subTest(mode=mode):
+                    cid = self.chat(client)
+                    self.send(client, cid, "找化工原理")
+                    self.until(lambda cid=cid: self.replies(client, cid))
+                    [reply] = client.get(f"/api/conversations/{cid}").json()["replies"]
+                    self.assertEqual(reply["content"], sentence + "\n\n" + CATALOG + "alpha-4")
+                    self.assertEqual(reply["source_links"], [CATALOG + "alpha-4"])
+
+    def test_short_answer_stays_in_router_while_general_and_book_tasks_can_overlap(self):
+        release = self.source.waiting[(ALPHA, "4")] = Event()
+        self.addCleanup(release.set)
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "你好")
+            self.until(lambda: self.replies(client, cid))
+            self.assertEqual(client.get(f"/api/conversations/{cid}").json()["tasks"], [])
+            self.send(client, cid, "找化工原理")
+            self.until(lambda: (ALPHA, "4") in self.source.calls)
+            self.send(client, cid, "帮我制定杭州两天旅游规划")
+            self.until(lambda: TRAVEL_PLAN in self.replies(client, cid))
+            detail = client.get(f"/api/conversations/{cid}").json()
+            cards = {task["title"]: task for task in detail["tasks"]}
+            self.assertEqual(cards[ALPHA + "第四版"]["state"], "active")
+            card = cards["旅游规划"]
+            self.assertEqual(card["state"], "done")
+            self.assertEqual(card["steps"], ["queued", "preparing", "working", "completed"])
+            self.assertEqual(card["anchor"]["role"], "assistant")
+            self.assertNotIn(ALPHA, self.general_inputs[0])
+            self.assertIn("关联用户原文", self.general_inputs[0])
+            release.set()
+            self.until(lambda: any(CATALOG in reply for reply in self.replies(client, cid)))
+            replies = client.get(f"/api/conversations/{cid}").json()["replies"]
+            self.assertEqual(replies[-1]["source_links"], [CATALOG + "alpha-4"])
+
+    def test_general_worker_requests_details_and_resumes_the_same_task(self):
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "帮我制定旅游规划")
+            self.until(lambda: "去哪里，计划玩几天？" in self.replies(client, cid))
+            [before] = client.get(f"/api/conversations/{cid}").json()["tasks"]
+            self.assertEqual(before["state"], "waiting")
+            self.send(client, cid, "去杭州，两天")
+            self.until(lambda: TRAVEL_PLAN in self.replies(client, cid))
+            [after] = client.get(f"/api/conversations/{cid}").json()["tasks"]
+            self.assertEqual(
+                (after["id"], after["revision"], after["state"]), (before["id"], 2, "done")
+            )
+
+    def test_rejected_draft_is_not_a_delivery_even_after_router_restart(self):
+        normal, attempts = self.router, []
+
+        def retrying(messages):
+            event = next(
+                (
+                    m
+                    for m in reversed(messages)
+                    if m.additional_kwargs.get("input_kind") == "result"
+                ),
+                None,
+            )
+            if event is None:
+                return normal(messages)
+            fact = json.loads(event.text.split("] ", 1)[1])
+            ref = {"item_id": fact["item_id"], "revision": fact["revision"]}
+            attempts.append([m.text for m in messages if isinstance(m, HumanMessage)])
+            if len(attempts) == 1:
+                return call(
+                    "CustomerReply",
+                    {
+                        "text": "见 https://invented.example/file",
+                        "task_results": [{**ref, "mode": "summarize"}],
+                    },
+                )
+            if len(attempts) <= 3:
+                return call("CustomerReply", {"text": "上一条已经发过链接了。"})
+            return call("CustomerReply", {"task_results": [ref]})
+
+        self.router = retrying
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "找化工原理")
+            self.until(lambda: self.repo.conversation(cid)["failure_count"] == 1)
+            self.assertEqual(self.replies(client, cid), [])
+            visitor = client.cookies
+
+        self.repo.query("UPDATE agent.conversations SET retry_at=NULL WHERE id=%s", (cid,))
+        with self.client(cookies=visitor) as restarted:
+            self.until(lambda: self.replies(restarted, cid))
+            [sent] = self.replies(restarted, cid)
+            self.assertIn(CATALOG + "alpha-4", sent)
+            self.assertNotIn("上一条", sent)
+            self.assertNotIn("invented.example", sent)
+            self.assertEqual(len(attempts), 4)
+            self.assertTrue(any("恢复未发布的回复" in t for t in attempts[2]))
+            [card] = restarted.get(f"/api/conversations/{cid}").json()["tasks"]
+            self.assertEqual(card["anchor"]["role"], "assistant")
+
+    def test_general_worker_retries_a_truncated_report_before_publishing(self):
+        complete = self.general_worker
+        prompts = []
+
+        def truncated_once(messages):
+            prompts.append(messages[0].text)
+            if len(prompts) == 1:
+                return AIMessage(
+                    content="未完成的成品", response_metadata={"finish_reason": "length"}
+                )
+            return complete(messages)
+
+        self.general_worker = truncated_once
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "帮我制定杭州两天旅游规划")
+            self.until(lambda: TRAVEL_PLAN in self.replies(client, cid))
+            self.assertEqual(self.replies(client, cid), [TRAVEL_PLAN])
+            self.assertEqual(len(prompts), 2)
+            self.assertIn("上一次输出触及长度上限", prompts[1])
+            self.assertEqual(len(self.result_keys(cid)), 1)
+
+    def test_identical_worker_instructions_use_their_own_user_messages(self):
+        with self.client() as client:
+            cid = self.chat(client)
+            for source in ("春天到了。", "秋天到了。"):
+                self.send(client, cid, "请润色：" + source)
+                self.until(lambda source=source: "润色结果：" + source in self.replies(client, cid))
+            self.assertEqual(len(self.repo.items(cid)), 2)
+            self.assertIn("春天到了。", self.general_inputs[0])
+            self.assertIn("秋天到了。", self.general_inputs[1])
+
+    def test_book_and_travel_share_one_worker_graph_and_only_book_is_revised(self):
+        book_gate = self.source.waiting[(ALPHA, "4")] = Event()
+        page_gate = Event()
+        self.addCleanup(book_gate.set)
+        self.addCleanup(page_gate.set)
+        url = "https://museum.example/opening"
+
+        class Research:
+            async def search(self, query):
+                src = {"url": url, "title": "开放公告", "level": "snippet"}
+                return {"results": [src]}, [src]
+
+            async def read(self, requested):
+                while not page_gate.is_set():
+                    await asyncio.sleep(0.01)
+                src = {"url": requested, "title": "开放公告", "level": "page"}
+                return {**src, "content": "周一闭馆"}, [src]
+
+        self.research = Research()
+
+        def itinerary(messages):
+            last = messages[-1]
+            if isinstance(last, ToolMessage) and last.name == "read_page":
+                return call(
+                    "WorkerReport",
+                    {
+                        "status": "completed",
+                        "answer": TRAVEL_PLAN,
+                        "sources": [{"ref": source_ref(url), "note": "开放公告说明周一闭馆"}],
+                    },
+                )
+            if isinstance(last, ToolMessage) and last.name == "search_web":
+                return call("read_page", {"url": url})
+            return call("search_web", {"query": "杭州 博物馆 开放公告"})
+
+        self.general_worker = itinerary
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "找化工原理")
+            self.until(lambda: self.source.calls)
+            [first] = self.repo.items(cid)
+            self.send(client, cid, "帮我制定杭州两天旅游规划")
+
+            def detail():
+                return client.get(f"/api/conversations/{cid}").json()
+
+            self.until(lambda: any(t["action"] == "reading" for t in detail()["tasks"]))
+            self.assertTrue(all(t["state"] == "active" for t in detail()["tasks"]))
+            self.assertEqual(self.result_keys(cid), [])
+            self.assertEqual(self.replies(client, cid), [])
+            self.send(client, cid, "书只要下册")
+            self.until(lambda: self.repo.item(cid, first["id"])["revision"] == 2)
+            page_gate.set()
+            self.until(lambda: any(url in r for r in self.replies(client, cid)))
+            book_gate.set()
+            self.until(
+                lambda: len(self.result_keys(cid)) == 2 and len(self.replies(client, cid)) == 2
+            )
+            book = self.repo.item(cid, first["id"])
+            [travel] = [i for i in self.repo.items(cid) if i["id"] != first["id"]]
+            self.assertIn("下册", book["finder"]["instruction"])
+            self.assertTrue(book["finder"]["book_link_only"])
+            self.assertFalse(travel["finder"]["book_link_only"])
+            self.assertEqual((book["revision"], travel["revision"]), (2, 1))
+            self.assertEqual(travel["finder"]["sources"][0]["level"], "page")
+            self.assertNotIn("sources", web_item(travel))
+            self.assertEqual(web_item(travel, include_answer=True)["sources"][0]["url"], url)
+            self.assertNotIn(f"lookup:{first['id']}:1", self.result_keys(cid))
+
     def test_two_books_run_in_parallel_and_quick_result_replies_first(self):
         release = self.source.waiting[(ALPHA, "4")] = Event()
         with self.client() as client:
@@ -280,7 +606,7 @@ class WebLookupChecks:
                     "title": "化工原理第四版",
                     "state": "active",
                     "action": "searching",
-                    "steps": ["queued", "preparing", "searching"],
+                    "steps": ["queued", "preparing", "working", "searching"],
                     "anchor": {"role": "user", "seq": first_request["seq"]},
                 },
             )
@@ -295,7 +621,7 @@ class WebLookupChecks:
             self.assertEqual(cards["国际组织第四版"]["state"], "done")
             self.assertEqual(
                 cards["国际组织第四版"]["steps"],
-                ["queued", "preparing", "searching", "checking", "found"],
+                ["queued", "preparing", "working", "searching", "checking", "found"],
             )
             self.assertEqual(
                 cards["国际组织第四版"]["anchor"],
@@ -329,7 +655,8 @@ class WebLookupChecks:
             [reply] = self.until(lambda: self.replies(client, cid))
             [(incoming, _)] = self.worker_inputs
             [item] = self.repo.items(cid)
-            self.assertEqual(incoming.text, ACADEMIC_TASK)
+            self.assertTrue(incoming.text.startswith(ACADEMIC_TASK))
+            self.assertIn(ACADEMIC_INPUT, incoming.text)
             self.assertEqual(item["finder"]["instruction"], ACADEMIC_TASK)
             self.assertEqual(item["expected"], {})
             self.assertEqual(item["candidates"][0]["candidate"]["metadata"]["authors"], ["柴诚敬"])
@@ -377,6 +704,16 @@ class WebLookupChecks:
         self.assertEqual(item["finder"]["request_seq"], original)
         with self.assertRaisesRegex(ValueError, "当前对话"):
             repo.change_lookup(cid, latest, instruction="找国际组织", message_seq=foreign)
+        selected = repo.change_lookup(
+            cid, latest, instruction="比较两本书", message_seqs=[original, latest]
+        )
+        self.assertEqual(selected["finder"]["message_seqs"], [original, latest])
+        again = repo.change_lookup(
+            cid, latest, instruction="比较两本书", message_seqs=[original, latest]
+        )
+        self.assertEqual(again["id"], selected["id"])
+        with self.assertRaisesRegex(ValueError, "当前对话"):
+            repo.change_lookup(cid, latest, instruction="比较", message_seqs=[original, foreign])
 
     def test_only_requested_image_is_passed_to_worker_and_small_talk_stays_in_router(self):
         first_scan = self.source.waiting[(ALPHA, None)] = Event()
@@ -482,6 +819,9 @@ class SQLiteWebLookupTests(WebLookupChecks, unittest.TestCase):
         self.repo.initialize()
 
     def assert_no_downloads(self):
-        self.assertIsNone(self.repo.query(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='download_jobs'", one=True,
-        ))
+        self.assertIsNone(
+            self.repo.query(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='download_jobs'",
+                one=True,
+            )
+        )

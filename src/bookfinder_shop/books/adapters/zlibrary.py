@@ -146,17 +146,26 @@ class ZLibraryAdapter:
                     ("remix_userkey", user["remix_userkey"]),
                 ):
                     client.cookies.set(name, str(value), domain=host, path="/")
-                data = {"message": query.search_text, "limit": str(query.limit), "page": "1"}
+                terms = [query.search_text]
+                if query.title and not query.isbns and len(query.volumes) == 1:
+                    part = query.volumes[0]
+                    if part.casefold() not in query.title.casefold():
+                        terms.insert(0, f"{query.title} {part}")
+                data = {"limit": str(query.limit), "page": "1"}
                 if query.format:
                     data["extensions[]"] = query.format
                 if query.isbns:
                     data["e"] = "1"
-                payload = read_api_response(
-                    await client.post(
-                        self.credentials.origin + "/eapi/book/search",
-                        data=data,
+                # 精确分册先参与排序。只有明确返回空列表才查裸书名，复用同一登录会话。
+                for term in terms:
+                    payload = read_api_response(
+                        await client.post(
+                            self.credentials.origin + "/eapi/book/search",
+                            data={**data, "message": term},
+                        )
                     )
-                )
+                    if payload.get("success") != 1 or payload.get("books") != []:
+                        break
             except httpx.TimeoutException:
                 raise BookfinderError(
                     ToolError(code=ErrorCode.TIMEOUT, message="书库接口连接超时", retryable=True)

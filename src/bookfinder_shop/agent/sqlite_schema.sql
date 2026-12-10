@@ -53,8 +53,9 @@ CREATE TABLE IF NOT EXISTS items (
     UNIQUE(conversation_id,operation_id)
 );
 CREATE INDEX IF NOT EXISTS items_conversation ON items(conversation_id,updated_at);
-CREATE INDEX IF NOT EXISTS items_lookup_due ON items(updated_at)
-    WHERE finder->>'kind'='book_lookup' AND NOT cancelled
+DROP INDEX IF EXISTS items_lookup_due;
+CREATE INDEX IF NOT EXISTS items_web_task_due ON items(updated_at)
+    WHERE finder->>'kind' IN ('book_lookup','general_task') AND NOT cancelled
     AND finder->>'phase' IN ('pending','running');
 CREATE TABLE IF NOT EXISTS outbox (
     id TEXT PRIMARY KEY,

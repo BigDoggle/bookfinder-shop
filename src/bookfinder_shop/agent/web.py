@@ -19,6 +19,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
 from pydantic import BaseModel, Field, model_validator
 
+from ..books.links import public_https_url
 from ..books.repository import BookRepository
 from ..books.storage import FileStore
 from ..books.tools import BookTools
@@ -26,9 +27,9 @@ from ..cli import search_service
 from .alerts import FeishuAlerter
 from .auth import load_visitor_secret, session_visitor, set_session, visitor_cookie_name
 from .harness import build_harness
-from .lookup import build_lookup_worker
+from .lookup import build_worker
 from .media import MAX_UPLOAD, MediaError, MediaStore
-from .repository import AgentRepository
+from .repository import TASK_RESULT_REF, AgentRepository
 from .service import AgentService
 from .settings import Settings
 from .sqlite_repository import SQLiteWebRepository
@@ -42,7 +43,11 @@ TASK_ACTIONS = frozenset(
         "preparing",
         "searching",
         "checking",
+        "working",
+        "web_search",
+        "reading",
         "found",
+        "completed",
         "need_input",
         "not_found",
         "unavailable",
@@ -96,7 +101,9 @@ def task_cards(rows, messages, replies, *, paused):
             state, action = "active", row["activity"] or "preparing"
         else:
             action = row["result"] or "unavailable"
-            state = {"found": "done", "need_input": "waiting"}.get(action, "closed")
+            state = {"found": "done", "completed": "done", "need_input": "waiting"}.get(
+                action, "closed"
+            )
         if paused and state == "active":
             state, action = "waiting", "paused"
 
@@ -124,6 +131,17 @@ def task_cards(rows, messages, replies, *, paused):
             }
         )
     return cards
+
+
+def web_reply(row):
+    view = {key: row[key] for key in ("input_seq", "content", "images")}
+    if any(not reference.endswith(":" + TASK_RESULT_REF) for reference in row["candidates"]):
+        _, separator, tail = row["content"].rpartition("\n\n")
+        links = tail.splitlines()
+        # 兼容历史回复。只有已登记书目候选附加的末尾独立段落才显示来源按钮。
+        if separator and links and all(public_https_url(link) for link in links):
+            view["source_links"] = links
+    return view
 
 
 @asynccontextmanager
@@ -179,7 +197,7 @@ def create_app(
     *,
     graph_factory=build_harness,
     books_override=None,
-    lookup_factory=build_lookup_worker,
+    worker_factory=build_worker,
 ):
     @asynccontextmanager
     async def lifespan(app):
@@ -206,7 +224,7 @@ def create_app(
                     work_directory=config.storage_root / "mcp-search",
                 )
                 try:
-                    search = search_service(args)
+                    search = search_service(args, web_libraries=True)
                 except ValueError:
                     # 仅未配置任何来源时使用文件库；损坏的账号配置必须显式报错。
                     configured = bool(
@@ -235,7 +253,7 @@ def create_app(
                     telemetry,
                     config,
                     web_chat=True,
-                    lookup_graph=lookup_factory(config, repo, books, telemetry, saver),
+                    worker_graph=worker_factory(config, repo, books, telemetry, saver),
                 )
                 app.state.settings, app.state.repo = config, repo
                 app.state.telemetry, app.state.service = telemetry, service
@@ -320,7 +338,13 @@ def create_app(
 
     @app.get("/static/{name}")
     async def assets(name: str):
-        if name not in {"app.js", "mascot.js", "style.css"}:
+        if name not in {
+            "app.js",
+            "mascot.js",
+            "style.css",
+            "markdown-it.min.js",
+            "message-markdown.js",
+        }:
             raise HTTPException(404)
         return FileResponse(static / name)
 
@@ -415,9 +439,7 @@ def create_app(
             "messages": [
                 {key: msg[key] for key in ("seq", "content", "media_ids")} for msg in messages
             ],
-            "replies": [
-                {key: reply[key] for key in ("input_seq", "content", "images")} for reply in replies
-            ],
+            "replies": [web_reply(reply) for reply in replies],
             "tasks": tasks,
             "running": str(cid) in request.app.state.service.active
             or any(task["state"] == "active" for task in tasks),

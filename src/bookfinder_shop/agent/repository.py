@@ -11,6 +11,11 @@ from psycopg.types.json import Jsonb
 
 from ..books.models import BookMetadata
 
+BOOK_LOOKUP = "book_lookup"
+GENERAL_TASK = "general_task"
+WEB_TASK_KINDS = frozenset({BOOK_LOOKUP, GENERAL_TASK})
+TASK_RESULT_REF = "result"
+
 _LOOKUP_STEP_LIMIT = 32
 # 与事项更新放在同一条 SQL 里，避免并行检索或旧 Worker 覆盖已经记录的步骤。
 _APPEND_LOOKUP_STEP = (
@@ -27,6 +32,43 @@ def _lookup_steps(finder, action):
     if steps and steps[-1] == action:
         return steps
     return [*steps[-(_LOOKUP_STEP_LIMIT - 1) :], action]
+
+
+def has_task_result(item, reference):
+    if reference != TASK_RESULT_REF:
+        return any(entry["id"] == reference for entry in item["candidates"])
+    task = item["finder"] or {}
+    return (
+        task.get("kind") in WEB_TASK_KINDS
+        and task.get("status") in {"completed", "found", "not_found", "unavailable", "need_input"}
+        and task.get("phase") == "reported"
+    )
+
+
+def selected_messages(message_seqs, message_seq, previous):
+    # 卡片定位点与传给 Worker 的原文是两件事。未选原文时只传 Router 的委托。
+    values = (
+        message_seqs
+        if message_seqs is not None
+        else ([message_seq] if message_seq is not None else previous.get("message_seqs", []))
+    )
+    if len(values) > 8 or any(type(seq) is not int or seq < 1 for seq in values):
+        raise ValueError("最多关联当前对话的八条用户消息")
+    return list(dict.fromkeys(values))
+
+
+def web_task_operation(
+    kind, seen_seq, request_seq, instruction, images, message_seqs, book_link_only=False
+):
+    material = [instruction, images]
+    if book_link_only:
+        material.append("book_link_only")
+    if message_seqs and message_seqs != [request_seq]:
+        material.append(message_seqs)
+    digest = hashlib.sha256(json.dumps(material).encode()).hexdigest()
+    if kind == GENERAL_TASK:
+        return f"general:{request_seq or seen_seq}:{digest}"
+    return f"lookup:{seen_seq}:{digest}"
 
 
 class AgentRepository:
@@ -186,6 +228,15 @@ class AgentRepository:
             (cid, after),
         )
 
+    def uncommitted_inputs(self, cid, through):
+        """检查点可先于发送事务保存，只用已提交的游标判断哪些输入仍待回复。"""
+        return self.query(
+            "SELECT i.seq,i.kind,i.external_id FROM agent.inbox i "
+            "JOIN agent.conversations c ON c.id=i.conversation_id "
+            "WHERE i.conversation_id=%s AND i.seq>c.processed_seq AND i.seq<=%s ORDER BY i.seq",
+            (cid, through),
+        )
+
     def history(self, cid):
         # 页面加载近期窗口，不把整个长期会话一次性搬入浏览器。
         return list(
@@ -243,6 +294,9 @@ class AgentRepository:
         revision=None,
         title=None,
         message_seq=None,
+        message_seqs=None,
+        kind=None,
+        book_link_only=None,
     ):
         """串行核对访客输入、任务归属并排队；未提交新说明时取消指定任务。"""
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -258,11 +312,29 @@ class AgentRepository:
             if iid:
                 item = cur.execute(
                     "SELECT * FROM agent.items WHERE id=%s AND conversation_id=%s "
-                    "AND finder->>'kind'='book_lookup' AND NOT cancelled FOR UPDATE",
+                    "AND finder->>'kind' IN ('book_lookup','general_task') "
+                    "AND NOT cancelled FOR UPDATE",
                     (iid, cid),
                 ).fetchone()
                 if not item or item["revision"] != revision:
                     raise ValueError("LOOKUP_STALE")
+            current_kind = item["finder"]["kind"] if item else None
+            kind = current_kind or kind or GENERAL_TASK
+            previous_scope = (item["finder"] if item else {}).get(
+                "book_link_only", kind == BOOK_LOOKUP
+            )
+            if book_link_only is None:
+                book_link_only = previous_scope
+            if kind not in WEB_TASK_KINDS or (current_kind and kind != current_kind):
+                raise ValueError("任务类型不能变更")
+            selected = selected_messages(message_seqs, message_seq, item["finder"] if item else {})
+            if selected and cur.execute(
+                "SELECT count(*) AS n FROM agent.inbox WHERE conversation_id=%s AND kind='user' "
+                "AND seq<=%s AND seq=ANY(%s)",
+                (cid, seen_seq, selected),
+            ).fetchone()["n"] != len(selected):
+                raise ValueError("任务只能关联当前对话里已经收到的用户消息")
+            message_seq = message_seq or (selected[-1] if message_seqs and selected else None)
             if message_seq is not None and message_seq > seen_seq:
                 raise ValueError("任务只能关联当前对话里已经收到的用户消息")
             anchor = cur.execute(
@@ -305,16 +377,21 @@ class AgentRepository:
                 item
                 and item["finder"].get("instruction") == instruction
                 and item["finder"]["image_ids"] == references
+                and item["finder"].get("message_seqs", []) == selected
+                and book_link_only == previous_scope
+                and item["finder"].get("request_seq") == request_seq
                 and item["finder"].get("status") != "unavailable"
             ):
                 return item
             task = {
-                "kind": "book_lookup",
+                "kind": kind,
+                "book_link_only": book_link_only,
                 "phase": "pending",
                 "image_ids": references,
                 "instruction": instruction,
                 "title": title or (item["finder"].get("title") if item else None),
                 "request_seq": request_seq,
+                "message_seqs": selected,
                 "steps": _lookup_steps(
                     item["finder"] if item else {}, "updated" if item else "queued"
                 ),
@@ -325,17 +402,18 @@ class AgentRepository:
                     "waiting=true,revision=revision+1,updated_at=now() WHERE id=%s RETURNING *",
                     (Jsonb(task), iid),
                 ).fetchone()
-            existing = cur.execute(
-                "SELECT * FROM agent.items WHERE conversation_id=%s AND NOT cancelled "
-                "AND finder->>'kind'='book_lookup' AND finder->>'instruction'=%s "
-                "AND finder->'image_ids'=%s "
-                "ORDER BY updated_at DESC LIMIT 1",
-                (cid, instruction, Jsonb(references)),
-            ).fetchone()
-            if existing:
-                return existing
-            digest = hashlib.sha256(json.dumps([instruction, references]).encode())
-            operation = f"lookup:{seen_seq}:{digest.hexdigest()}"
+            if kind == BOOK_LOOKUP:
+                existing = cur.execute(
+                    "SELECT * FROM agent.items WHERE conversation_id=%s AND NOT cancelled "
+                    "AND finder->>'kind'='book_lookup' AND finder->>'instruction'=%s "
+                    "AND finder->'image_ids'=%s ORDER BY updated_at DESC LIMIT 1",
+                    (cid, instruction, Jsonb(references)),
+                ).fetchone()
+                if existing:
+                    return existing
+            operation = web_task_operation(
+                kind, seen_seq, request_seq, instruction, references, selected, book_link_only
+            )
             return cur.execute(
                 "INSERT INTO agent.items(id,conversation_id,operation_id,expected,finder) "
                 "VALUES (%s,%s,%s,'{}',%s) ON CONFLICT(conversation_id,operation_id) "
@@ -348,7 +426,8 @@ class AgentRepository:
             "SELECT i.id,i.conversation_id FROM agent.items i "
             "JOIN agent.conversations c ON c.id=i.conversation_id "
             "WHERE c.channel='web' AND c.account_id IS NOT NULL AND NOT c.paused "
-            "AND c.deleted_at IS NULL AND NOT i.cancelled AND i.finder->>'kind'='book_lookup' "
+            "AND c.deleted_at IS NULL AND NOT i.cancelled "
+            "AND i.finder->>'kind' IN ('book_lookup','general_task') "
             "AND i.finder->>'phase' IN ('pending','running') ORDER BY i.updated_at LIMIT 50"
         )
 
@@ -358,8 +437,9 @@ class AgentRepository:
             "finder->>'activity' AS activity,finder->'request_seq' AS request_seq, "
             "finder->'steps' AS steps, "
             "COALESCE(finder->>'title',candidates->0->'candidate'->'metadata'->>'title', "
-            "expected->>'title') AS title FROM agent.items WHERE conversation_id=%s "
-            "AND finder->>'kind'='book_lookup' ORDER BY updated_at DESC,id",
+            "expected->>'title',CASE WHEN finder->>'kind'='general_task' THEN '任务' END) AS title "
+            "FROM agent.items WHERE conversation_id=%s "
+            "AND finder->>'kind' IN ('book_lookup','general_task') ORDER BY updated_at DESC,id",
             (cid,),
         )
 
@@ -371,7 +451,8 @@ class AgentRepository:
             return cur.execute(
                 f"UPDATE agent.items SET finder=finder || %s || {_APPEND_LOOKUP_STEP} "
                 "WHERE id=%s AND conversation_id=%s AND NOT cancelled "
-                "AND finder->>'kind'='book_lookup' AND finder->>'phase' IN ('pending','running') "
+                "AND finder->>'kind' IN ('book_lookup','general_task') "
+                "AND finder->>'phase' IN ('pending','running') "
                 "RETURNING *",
                 (
                     Jsonb({"phase": "running", "claim": claim, "activity": "preparing"}),
@@ -388,7 +469,8 @@ class AgentRepository:
             self.query(
                 f"UPDATE agent.items SET finder=finder || %s || {_APPEND_LOOKUP_STEP} "
                 "WHERE conversation_id=%s AND id=%s "
-                "AND revision=%s AND NOT cancelled AND finder->>'kind'='book_lookup' "
+                "AND revision=%s AND NOT cancelled "
+                "AND finder->>'kind' IN ('book_lookup','general_task') "
                 "AND finder->>'phase'='running' AND finder->>'claim'=%s RETURNING id",
                 (Jsonb({"activity": activity}), activity, activity, cid, iid, revision, claim),
                 one=True,
@@ -401,11 +483,13 @@ class AgentRepository:
         with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             if not self._lock_lookup_conversation(cur, cid, active=False):
                 return None
-            if not cur.execute(
+            item = cur.execute(
                 f"UPDATE agent.items SET finder=finder || %s || {_APPEND_LOOKUP_STEP},"
                 "candidates=%s,waiting=false,updated_at=now() WHERE id=%s AND conversation_id=%s "
-                "AND revision=%s AND NOT cancelled AND finder->>'kind'='book_lookup' "
-                "AND finder->>'phase'='running' AND finder->>'claim'=%s RETURNING id",
+                "AND revision=%s AND NOT cancelled "
+                "AND finder->>'kind' IN ('book_lookup','general_task') "
+                "AND finder->>'phase'='running' AND finder->>'claim'=%s "
+                "RETURNING finder->>'kind' AS kind",
                 (
                     Jsonb({"phase": "reported", **report}),
                     report["status"],
@@ -416,9 +500,10 @@ class AgentRepository:
                     revision,
                     claim,
                 ),
-            ).fetchone():
+            ).fetchone()
+            if not item:
                 return None
-            event = {"item_id": str(iid), "revision": revision, **report}
+            event = {"item_id": str(iid), "revision": revision, "kind": item["kind"], **report}
             return cur.execute(
                 "INSERT INTO agent.inbox(conversation_id,external_id,kind,content) "
                 "VALUES (%s,%s,'result',%s) ON CONFLICT DO NOTHING RETURNING seq",
@@ -616,13 +701,11 @@ class AgentRepository:
                 for ref in candidates:
                     iid, revision, candidate = ref.split(":")
                     item = cur.execute(
-                        "SELECT candidates FROM agent.items WHERE id=%s AND conversation_id=%s "
-                        "AND revision=%s AND NOT cancelled FOR UPDATE",
+                        "SELECT candidates,finder FROM agent.items WHERE id=%s "
+                        "AND conversation_id=%s AND revision=%s AND NOT cancelled FOR UPDATE",
                         (iid, cid, int(revision)),
                     ).fetchone()
-                    if not item or not any(
-                        entry["id"] == candidate for entry in item["candidates"]
-                    ):
+                    if not item or not has_task_result(item, candidate):
                         return False
             for checkout_id in checkout_ids:
                 checkout = cur.execute(

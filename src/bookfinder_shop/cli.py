@@ -41,7 +41,7 @@ def credentials(args):
     return None
 
 
-def search_service(args):
+def search_service(args, *, web_libraries=False):
     adapters = []
     account = credentials(args)
     if account:
@@ -52,7 +52,11 @@ def search_service(args):
         else None
     )
     if executable:
-        adapters.append(LibgenMCPAdapter(StdioMCPCaller(executable, args.work_directory)))
+        adapters.append(
+            LibgenMCPAdapter(
+                StdioMCPCaller(executable, args.work_directory), annas_only=web_libraries
+            )
+        )
     return SearchService(adapters)
 
 

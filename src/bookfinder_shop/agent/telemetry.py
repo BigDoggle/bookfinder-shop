@@ -14,7 +14,7 @@ from pathlib import Path
 from uuid import uuid4
 
 SENSITIVE = re.compile(
-    r"password|secret|cookie|authorization|api.?key|token|dsn|database_url", re.I
+    r"password|secret|cookie|authorization|api.?key|token|dsn|database_url|reasoning_content", re.I
 )
 MEMORY_METRICS = frozenset(
     {
