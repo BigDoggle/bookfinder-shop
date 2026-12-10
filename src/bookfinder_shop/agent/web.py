@@ -105,12 +105,29 @@ def task_cards(rows, messages, replies, *, paused):
         if paused and state == "active":
             state, action = "waiting", "paused"
 
-        # 旧任务只有最后一次活动记录，直接使用已知动作。
-        steps = [
-            step
-            for step in (row.get("steps") or [row["activity"]])
-            if isinstance(step, str) and step in TASK_ACTIONS
-        ]
+        # 历史动作码继续用于调度展示，只有模型明确给出的公开说明才进入执行路径。
+        steps, path = [], []
+        current_caption = ""
+        for step in row.get("steps") or []:
+            code = step.get("action") if isinstance(step, dict) else step
+            if not isinstance(code, str) or code not in TASK_ACTIONS:
+                continue
+            steps.append(code)
+            if code in {"queued", "updated"}:
+                current_caption = ""
+            if isinstance(step, dict) and isinstance(step.get("text"), str) and step["text"]:
+                current_caption = step["text"]
+                if not path or path[-1] != current_caption:
+                    path.append(current_caption)
+            elif code in {
+                "cancelled",
+                "found",
+                "completed",
+                "unavailable",
+                "not_found",
+                "need_input",
+            }:
+                current_caption = ""
         if action in TASK_ACTIONS and (not steps or steps[-1] != action):
             steps.append(action)
         target = reply_seqs.get(f"{iid}:{revision}")
@@ -125,6 +142,8 @@ def task_cards(rows, messages, replies, *, paused):
                 "state": state,
                 "action": action,
                 "steps": steps,
+                "path": path,
+                "caption": "" if action == "paused" else current_caption,
                 "anchor": anchor,
             }
         )
@@ -421,6 +440,20 @@ def create_app(
             asyncio.to_thread(repo.replies, cid),
             asyncio.to_thread(repo.lookup_cards, cid),
         )
+        # 缩略图解码前就按原比例占位，仅暴露当前会话中已经发出的附件尺寸。
+        visible_images = {str(mid) for msg in messages for mid in msg["media_ids"]}
+        visible_images.update(
+            str(image["id"]) for reply in replies for image in reply["images"] if "id" in image
+        )
+        dimensions = (
+            await asyncio.to_thread(
+                repo.query,
+                "SELECT id,width,height FROM agent.media WHERE conversation_id=%s",
+                (cid,),
+            )
+            if visible_images
+            else []
+        )
         tasks = task_cards(rows, messages, replies, paused=conversation["paused"])
         return {
             "conversation": {
@@ -434,6 +467,11 @@ def create_app(
             ],
             "replies": [web_reply(reply) for reply in replies],
             "tasks": tasks,
+            "image_sizes": {
+                str(r["id"]): [r["width"], r["height"]]
+                for r in dimensions
+                if str(r["id"]) in visible_images
+            },
             "running": str(cid) in request.app.state.service.active
             or any(task["state"] == "active" for task in tasks),
         }

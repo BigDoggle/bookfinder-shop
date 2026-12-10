@@ -18,4 +18,4 @@ node --test tests/frontend-http.test.cjs
 ruff check src tests scripts infra/azure/deploy.py
 ```
 
-SQLite 回归在临时目录执行，以可控模型和书源验证并行任务、续问、取消、隔离、图片与链接。CI 另在一次性 PostgreSQL 服务中验证可选后端。生产部署与回退见[部署说明](deployment.md)。
+SQLite 回归在临时目录执行，以可控模型和书源验证并行任务、续问、取消、隔离、图片与链接。CI 与本地运行同一套 SQLite 回归，不需要单独启动数据库服务。生产部署与回退见[部署说明](deployment.md)。

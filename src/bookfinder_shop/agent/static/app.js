@@ -15,15 +15,10 @@ const taskGroups = [[$('active-group'), activeTasks], [$('ended-group'), complet
 }));
 const supportedImages = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 const introductions = ['想找什么书？', '手边有 ISBN 吗？', '从一张封面开始。', '记得哪个版本？'];
-const taskActions = {
-    queued: '等待处理', updated: '收到补充', preparing: '准备任务',
-    searching: '检索中', checking: '核对结果', working: '处理中', web_search: '搜索网页', reading: '读取网页',
-    found: '结果已交回', completed: '结果已交回',
-    need_input: '等待你的补充', not_found: '本次未找到',
-    unavailable: '暂时无法完成', cancelled: '已取消', paused: '已暂停'
+const taskStates = {
+    active: ['Working', '执行中'], waiting: ['Waiting', '待继续'], done: ['Done', '已完成'],
+    closed: ['Closed', '已停止'], unavailable: ['Unavailable', '暂不可用']
 };
-const taskStates = {active: '执行中', waiting: '待继续', done: '已完成', closed: '已结束'};
-const runningActions = new Set(['preparing', 'searching', 'checking', 'working', 'web_search', 'reading']);
 const assistantPhases = {thinking: '思考中', working: '工作中'};
 const assistantFace = BookfinderMark.attach($('assistant-face'));
 const brand = $('brand');
@@ -177,11 +172,17 @@ function sidebar(open, pinned = false) {
 function setTaskPanel(open, manual = false) {
     open = open && !$('chat').classList.contains('is-empty');
     if (open && narrow.matches) sidebar(false);
-    if (!open && $('tasks').contains(document.activeElement)) $('toggle-tasks').focus();
+    const restoreFocus = !open && $('tasks').contains(document.activeElement);
+    const fromCorner = open && document.activeElement === $('reopen-tasks');
     if (!open) for (const node of taskMoves.keys()) stopTaskMove(node);
     workspace.classList.toggle('tasks-open', open);
     $('tasks').inert = !open;
     $('toggle-tasks').setAttribute('aria-expanded', String(open));
+    $('task-reopen-zone').hidden = open || $('toggle-tasks').hidden;
+    if (restoreFocus) {
+        const opener = $('reopen-tasks');
+        (opener.getClientRects().length ? opener : $('toggle-tasks')).focus({preventScroll:true});
+    } else if (fromCorner) $('close-tasks').focus({preventScroll:true});
     if (manual && !narrow.matches) taskPanelDismissed = !open;
     const indicator = $('assistant-status');
     const slot = $(open ? 'task-assistant-slot' : 'chat-assistant-slot');
@@ -398,6 +399,7 @@ function setEmpty(empty, animate) {
     if (!initializing && wasEmpty === empty && !empty && welcome.hidden) return;
     chat.classList.toggle('is-empty', empty);
     $('toggle-tasks').hidden = empty;
+    $('task-reopen-zone').hidden = empty || workspace.classList.contains('tasks-open');
     welcome.inert = !empty;
     if (empty) {
         setTaskPanel(false);
@@ -449,6 +451,7 @@ messageList.addEventListener('click', event => {
     const link = event.target.closest?.('.message-image');
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (link.dataset.imageState !== 'ready') return;
     previewOrigin = {link, top: scrollbox.scrollTop, version: viewVersion};
     previewPhoto.alt = link.querySelector('img').alt;
     previewPhoto.src = link.href;
@@ -538,6 +541,48 @@ function messageMeta(message, row) {
     return meta;
 }
 
+// 每个附件独立解码。先保留缩略图位置，快命中时不闪骨架。
+function loadThumbnail(link, img) {
+    const url = link.href, alt = img.alt;
+    const retry = element('span', 'image-retry', '重新加载');
+    retry.hidden = true;
+    link.append(retry);
+    let version = 0;
+    function start() {
+        const current = ++version;
+        retry.hidden = true;
+        link.dataset.imageState = 'pending';
+        link.setAttribute('aria-label', alt);
+        link.setAttribute('aria-busy', 'true');
+        const timer = setTimeout(() => {
+            if (link.dataset.imageState === 'pending') link.dataset.imageState = 'skeleton';
+        }, 120);
+        function settle(ok) {
+            if (version !== current) return;
+            clearTimeout(timer);
+            const reveal = ok && link.dataset.imageState === 'skeleton';
+            link.dataset.imageState = ok ? 'ready' : 'error';
+            link.setAttribute('aria-busy', 'false');
+            retry.hidden = ok;
+            if (!ok) link.setAttribute('aria-label', '重新加载：' + alt);
+            if (reveal && !reduced.matches) img.animate([{opacity: 0}, {opacity: 1}], {duration: 180});
+        }
+        img.onerror = () => settle(false);
+        img.onload = async () => {
+            try { await img.decode(); settle(true); }
+            catch { settle(false); }
+        };
+        img.src = url;
+    }
+    link.addEventListener('click', event => {
+        if (link.dataset.imageState !== 'error') return;
+        event.preventDefault();
+        event.stopPropagation();
+        start();
+    });
+    start();
+}
+
 function createMessage(message, cid, animate) {
     const row = element('article', 'message ' + message.role + (animate ? ' message-arrival' : ''));
     row.tabIndex = -1;
@@ -556,16 +601,23 @@ function createMessage(message, cid, animate) {
     if (gallery) row.append(gallery);
     for (const [index, image] of message.images.entries()) {
         const img = element('img', 'chat-image');
-        img.src = '/api/conversations/' + cid + '/images/' + encodeURIComponent(image.id);
         img.alt = message.role === 'assistant' ? '助手发送的图片' : '你发送的图片';
         if (gallery) img.alt += '（' + (index + 1) + '/' + message.images.length + '）';
         img.decoding = 'async';
         const link = element('a', 'message-image');
+        if (!gallery && image.size?.length === 2) {
+            const [w, h] = image.size;
+            if (w > 0 && h > 0) {
+                link.style.aspectRatio = w + ' / ' + h;
+                link.style.width = 'min(85%, 14rem, ' + (12 * w / h) + 'rem, ' + w + 'px)';
+            }
+        }
         link.setAttribute('aria-haspopup', 'dialog');
-        link.href = img.src;
+        link.href = '/api/conversations/' + cid + '/images/' + encodeURIComponent(image.id);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.append(img);
+        loadThumbnail(link, img);
         (gallery || row).append(link);
     }
     const meta = messageMeta(message, row);
@@ -576,11 +628,11 @@ function createMessage(message, cid, animate) {
 function renderMessages(data, cid) {
     const user = data.messages.map(message => ({
         seq: message.seq, role: 'user', text: message.content, createdAt: message.created_at,
-        images: (message.media_ids || []).map(id => ({id}))
+        images: (message.media_ids || []).map(id => ({id, size: data.image_sizes?.[id]}))
     }));
     const replies = data.replies.map(reply => ({
         seq: reply.input_seq, role: 'assistant', text: reply.content, createdAt: reply.created_at,
-        sourceLinks: reply.source_links || [], images: reply.images || []
+        sourceLinks: reply.source_links || [], images: (reply.images || []).map(image => ({...image, size: data.image_sizes?.[image.id]}))
     }));
     const all = [...user, ...replies].sort((a, b) => a.seq - b.seq || (a.role === 'assistant') - (b.role === 'assistant'));
     const key = JSON.stringify(all);
@@ -640,10 +692,10 @@ function isEnded(task) {
     return task.state === 'done' || task.state === 'closed';
 }
 
-function updateTaskAction(track, action, animate) {
-    if (track.dataset.action === action) return;
-    track.dataset.action = action;
-    const next = element('span', '', taskActions[action] || '任务处理中');
+function updateTaskAction(track, caption, animate) {
+    if (track.dataset.caption === caption) return;
+    track.dataset.caption = caption;
+    const next = element('span', '', caption);
     const previous = track.lastElementChild;
     if (animate && previous) {
         previous.className = 'roll-out';
@@ -732,18 +784,20 @@ function createTask(task) {
     node.dataset.taskKey = task.id;
     const summary = element('button', 'task-summary');
     summary.type = 'button';
+    const badge = element('span', 'task-badge');
     const dot = element('span', 'task-state');
+    const label = element('span', 'task-label');
+    label.lang = 'en';
+    badge.append(dot, label);
     const title = element('span', 'task-title');
     const progress = element('span', 'task-progress');
-    const spinner = element('span', 'task-spinner');
-    spinner.hidden = true;
+    dot.append(icon('task-check'));
     const action = element('span', 'task-action');
     const more = element('span', 'task-next');
     dot.setAttribute('aria-hidden', 'true');
-    spinner.setAttribute('aria-hidden', 'true');
     more.append(icon('chevron'));
-    progress.append(spinner, action, more);
-    summary.append(title, dot, progress);
+    progress.append(action, more);
+    summary.append(title, badge, progress);
     const details = element('div', 'task-details');
     details.id = 'task-details-' + task.id;
     details.hidden = true;
@@ -754,8 +808,10 @@ function createTask(task) {
     details.append(element('p', 'task-path-title', '执行路径'), steps, jump);
     summary.setAttribute('aria-controls', details.id);
     summary.setAttribute('aria-expanded', 'false');
-    node.append(summary, details);
-    const entry = {node, summary, title, action, spinner, steps, jump, task: null, pathSignature: ''};
+    const surface = element('div', 'task-surface');
+    surface.append(summary, details);
+    node.append(surface);
+    const entry = {node, summary, title, label, action, steps, jump, task: null, pathSignature: ''};
     summary.onclick = () => {
         details.hidden = !details.hidden;
         summary.setAttribute('aria-expanded', String(!details.hidden));
@@ -767,12 +823,12 @@ function createTask(task) {
 }
 
 function updateTaskPath(entry, task) {
-    const actions = (task.steps?.length ? task.steps : [task.action])
-        .filter(action => Object.hasOwn(taskActions, action));
-    const key = actions.join(':');
+    const path = task.path || [];
+    const key = JSON.stringify(path);
     if (entry.pathSignature === key) return;
     entry.pathSignature = key;
-    entry.steps.replaceChildren(...actions.map(action => element('li', '', taskActions[action])));
+    entry.steps.previousElementSibling.hidden = entry.steps.hidden = !path.length;
+    entry.steps.replaceChildren(...path.map(caption => element('li', '', caption)));
 }
 
 function updateTask(entry, task, animate) {
@@ -781,14 +837,24 @@ function updateTask(entry, task, animate) {
     const ended = isEnded(task);
     const changingGroups = previous && ended !== isEnded(previous);
     const changedRevision = previous && task.revision !== previous.revision;
-    const {node, summary, title, action, spinner, jump} = entry;
-    node.dataset.state = task.state;
+    const {node, summary, title, action, jump} = entry;
+    // 生命周期决定分组；查完无匹配与渠道不可用在同一结束分组中有不同的标签。
+    const badgeState = ({not_found:'done', unavailable:'unavailable'})[task.action] || task.state;
+    if (node.dataset.state !== badgeState) {
+        node.classList.toggle('task-just-done', Boolean(animate && previous && badgeState === 'done'));
+    }
+    node.dataset.state = badgeState;
     node.dataset.action = task.action;
-    summary.setAttribute('aria-label', [task.title, taskStates[task.state], taskActions[task.action]].filter(Boolean).join('，'));
+    const [label, description] = taskStates[badgeState] || taskStates.closed;
+    if (entry.label.textContent !== label) {
+        entry.label.textContent = label;
+        if (animate && previous) entry.label.animate([{opacity:.35},{opacity:1}], 180);
+    }
+    const caption = task.caption || (task.action === 'not_found' ? '未找到匹配结果' : description);
+    summary.setAttribute('aria-label', [task.title, description, caption !== description && caption].filter(Boolean).join('，'));
     title.textContent = task.title;
-    spinner.hidden = task.state !== 'active' || !runningActions.has(task.action);
     jump.hidden = !task.anchor;
-    updateTaskAction(action, task.action, animate);
+    updateTaskAction(action, caption, animate);
     updateTaskPath(entry, task);
 
     const target = ended ? completedTasks : activeTasks;
@@ -833,6 +899,7 @@ function animateTaskMove(node, from) {
     ghost.removeAttribute('data-task-key');
     for (const element of ghost.querySelectorAll('[id]')) element.removeAttribute('id');
     ghost.className = 'task-card task-flight';
+    ghost.classList.toggle('task-just-done', node.classList.contains('task-just-done'));
     ghost.style.left = to.left + 'px';
     ghost.style.top = to.top + 'px';
     ghost.style.width = to.width + 'px';
@@ -841,7 +908,8 @@ function animateTaskMove(node, from) {
     const animation = ghost.animate([
         {transform: 'translate(' + (from.left - to.left) + 'px,' + (from.top - to.top) + 'px)', opacity: .88},
         {transform: 'translate(0,0)', opacity: 1}
-    ], {duration: 370, easing: 'cubic-bezier(.22,1,.36,1)'});
+    ], {duration: 370, delay: ghost.classList.contains('task-just-done') ? 300 : 0,
+        fill: 'both', easing: 'cubic-bezier(.22,1,.36,1)'});
     taskMoves.set(node, {ghost, animation});
     animation.onfinish = () => stopTaskMove(node);
 }
@@ -1071,6 +1139,7 @@ $('toggle-sidebar').onclick = () => sidebar(!historyPinned, !historyPinned);
 $('close-sidebar').onclick = () => sidebar(false);
 $('toggle-tasks').onclick = () => setTaskPanel(!workspace.classList.contains('tasks-open'), true);
 $('close-tasks').onclick = () => setTaskPanel(false, true);
+$('reopen-tasks').onclick = () => setTaskPanel(true, true);
 $('drawer-shade').onclick = closeDrawers;
 for (const node of [$('toggle-sidebar'), $('sidebar')]) {
     node.addEventListener('pointerenter', event => {

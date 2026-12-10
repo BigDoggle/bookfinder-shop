@@ -17,12 +17,17 @@ TASK_RESULT_REF = "result"
 _LOOKUP_STEP_LIMIT = 32
 # 与事项更新放在同一条 SQL 里，避免并行检索或旧 Worker 覆盖已经记录的步骤。
 _APPEND_LOOKUP_STEP = (
-    "jsonb_build_object('steps', CASE WHEN finder->'steps'->> -1 = %s "
+    "jsonb_build_object('steps', CASE WHEN finder->'steps'-> -1 = %s::jsonb "
     "THEN finder->'steps' ELSE "
     f"(CASE WHEN jsonb_array_length(finder->'steps') >= {_LOOKUP_STEP_LIMIT} "
     "THEN (finder->'steps') - 0 ELSE COALESCE(finder->'steps', '[]'::jsonb) END) "
-    "|| jsonb_build_array(%s::text) END)"
+    "|| jsonb_build_array(%s::jsonb) END)"
 )
+
+
+def _lookup_step(action, progress):
+    # 有公开说明时随同原动作保存；旧记录与没有模型文案的动作仍可直接读取。
+    return {"action": action, "text": progress} if progress else action
 
 
 def _lookup_steps(finder, action):
@@ -455,14 +460,15 @@ class AgentRepository:
                 "RETURNING *",
                 (
                     Jsonb({"phase": "running", "claim": claim, "activity": "preparing"}),
-                    "preparing",
-                    "preparing",
+                    Jsonb("preparing"),
+                    Jsonb("preparing"),
                     iid,
                     cid,
                 ),
             ).fetchone()
 
-    def set_lookup_activity(self, cid, iid, revision, claim, activity):
+    def set_lookup_activity(self, cid, iid, revision, claim, activity, progress=""):
+        step = Jsonb(_lookup_step(activity, progress))
         # 同一任务可被修订或重领，旧执行的进度也必须通过版本和领取凭据校验。
         return (
             self.query(
@@ -471,7 +477,7 @@ class AgentRepository:
                 "AND revision=%s AND NOT cancelled "
                 "AND finder->>'kind' IN ('book_lookup','general_task') "
                 "AND finder->>'phase'='running' AND finder->>'claim'=%s RETURNING id",
-                (Jsonb({"activity": activity}), activity, activity, cid, iid, revision, claim),
+                (Jsonb({"activity": activity}), step, step, cid, iid, revision, claim),
                 one=True,
             )
             is not None
@@ -491,8 +497,8 @@ class AgentRepository:
                 "RETURNING finder->>'kind' AS kind",
                 (
                     Jsonb({"phase": "reported", **report}),
-                    report["status"],
-                    report["status"],
+                    Jsonb(_lookup_step(report["status"], report.get("progress"))),
+                    Jsonb(_lookup_step(report["status"], report.get("progress"))),
                     Jsonb(candidates),
                     iid,
                     cid,

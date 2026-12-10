@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import os
 import tempfile
 import unittest
 from dataclasses import replace
@@ -16,11 +15,8 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
-from psycopg.rows import dict_row
-from psycopg_pool import AsyncConnectionPool
 from pydantic import PrivateAttr
-from test_repository import PostgresTestCase
+from sqlite_fixture import sqlite_settings
 
 from bookfinder_shop.agent.auth import (
     SESSION_SECONDS,
@@ -29,11 +25,11 @@ from bookfinder_shop.agent.auth import (
     visitor_cookie_name,
 )
 from bookfinder_shop.agent.harness import DurableSummary, RunContext, build_harness
-from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.settings import Settings
+from bookfinder_shop.agent.sqlite_repository import SQLiteWebRepository
 from bookfinder_shop.agent.telemetry import Telemetry, compact_exception, error_details, sanitize
 from bookfinder_shop.agent.tools import tool_failure
-from bookfinder_shop.agent.web import create_app
+from bookfinder_shop.agent.web import create_app, open_databases
 
 
 class ScriptedModel(ChatOpenAI):
@@ -154,24 +150,17 @@ class LogTests(unittest.TestCase):
             self.assertNotIn("never-print", (Path(temp) / "events.jsonl").read_text())
 
 
-class AgentDatabaseTests(PostgresTestCase):
+class AgentDatabaseTests(unittest.TestCase):
     def setUp(self):
-        super().setUp()
-        self.repo = AgentRepository(self.pool, channel="web", visitor="test-owner")
+        self.settings = sqlite_settings(self)
+        self.repo = SQLiteWebRepository(self.settings.sqlite_path, visitor="test-owner")
         self.repo.initialize()
-        self.repo.query(
-            "TRUNCATE agent.outbox, agent.inbox, agent.media, agent.items, agent.conversations"
-        )
         self.cid = self.repo.create()["id"]
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.logs = Telemetry(Path(self.temp.name))
+        self.logs = Telemetry(self.settings.log_root)
         self.addCleanup(self.logs.close)
-        self.settings = Settings(os.environ["BOOKFINDER_TEST_DSN"], "placeholder")
         self.books = Mock()
 
     def run_async(self, operation):
-        # psycopg async 在 Windows 也使用官方支持的 Selector。
         with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:
             return runner.run(operation)
 
@@ -312,23 +301,17 @@ class AgentDatabaseTests(PostgresTestCase):
 
         self.run_async(scenario())
 
-    def test_postgres_checkpoint_survives_new_graph(self):
+    def test_sqlite_checkpoint_survives_new_graph(self):
         async def scenario():
-            async with AsyncConnectionPool(
-                self.settings.database_url,
-                open=False,
-                kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
-            ) as pool:
-                saver = AsyncPostgresSaver(pool)
-                await saver.setup()
-                config = {"configurable": {"thread_id": str(self.cid)}}
+            config = {"configurable": {"thread_id": str(self.cid)}}
+            async with open_databases(self.settings) as (_, saver):
                 self.repo.receive(self.cid, "one", "我需要 PDF")
                 await self.graph(model(AIMessage(content="好的")), saver).ainvoke(
                     {"messages": []}, config, context=self.context()
                 )
-                other = self.graph(
-                    model(AIMessage(content="您之前要的是 PDF")), AsyncPostgresSaver(pool)
-                )
+            # 像服务重启一样关闭原连接，再通过新连接读取持久化检查点。
+            async with open_databases(self.settings) as (_, saver):
+                other = self.graph(model(AIMessage(content="您之前要的是 PDF")), saver)
                 saved = await other.aget_state(config)
                 self.assertEqual(saved.values["consumed_seq"], self.repo.latest(self.cid))
                 self.assertTrue(any("PDF" in x.text for x in saved.values["messages"]))
@@ -336,16 +319,12 @@ class AgentDatabaseTests(PostgresTestCase):
         self.run_async(scenario())
 
     def test_web_is_public_over_https_and_rejects_cross_origin(self):
-        settings = replace(
-            self.settings, log_root=Path(self.temp.name), storage_root=Path(self.temp.name)
-        )
-
         def factory(config, repo, books, telemetry, saver):
             return build_harness(
                 config, repo, books, telemetry, saver, model=model(AIMessage(content="好的"))
             )
 
-        app = create_app(settings, graph_factory=factory, books_override=self.books)
+        app = create_app(self.settings, graph_factory=factory, books_override=self.books)
         with TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client:
             self.assertEqual(client.get("https://books.example/api/status").status_code, 200)
             self.assertEqual(client.get("http://books.example/api/status").status_code, 403)
@@ -358,16 +337,12 @@ class AgentDatabaseTests(PostgresTestCase):
             self.assertIn("找书助手", client.get("/").text)
 
     def test_visitor_cookie_survives_restart_and_keeps_the_same_conversations(self):
-        settings = replace(
-            self.settings, log_root=Path(self.temp.name), storage_root=Path(self.temp.name)
-        )
-
         def factory(config, repo, books, telemetry, saver):
             return build_harness(
                 config, repo, books, telemetry, saver, model=model(AIMessage(content="好的"))
             )
 
-        app = create_app(settings, graph_factory=factory, books_override=self.books)
+        app = create_app(self.settings, graph_factory=factory, books_override=self.books)
         options = {
             "backend_options": {"loop_factory": asyncio.SelectorEventLoop},
             "base_url": "https://testserver",

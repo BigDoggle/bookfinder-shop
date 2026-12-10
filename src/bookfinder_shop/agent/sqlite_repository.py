@@ -18,6 +18,7 @@ from .repository import (
     GENERAL_TASK,
     WEB_TASK_KINDS,
     AgentRepository,
+    _lookup_step,
     _lookup_steps,
     has_task_result,
     selected_messages,
@@ -332,14 +333,16 @@ class SQLiteWebRepository(AgentRepository):
             and item["finder"].get("claim") == claim
         )
 
-    def set_lookup_activity(self, cid, iid, revision, claim, activity):
+    def set_lookup_activity(self, cid, iid, revision, claim, activity, progress=""):
         cid, iid = str(cid), str(iid)
         with self.connection(write=True) as conn:
             item = self._lookup(conn, cid, iid)
             if not self._claimed(item, revision, claim):
                 return False
             finder = item["finder"]
-            finder.update(steps=_lookup_steps(finder, activity), activity=activity)
+            finder.update(
+                steps=_lookup_steps(finder, _lookup_step(activity, progress)), activity=activity
+            )
             conn.execute("UPDATE items SET finder=? WHERE id=?", (json_text(finder), iid))
             return True
 
@@ -350,7 +353,11 @@ class SQLiteWebRepository(AgentRepository):
             if not self._active(conn, cid) or not self._claimed(item, revision, claim):
                 return None
             finder = item["finder"]
-            finder.update(report, phase="reported", steps=_lookup_steps(finder, report["status"]))
+            finder.update(
+                report,
+                phase="reported",
+                steps=_lookup_steps(finder, _lookup_step(report["status"], report.get("progress"))),
+            )
             conn.execute(
                 "UPDATE items SET finder=?,candidates=?,waiting=0,updated_at=now() WHERE id=?",
                 (json_text(finder), json_text(candidates), iid),

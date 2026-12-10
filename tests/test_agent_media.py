@@ -1,10 +1,9 @@
-"""真实 PG、PDF 渲染与官方 Harness 组合验证；默认不调用外部模型。"""
+"""真实 SQLite、图片上传与官方 Harness 组合验证；默认不调用外部模型。"""
 
 import asyncio
 import io
 import json
 import os
-import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -17,14 +16,13 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from PIL import Image, ImageDraw
+from sqlite_fixture import sqlite_settings
 from test_agent import model, tool_call
-from test_repository import PostgresTestCase
 
 from bookfinder_shop.agent.harness import RunContext, build_harness, build_model
 from bookfinder_shop.agent.media import MAX_UPLOAD, MediaError, MediaStore
-from bookfinder_shop.agent.repository import AgentRepository
 from bookfinder_shop.agent.service import AgentService
-from bookfinder_shop.agent.settings import Settings
+from bookfinder_shop.agent.sqlite_repository import SQLiteWebRepository
 from bookfinder_shop.agent.telemetry import Telemetry
 from bookfinder_shop.agent.web import create_app
 from bookfinder_shop.books.tools import BookTools
@@ -39,22 +37,14 @@ def png():
     return buffer.getvalue()
 
 
-class MediaAgentTests(PostgresTestCase):
+class MediaAgentTests(unittest.TestCase):
     def setUp(self):
-        super().setUp()
-        self.repo = AgentRepository(self.pool)
+        self.settings = sqlite_settings(self)
+        self.repo = SQLiteWebRepository(self.settings.sqlite_path)
         self.repo.initialize()
-        self.repo.query(
-            "TRUNCATE agent.outbox,agent.inbox,agent.media,agent.items,agent.conversations"
-        )
-        self.cid = self.repo.create()["id"]
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.settings = Settings(
-            os.environ["BOOKFINDER_TEST_DSN"], "placeholder", storage_root=Path(self.temp.name)
-        )
+        self.cid = self.repo.for_visitor("test-owner").create()["id"]
         self.media = MediaStore(self.settings.storage_root, self.repo)
-        self.logs = Telemetry(Path(self.temp.name) / "logs")
+        self.logs = Telemetry(self.settings.log_root)
         self.addCleanup(self.logs.close)
         self.books = BookTools(None)
 
@@ -70,12 +60,9 @@ class MediaAgentTests(PostgresTestCase):
         )
 
     def test_image_only_upload_roundtrip_and_cross_conversation(self):
-        settings = Settings(
-            os.environ["BOOKFINDER_TEST_DSN"],
-            "placeholder",
-            storage_root=Path(self.temp.name),
+        app = create_app(
+            self.settings, graph_factory=lambda *args: Mock(), books_override=self.books
         )
-        app = create_app(settings, graph_factory=lambda *args: Mock(), books_override=self.books)
         with (
             TestClient(app, backend_options={"loop_factory": asyncio.SelectorEventLoop}) as client,
         ):
@@ -95,6 +82,7 @@ class MediaAgentTests(PostgresTestCase):
                 client.post(url + "/messages", json=body, headers=headers).status_code, 200
             )
             self.assertEqual(self.repo.history(cid)[0]["media_ids"], [mid])
+            self.assertEqual(client.get(url).json()["image_sizes"][mid], [120, 160])
             content = client.get(url + "/images/" + mid, headers=headers)
             self.assertEqual(content.headers["content-type"], "image/jpeg")
             self.assertNotIn("exif", Image.open(io.BytesIO(content.content)).info)
@@ -174,7 +162,7 @@ class MediaAgentTests(PostgresTestCase):
             )
             self.assertTrue(any("data:image/jpeg;base64," in str(x.content) for x in m._seen[-1]))
             self.assertNotIn("data:image", str((await graph.aget_state(config)).values))
-            self.assertNotIn("base64", (Path(self.temp.name) / "logs/events.jsonl").read_text())
+            self.assertNotIn("base64", (self.settings.log_root / "events.jsonl").read_text())
 
         self.run_async(scenario())
 
@@ -185,11 +173,13 @@ class MediaAgentTests(PostgresTestCase):
             rows = list(executor.map(lambda _: self.media.save(self.cid, png()), range(2)))
         self.assertEqual(rows[0]["id"], rows[1]["id"])
         row, _ = self.media.get(self.cid, rows[0]["id"])
-        self.repo.query(
-            "INSERT INTO agent.media(id,conversation_id,kind,sha256,width,height,size_bytes) "
-            "SELECT md5(%s||n::text)::uuid,%s,'upload',%s,1,1,1 FROM generate_series(1,99) AS n",
-            (str(self.cid), self.cid, row["sha256"]),
-        )
+        # 填满已有会话的附件配额，重复附件仍应复用原记录。
+        with self.repo.connection(write=True) as conn:
+            conn.executemany(
+                "INSERT INTO media(id,conversation_id,kind,sha256,width,height,size_bytes) "
+                "VALUES(?,?,'upload',?,1,1,1)",
+                [(str(uuid4()), str(self.cid), row["sha256"]) for _ in range(99)],
+            )
         image = Image.new("RGB", (10, 10), "red")
         buffer = io.BytesIO()
         image.save(buffer, "PNG")

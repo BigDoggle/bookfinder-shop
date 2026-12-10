@@ -18,10 +18,11 @@
     <symbol id="icon-copied" viewBox="0 0 24 24"><path d="m4.5 12 4.5 4.5 10-10"/></symbol>
     <symbol id="icon-history" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.3 6.7M4 5v6h6m2-3v4l2.7 1.9"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="icon-tasks" viewBox="0 0 24 24"><path d="M4 6h16m-16 6h16m-16 6h10"/><circle cx="18.5" cy="18" r="1.5"/></symbol>
     <symbol id="icon-paperclip" viewBox="0 0 24 24"><path d="m9 13.5 5.7-5.7a2.4 2.4 0 0 1 3.4 3.4l-7.6 7.6a4 4 0 1 1-5.7-5.7l8.1-8.1a5.5 5.5 0 0 1 7.8 7.8l-8 8"/></symbol>
     <symbol id="icon-send" viewBox="0 0 24 24"><path d="M12 19V5m-5.5 5.5L12 5l5.5 5.5"/></symbol>
     <symbol id="icon-down" viewBox="0 0 24 24"><path d="M12 5v14m-5.5-5.5L12 19l5.5-5.5"/></symbol>
+    <symbol id="icon-task-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="icon-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M16 5v14m-8-10 3 3-3 3"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m14.5 6.5 3 3M5 19l4-.8L19 8.3a2.1 2.1 0 0 0-3-3L6 15.2 5 19Z"/></symbol>
     <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
@@ -38,7 +39,7 @@
         <button id="new-chat" class="rail-button" type="button" aria-label="新对话"><svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></button>
         <button id="toggle-sidebar" class="rail-button" type="button" aria-label="对话历史" aria-controls="sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#icon-history"/></svg></button>
         <button id="toggle-tasks" class="rail-button" type="button" aria-label="任务" aria-controls="tasks" aria-expanded="false" hidden>
-          <svg class="icon" aria-hidden="true"><use href="#icon-tasks"/></svg><span id="task-count" class="task-count" aria-hidden="true" hidden></span>
+          <svg class="icon" aria-hidden="true"><use href="#icon-panel"/></svg><span id="task-count" class="task-count" aria-hidden="true" hidden></span>
         </button>
       </div>
     </nav>
@@ -92,11 +93,14 @@
       </div>
     </main>
 
+    <div id="task-reopen-zone" class="task-reopen-zone" hidden>
+      <button id="reopen-tasks" class="icon-button" type="button" aria-label="展开任务" aria-controls="tasks" aria-expanded="false" data-no-tooltip><svg class="icon" aria-hidden="true"><use href="#icon-panel"/></svg></button>
+    </div>
     <aside id="tasks" class="task-shelf" aria-label="当前对话的任务" inert>
       <div class="task-stack">
         <div class="task-controls">
           <div id="task-assistant-slot"></div>
-          <button id="close-tasks" class="icon-button" type="button" aria-label="收起任务"><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+          <button id="close-tasks" class="icon-button" type="button" aria-label="收起任务" aria-controls="tasks" aria-expanded="true" data-no-tooltip><svg class="icon" aria-hidden="true"><use href="#icon-panel"/></svg></button>
         </div>
         <div class="task-board">
           <p id="no-tasks" class="task-empty">暂无任务</p>
