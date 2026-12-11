@@ -172,17 +172,17 @@ function sidebar(open, pinned = false) {
 function setTaskPanel(open, manual = false) {
     open = open && !$('chat').classList.contains('is-empty');
     if (open && narrow.matches) sidebar(false);
-    const restoreFocus = !open && $('tasks').contains(document.activeElement);
-    const fromCorner = open && document.activeElement === $('reopen-tasks');
+    const corner = $('task-panel-toggle');
+    const restoreFocus = !open && ($('tasks').contains(document.activeElement) || document.activeElement === corner);
     if (!open) for (const node of taskMoves.keys()) stopTaskMove(node);
     workspace.classList.toggle('tasks-open', open);
     $('tasks').inert = !open;
     $('toggle-tasks').setAttribute('aria-expanded', String(open));
-    $('task-reopen-zone').hidden = open || $('toggle-tasks').hidden;
+    corner.setAttribute('aria-expanded', String(open));
+    corner.setAttribute('aria-label', open ? '收起任务' : '展开任务');
     if (restoreFocus) {
-        const opener = $('reopen-tasks');
-        (opener.getClientRects().length ? opener : $('toggle-tasks')).focus({preventScroll:true});
-    } else if (fromCorner) $('close-tasks').focus({preventScroll:true});
+        (corner.getClientRects().length ? corner : $('toggle-tasks')).focus({preventScroll:true});
+    }
     if (manual && !narrow.matches) taskPanelDismissed = !open;
     const indicator = $('assistant-status');
     const slot = $(open ? 'task-assistant-slot' : 'chat-assistant-slot');
@@ -399,7 +399,7 @@ function setEmpty(empty, animate) {
     if (!initializing && wasEmpty === empty && !empty && welcome.hidden) return;
     chat.classList.toggle('is-empty', empty);
     $('toggle-tasks').hidden = empty;
-    $('task-reopen-zone').hidden = empty || workspace.classList.contains('tasks-open');
+    $('task-corner-zone').hidden = empty;
     welcome.inert = !empty;
     if (empty) {
         setTaskPanel(false);
@@ -800,12 +800,14 @@ function createTask(task) {
     summary.append(title, badge, progress);
     const details = element('div', 'task-details');
     details.id = 'task-details-' + task.id;
-    details.hidden = true;
+    details.inert = true;
+    const content = element('div', 'task-details-content');
     const steps = element('ol', 'task-path');
     installScrollIndicator(steps);
     const jump = element('button', 'task-jump', '定位到对话');
     jump.type = 'button';
-    details.append(element('p', 'task-path-title', '执行路径'), steps, jump);
+    content.append(element('p', 'task-path-title', '执行路径'), steps, jump);
+    details.append(content);
     summary.setAttribute('aria-controls', details.id);
     summary.setAttribute('aria-expanded', 'false');
     const surface = element('div', 'task-surface');
@@ -813,8 +815,10 @@ function createTask(task) {
     node.append(surface);
     const entry = {node, summary, title, label, action, steps, jump, task: null, pathSignature: ''};
     summary.onclick = () => {
-        details.hidden = !details.hidden;
-        summary.setAttribute('aria-expanded', String(!details.hidden));
+        // 收起时立即停止交互，保留节点让高度过渡走完；再次点击可自然反向。
+        const expand = summary.getAttribute('aria-expanded') !== 'true';
+        summary.setAttribute('aria-expanded', String(expand));
+        details.inert = !expand;
     };
     jump.onclick = () => focusTaskMessage(entry.task.anchor);
     taskNodes.set(task.id, entry);
@@ -1137,9 +1141,7 @@ function startNewConversation() {
 brand.onclick = $('new-chat').onclick = startNewConversation;
 $('toggle-sidebar').onclick = () => sidebar(!historyPinned, !historyPinned);
 $('close-sidebar').onclick = () => sidebar(false);
-$('toggle-tasks').onclick = () => setTaskPanel(!workspace.classList.contains('tasks-open'), true);
-$('close-tasks').onclick = () => setTaskPanel(false, true);
-$('reopen-tasks').onclick = () => setTaskPanel(true, true);
+$('toggle-tasks').onclick = $('task-panel-toggle').onclick = () => setTaskPanel(!workspace.classList.contains('tasks-open'), true);
 $('drawer-shade').onclick = closeDrawers;
 for (const node of [$('toggle-sidebar'), $('sidebar')]) {
     node.addEventListener('pointerenter', event => {

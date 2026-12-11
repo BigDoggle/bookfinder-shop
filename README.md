@@ -1,42 +1,58 @@
+<p align="center"><img src="docs/assets/bookfinder-mark.png" width="60" height="60" alt="Bookfinder 大小眼标志"></p>
+
 # Bookfinder Shop
 
-网页找书助手。访客直接输入书名、ISBN 或上传封面。Agent 根据书名、版次与分册检索，并在对话里给出匹配的来源链接。
+一个可以看封面、核对版次的网页找书助手。输入书名、ISBN，或发一张封面图，就能在对话里获取匹配的书目和来源链接。
 
-网页使用 DeepSeek 和现有书源搜索，支持用 SQLite 在单机保存访客对话与执行进度。访客免登录，按浏览器保留独立对话。使用与验证方式见[开发说明](docs/development.md#网页找书助手)。
+**[在线体验 ↗](https://books.bigdoggy.cn/)** · [本地运行](#本地运行) · [项目文档](docs/README.md)
 
-## 从这里开始
+## 一次找书对话
 
-- [找书模块设计](docs/design/book-finding.md)：本阶段实现依据。
-- [Agent 模块设计](docs/design/agent-design.md)：Harness、Memory、工具、运行中追加输入与回复规则；实现范围见开发说明。
-- [产品需求](docs/product/prd.md)：整体业务边界。
-- [文档导航](docs/README.md)：研究依据和后续设计入口。
-- [实验说明](experiments/README.md)：现有脚本的用途与复现方式。
-- [开发说明](docs/development.md)：正式模块的安装、运行和测试。
-- [部署说明](docs/deployment.md)：GitHub Actions 检查、正式发布、回退和恢复。
+这次查找的两本教材分别是 Sheldon Axler 的《Linear Algebra Done Right》英文第四版和同济大学数学系的《高等数学》第七版上册。回复列出了两本书的版次和 ISBN，点击底部的书源按钮即可打开对应书目。
 
-## 目录约定
+![真实找书对话，左侧是用户的教材要求和助手回复，右侧是对应任务的进展](docs/assets/book-search-chat.png)
 
-```text
-docs/                  产品、模块设计、研究结论与验证证据
-src/bookfinder_shop/   正式业务代码；不直接复制实验脚本作为服务
-tests/                 正式模块测试
-scripts/               构建、发布、配置和专项验证入口
-infra/azure/           服务器部署控制器和 systemd 模板
-requirements/          构建与运行依赖锁
-.github/workflows/     自动检查和 Azure 发布工作流
-experiments/           书源检索、异步任务和告警实验
-var/                   本机文件、第三方参考源码、工具、临时数据和日志（不入库）
-.local/                本机加密凭据（不入库）
+## 可以怎样找书
+
+- **从手头的线索开始。** 书名、作者、ISBN 或封面都可以作为起点。遇到同名书或多个版本，助手会结合你给的线索核对；需要你做选择时，会在对话里追问。
+- **在原对话里补充要求。** 先说“帮我找同济版《高等数学》”，再补一句“第七版，只要上册”。这条补充会回到原来的任务，右侧卡片也会更新。
+- **一次找几本。** 不同书目可以并行检索。你可以展开任一卡片查看执行进展，也可以从卡片跳回对应消息。找到后，点击回复中的书籍入口，前往来源页面查看资源。
+
+网页免登录，按浏览器保留会话。除了找书，也可以在同一对话里请助手检索公开网页或整理资料。
+
+## Router 和 Worker 如何配合
+
+用户始终在同一个聊天框与 Router 对话。Router 根据上下文判断，一条新消息是在补充已有要求，还是在提出另一件事。
+
+```mermaid
+flowchart LR
+    U["用户"] <-->|消息与答复| R["Router"]
+    R -->|委托或补充要求| A["Worker · 任务 A"]
+    R -->|新的独立任务| B["Worker · 任务 B"]
+    A -->|结果或待确认的问题| R
+    B -->|结果或待确认的问题| R
 ```
+
+例如，正在找《高等数学》时，用户说“只要上册”，Router 会把补充交给原 Worker；如果接着说“再帮我找一本《化工原理》”，Router 可以创建另一个任务。每个 Worker 拥有自己的上下文，按需调用书源检索和网页工具。任务进展显示在卡片上，最终由 Router 结合用户最新要求回复。
+
+两层 Agent 都使用 Deep Agents 和 DeepSeek。SQLite 在本机保存对话、任务进度和执行检查点。[Agent 设计](docs/design/agent-design.md) · [书源检索与版次核对](docs/design/book-finding.md)
 
 ## 本地运行
 
-使用 Python 3.12 创建虚拟环境，安装项目后启动网页。
+以下命令适用于 Windows PowerShell。请先安装 **Python 3.12**，并在当前终端环境中配置模型密钥 `API_KEY_DEEPSEEK`。
 
 ```powershell
-python -m venv .venv
-.venv/Scripts/python -m pip install -e ".[dev]"
-./scripts/start_agent_local.ps1
+git clone https://github.com/BigDoggle/bookfinder-shop.git
+cd bookfinder-shop
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\scripts\start_agent_local.ps1
 ```
 
-模型密钥、可选书源和测试命令见[开发说明](docs/development.md)。
+启动后打开 [localhost:8765](http://localhost:8765/)。默认使用本地 SQLite。要复现截图中的书源检索，请按开发说明配置相应书源。[书源配置与测试命令](docs/development.md#书源)
+
+## 开发与部署
+
+- [产品范围](docs/product/prd.md) · 输入方式、任务流程和书籍入口
+- [开发说明](docs/development.md) · 本地配置、书源接入和测试
+- [部署说明](docs/deployment.md) · GitHub Actions 自动发布至 Azure、健康检查与回退

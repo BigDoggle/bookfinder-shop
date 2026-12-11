@@ -153,8 +153,8 @@ test('任务角标、原位展开入口和定位按钮', async t => {
             });
             await page.goto(process.env.BOOKFINDER_TEST_ORIGIN || 'http://127.0.0.1:8774');
             if (mobile) await page.locator('#toggle-tasks').click();
-            const close = page.locator('#close-tasks'), open = page.locator('#reopen-tasks');
-            await close.waitFor();
+            const toggle = page.locator('#task-panel-toggle');
+            await toggle.waitFor();
             const cards = page.locator('[data-task-key]');
             for (let i=0;i<states.length;i++)
                 assert.equal(await cards.locator('.task-label').nth(i).textContent(),states[i][2]);
@@ -170,33 +170,79 @@ test('任务角标、原位展开入口和定位按钮', async t => {
                 return (line.top+line.bottom-box.top-box.bottom)/2;
             });
             assert.ok(Math.abs(lineOffset)<=2,'定位按钮文本行垂直居中');
-            const before=await close.boundingBox();
-            await close.click();
+            const details=cards.first().locator('.task-details');
+            if (!mobile) {
+                const resting=await jump.evaluate(n=>getComputedStyle(n).backgroundColor);
+                await jump.hover();
+                await jump.evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
+                assert.notEqual(await jump.evaluate(n=>getComputedStyle(n).backgroundColor),resting);
+                // 在收起过半时重新展开，检查动画起点、交互状态和恢复后的高度。
+                const heights=await details.evaluate(async n=>{
+                    const button=n.previousElementSibling, height=()=>n.getBoundingClientRect().height;
+                    const full=height();
+                    button.click();
+                    const slide=n.getAnimations().find(a=>a.transitionProperty==='grid-template-rows');
+                    if (!slide || !n.inert) throw new Error('缺少收起过渡或仍可点击');
+                    slide.currentTime=slide.effect.getTiming().duration/2;
+                    const mid=height();
+                    button.click();
+                    const reversed=height();
+                    await Promise.all(n.getAnimations().map(a=>a.finished));
+                    return [full,mid,reversed,height()];
+                });
+                assert.ok(heights[1]>0 && heights[1]<heights[0]);
+                assert.ok(Math.abs(heights[2]-heights[1])<=1 && Math.abs(heights[3]-heights[0])<=1);
+            } else await page.emulateMedia({reducedMotion:'reduce'});
+            await cards.first().locator('.task-summary').click();
+            await details.evaluate(n=>Promise.all(n.getAnimations().map(a=>a.finished)));
+            assert.ok(await details.evaluate(n=>n.inert && n.getBoundingClientRect().height===0));
+            const before=await toggle.boundingBox();
+            if (!mobile) {
+                // 用真实点击反转尚未结束的滑动，逐帧检查同一个按钮与鼠标的命中位置。
+                await toggle.evaluate(n=>{
+                    const initial=n.getBoundingClientRect(), x=initial.x+initial.width/2, y=initial.y+initial.height/2;
+                    window.cornerSamples=[];
+                    function frame() {
+                        const r=n.getBoundingClientRect();
+                        window.cornerSamples.push([r.x-initial.x,r.y-initial.y,n.contains(document.elementFromPoint(x,y))]);
+                        window.cornerFrame=requestAnimationFrame(frame);
+                    }
+                    frame();
+                });
+                for (const expanded of [false,true]) {
+                    await page.mouse.click(before.x+before.width/2,before.y+before.height/2);
+                    assert.equal(await toggle.getAttribute('aria-expanded'),String(expanded));
+                    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+                }
+                const samples=await page.evaluate(()=>{cancelAnimationFrame(window.cornerFrame);return window.cornerSamples;});
+                assert.ok(samples.length >= 3 && samples.every(([dx,dy,hit])=>dx===0 && dy===0 && hit));
+            }
+            await toggle.click();
             if (mobile) {
-                assert.equal(await open.isVisible(),false);
+                assert.equal(await toggle.isVisible(),false);
                 await page.locator('#toggle-tasks').click();
-                await close.waitFor();
+                await toggle.waitFor();
                 continue;
             }
             await page.mouse.move(200,400);
-            const opacity = v=>page.waitForFunction(v=>+getComputedStyle(document.getElementById('reopen-tasks')).opacity===v,v);
+            const opacity = v=>page.waitForFunction(v=>+getComputedStyle(document.getElementById('task-panel-toggle')).opacity===v,v);
             await opacity(0);
-            const after=await open.boundingBox();
+            const after=await toggle.boundingBox();
             assert.ok(Math.abs(before.x-after.x)<1 && Math.abs(before.y-after.y)<1);
             await page.mouse.move(after.x-5,after.y+after.height/2);
             await opacity(1);
-            await open.click();
-            await close.waitFor();
+            await toggle.click();
+            assert.equal(await toggle.getAttribute('aria-label'),'收起任务');
             // 用键盘收起后，焦点应落在原位置可见的展开入口。
             await page.mouse.move(200,400);
-            await close.focus();
+            await toggle.focus();
             await page.keyboard.press('Enter');
-            assert.equal(await open.evaluate(n=>n===document.activeElement),true);
+            assert.equal(await toggle.evaluate(n=>n===document.activeElement),true);
             await opacity(1);
             await page.keyboard.press('Enter');
-            assert.equal(await close.evaluate(n=>n===document.activeElement),true);
+            assert.equal(await toggle.evaluate(n=>n===document.activeElement),true);
             await page.locator('#brand').click();
-            assert.equal(await open.isVisible(),false);
+            assert.equal(await toggle.isVisible(),false);
         } finally { await page.close(); }
     }
 });

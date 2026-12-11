@@ -700,21 +700,24 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: .35rem;
-    padding: 0 .75rem .38rem;
+    /* 为独立按钮保留原来的位置，状态提示和第一张卡的位置保持不变。 */
+    min-height: 2.5rem;
+    padding: 0 3.22rem .38rem .75rem;
 }
-.task-controls .icon, #reopen-tasks .icon { width: .95rem; height: .95rem; }
-.task-reopen-zone { display: none; }
+.task-corner-zone {
+    position: fixed; z-index: 7;
+    inset-block-start: 1.12rem; inset-inline-end: 1.3rem;
+}
+#task-panel-toggle .icon { width: .95rem; height: .95rem; }
+#task-panel-toggle[aria-expanded="false"] .icon { transform: scaleX(-1); }
+#task-panel-toggle:active { transform: none; background: var(--selected); }
+.workspace:not(.tasks-open) .task-corner-zone { display: none; }
 @media (min-width: 761px) and (hover: hover) and (pointer: fine) {
-    /* 与展开时的按钮同坐标；外边的留白也能唤出按钮。 */
-    .task-reopen-zone {
-        display: block; position: absolute; z-index: 3;
-        inset-block-start: .47rem; inset-inline-end: .65rem;
-        padding: .65rem;
-    }
-    #reopen-tasks { opacity: 0; transition: opacity var(--fast) var(--ease), background var(--fast); }
-    #reopen-tasks .icon { transform: scaleX(-1); }
-    .task-reopen-zone:hover #reopen-tasks, #reopen-tasks:focus-visible { opacity: 1; }
+    .workspace:not(.tasks-open) .task-corner-zone { display: block; }
+    /* 收起时扩大悬浮感应区，按钮本身不位移也不换节点。 */
+    .workspace:not(.tasks-open) .task-corner-zone::before { content: ""; position: absolute; inset: -.65rem; }
+    #task-panel-toggle { transition: opacity var(--fast), background var(--fast); }
+    .workspace:not(.tasks-open) .task-corner-zone:not(:hover) #task-panel-toggle:not(:focus-visible) { opacity: 0; }
 }
 .task-board {
     display: grid;
@@ -898,7 +901,17 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
 .task-card[data-action="unavailable"] .task-state::after {
     content: "!"; position: absolute; font: 750 .74rem/1 system-ui;
 }
-.task-details { padding: 0 .89rem .7rem; animation: message-in .21s var(--ease) both; }
+.task-details {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+    transition: grid-template-rows .22s ease-in-out, opacity .22s ease-in-out, visibility .22s;
+}
+.task-summary[aria-expanded="true"] + .task-details { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.task-details-content { min-height: 0; overflow: hidden; padding-inline: .89rem; }
+/* 将底部留白放入裁切内容，收到底时不留空隙。 */
+.task-details-content::after { content: ""; display: block; height: .7rem; }
 .task-path-title { color: var(--muted); font-size: .76rem; font-weight: 650; }
 .task-path {
     max-height: 9rem;
@@ -930,18 +943,21 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
     min-height: 1.85rem;
     margin: .55rem 0 0 auto;
     padding: 0 .7rem;
-    border: 1.5px solid #a3a3a3;
-    border-radius: .65rem;
-    background: var(--panel);
+    border: 1.5px solid #b8b8b8;
+    border-radius: .45rem;
+    background: transparent;
     color: var(--ink);
     font: inherit;
     font-size: .77rem;
     font-weight: 600;
     line-height: 1;
     cursor: pointer;
-    transition: background var(--fast), transform var(--fast);
+    transition: border-color var(--fast), background-color var(--fast), transform var(--fast);
 }
-.task-jump:hover { background: var(--hover); }
+@media (hover: hover) {
+    .task-jump:hover { background-color: var(--hover); border-color: #939393; }
+}
+.task-jump:focus-visible { background-color: var(--hover); }
 .task-jump:active { transform: scale(.97); }
 .task-card.task-moving { opacity: 0 !important; pointer-events: none; }
 .task-flight { position: fixed; z-index: 7; margin: 0; pointer-events: none; }
@@ -1025,6 +1041,7 @@ textarea::placeholder { color: var(--quiet); opacity: 1; }
         max-height: min(72dvh, calc(100dvh - 6.5rem));
         padding: 0 0 .2rem;
     }
+    .task-corner-zone { inset-block-start: max(.55rem, env(safe-area-inset-top)); inset-inline-end: .97rem; }
     .task-board { padding-inline: .55rem; }
     .undo-notices { inset-block-end: max(7.4rem, calc(env(safe-area-inset-bottom) + 6.5rem)); }
     .chat-bottom { padding-bottom: max(.7rem, env(safe-area-inset-bottom)); }
