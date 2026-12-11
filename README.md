@@ -1,41 +1,45 @@
-<p align="center"><img src="docs/assets/bookfinder-mark.png" width="60" height="60" alt="Bookfinder 大小眼标志"></p>
+<h1 align="center"><img src="docs/assets/bookfinder-banner.png" alt="Bookfinder · 找书助手" width="100%"></h1>
 
-# Bookfinder Shop
+<p align="center">发来书名、ISBN 或一张封面，在对话里核对版本，找到对应的书源链接。</p>
 
-一个可以看封面、核对版次的网页找书助手。输入书名、ISBN，或发一张封面图，就能在对话里获取匹配的书目和来源链接。
+<p align="center">
+  <a href="https://docs.python.org/zh-cn/3.12/"><img alt="Python 3.12" src="docs/assets/badge-python.svg"></a>
+  <a href="docs/design/agent-design.md"><img alt="Agent 框架为 Deep Agents" src="docs/assets/badge-agent.svg"></a>
+  <a href="https://sqlite.org/"><img alt="数据库为 SQLite" src="docs/assets/badge-sqlite.svg"></a>
+</p>
 
-**[在线体验 ↗](https://books.bigdoggy.cn/)** · [本地运行](#本地运行) · [项目文档](docs/README.md)
+<p align="center">
+  <strong><a href="https://books.bigdoggy.cn/">在线体验 ↗</a></strong> ·
+  <a href="#本地运行">本地运行</a> ·
+  <a href="docs/README.md">项目文档</a>
+</p>
 
-## 一次找书对话
+![真实找书对话：左侧是两本教材的版次、ISBN 和书源入口，右侧是各自的任务卡](docs/assets/book-search-chat.png)
 
-这次查找的两本教材分别是 Sheldon Axler 的《Linear Algebra Done Right》英文第四版和同济大学数学系的《高等数学》第七版上册。回复列出了两本书的版次和 ISBN，点击底部的书源按钮即可打开对应书目。
-
-![真实找书对话，左侧是用户的教材要求和助手回复，右侧是对应任务的进展](docs/assets/book-search-chat.png)
+<p align="center"><em>一次查找《Linear Algebra Done Right》英文第四版和同济《高等数学》第七版上册。</em></p>
 
 ## 可以怎样找书
 
-- **从手头的线索开始。** 书名、作者、ISBN 或封面都可以作为起点。遇到同名书或多个版本，助手会结合你给的线索核对；需要你做选择时，会在对话里追问。
-- **在原对话里补充要求。** 先说“帮我找同济版《高等数学》”，再补一句“第七版，只要上册”。这条补充会回到原来的任务，右侧卡片也会更新。
-- **一次找几本。** 不同书目可以并行检索。你可以展开任一卡片查看执行进展，也可以从卡片跳回对应消息。找到后，点击回复中的书籍入口，前往来源页面查看资源。
+- **只有封面也可以开始。** 拍下手里的教材发到对话里。遇到同名书或多个版次，助手会结合图片核对，必要时再问你是哪一本。
+- **可以边找边补充。** 想起老师要求的版次或分册，直接在原对话里补一句就行。
+- **几本书可以一起找。** 右侧每张任务卡对应一本书。点开卡片可以看进展，找到后从回复中的链接打开书源页面。
 
 网页免登录，按浏览器保留会话。除了找书，也可以在同一对话里请助手检索公开网页或整理资料。
 
-## Router 和 Worker 如何配合
+## 系统架构
 
-用户始终在同一个聊天框与 Router 对话。Router 根据上下文判断，一条新消息是在补充已有要求，还是在提出另一件事。
+![网页工作台与 Router 交换消息。Router 向可并行运行的 Worker 派发自然语言委托，接收任务回报。Worker 按需调用检索和阅读工具，两层 Agent 共用模型服务和 SQLite 存储。](docs/assets/router-workers.png)
 
-```mermaid
-flowchart LR
-    U["用户"] <-->|消息与答复| R["Router"]
-    R -->|委托或补充要求| A["Worker · 任务 A"]
-    R -->|新的独立任务| B["Worker · 任务 B"]
-    A -->|结果或待确认的问题| R
-    B -->|结果或待确认的问题| R
-```
+网页服务在同一进程内运行 Router 和 Worker。两者都由 Deep Agents 构建，使用 DeepSeek。**同一段对话由 Router 按顺序处理，其中的独立任务可以交给多个 Worker 并行执行。**
 
-例如，正在找《高等数学》时，用户说“只要上册”，Router 会把补充交给原 Worker；如果接着说“再帮我找一本《化工原理》”，Router 可以创建另一个任务。每个 Worker 拥有自己的上下文，按需调用书源检索和网页工具。任务进展显示在卡片上，最终由 Router 结合用户最新要求回复。
+| 模块 | 职责 |
+| --- | --- |
+| 网页工作台 | 接收文字和图片，在聊天区展示 Router 的答复，在任务卡中展示工具执行进度。 |
+| Router | 持有会话上下文，处理简单问答。需要派工时，用自然语言说明目标，选取相关消息和附件。收到补充要求时可以更新原任务。 |
+| Worker | 每个任务有独立的上下文，开启模型推理，按需检索书源、搜索和读取网页。结果、待确认的问题及遇到的限制都以自然语言报回 Router。 |
+| SQLite | 业务库存储任务队列、修订版本和会话收件箱。独立的检查点库保存 Agent 的执行位置和上下文，供后续恢复。 |
 
-两层 Agent 都使用 Deep Agents 和 DeepSeek。SQLite 在本机保存对话、任务进度和执行检查点。[Agent 设计](docs/design/agent-design.md) · [书源检索与版次核对](docs/design/book-finding.md)
+**后台任务怎样回到对话里？** Worker 完成一次任务回报时，服务在同一数据库事务中保存结果，并将事件写入对应会话的收件箱。Router 读取事件，结合用户的最新消息决定答复、追问或继续派工。用户在执行期间修改要求后，旧版本的回报会被过滤。服务重启后，从尚未处理的事件继续。[Agent 设计](docs/design/agent-design.md) · [书源检索与核对](docs/design/book-finding.md)
 
 ## 本地运行
 
