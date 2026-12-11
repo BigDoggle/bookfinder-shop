@@ -18,12 +18,6 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import PrivateAttr
 from sqlite_fixture import sqlite_settings
 
-from bookfinder_shop.agent.auth import (
-    SESSION_SECONDS,
-    issue_session,
-    session_visitor,
-    visitor_cookie_name,
-)
 from bookfinder_shop.agent.harness import DurableSummary, RunContext, build_harness
 from bookfinder_shop.agent.settings import Settings
 from bookfinder_shop.agent.sqlite_repository import SQLiteWebRepository
@@ -70,18 +64,6 @@ def tool_call(name, args, call_id="call-1"):
 
 
 class LogTests(unittest.TestCase):
-    def test_visitor_session_expiration_tampering_and_key_rotation(self):
-        secret = "test-visitor-secret"
-        value = issue_session(secret, visitor="owner", now=1000)
-        self.assertEqual(session_visitor(value, secret, now=1000), "owner")
-        self.assertTrue(session_visitor(value, secret, now=1000 + SESSION_SECONDS - 1))
-        self.assertIsNone(session_visitor(value, secret, now=1000 + SESSION_SECONDS))
-        self.assertIsNone(session_visitor(value, "rotated-visitor-secret", now=1000))
-        self.assertIsNone(session_visitor(value + "tampered", secret, now=1000))
-        self.assertNotIn(secret, value)
-        for invalid in ("bad", "1.nonce.签名", "x.nonce.signature"):
-            self.assertIsNone(session_visitor(invalid, secret, now=0))
-
     def test_tool_runtime_context_has_no_secret_configuration(self):
         from dataclasses import asdict
 
@@ -336,45 +318,48 @@ class AgentDatabaseTests(unittest.TestCase):
             )
             self.assertIn("找书助手", client.get("/").text)
 
-    def test_visitor_cookie_survives_restart_and_keeps_the_same_conversations(self):
+    def test_shared_workspace_survives_restart_without_cookies(self):
         def factory(config, repo, books, telemetry, saver):
             return build_harness(
                 config, repo, books, telemetry, saver, model=model(AIMessage(content="好的"))
             )
 
-        app = create_app(self.settings, graph_factory=factory, books_override=self.books)
+        def make_app():
+            return create_app(self.settings, graph_factory=factory, books_override=self.books)
+
         options = {
             "backend_options": {"loop_factory": asyncio.SelectorEventLoop},
             "base_url": "https://testserver",
         }
+        self.repo.receive(self.cid, "legacy-pending", "旧访客的待处理消息")
+        app = make_app()
         with TestClient(app, **options) as client:
-            self.assertEqual(client.post("/api/auth/session").status_code, 404)
-            with patch("bookfinder_shop.agent.auth.time.time", return_value=1000):
-                response = client.get("/api/status")
-                created = client.post("/api/conversations").json()
-            self.assertEqual(response.status_code, 200)
-            header = response.headers["set-cookie"]
-            for flag in ("HttpOnly", "Secure", "SameSite=strict", "Max-Age=2592000"):
-                self.assertIn(flag, header)
-            saved = client.cookies.get(visitor_cookie_name(True))
-            secret = app.state.visitor_secret
-
-        # 新浏览器默认是另一访客；恢复该浏览器先前的 Cookie 才能看到原会话。
-        with TestClient(app, **options) as client:
+            self.assertNotIn("set-cookie", client.get("/").raise_for_status().headers)
+            self.assertNotIn("set-cookie", client.get("/api/status").raise_for_status().headers)
             self.assertEqual(client.get("/api/conversations").json(), [])
-            client.cookies.set(
-                visitor_cookie_name(True), saved, domain="testserver.local", path="/"
-            )
-            with patch("bookfinder_shop.agent.auth.time.time", return_value=2000):
-                response = client.get("/api/status")
-                self.assertEqual(client.get("/api/conversations").json()[0]["id"], created["id"])
-            self.assertEqual(response.status_code, 200)
-            renewed = client.cookies.get(visitor_cookie_name(True))
-            self.assertEqual(app.state.visitor_secret, secret)
-            self.assertEqual(
-                session_visitor(renewed, secret, now=1000 + SESSION_SECONDS),
-                session_visitor(saved, secret, now=1000),
-            )
+            self.assertEqual(app.state.repo.runnable(), [])
+            created = client.post("/api/conversations").raise_for_status()
+            self.assertNotIn("set-cookie", created.headers)
+            cid = created.json()["id"]
+            # 只验证网页请求与 SQLite 的读写，避免模型任务影响服务重启的计时。
+            with patch.object(app.state.service, "wake"):
+                sent = client.post(
+                    f"/api/conversations/{cid}/messages",
+                    json={"external_id": str(uuid4()), "content": "帮我找一本教材"},
+                ).raise_for_status()
+            self.assertTrue(sent.json()["accepted"])
+
+        # 新服务进程对应的新应用实例与新浏览器均从空 Cookie 开始。
+        with TestClient(make_app(), **options) as client:
+            self.assertFalse(client.cookies)
+            history = client.get("/api/conversations").raise_for_status().json()
+            self.assertEqual([c["id"] for c in history], [cid])
+            detail = client.get(f"/api/conversations/{cid}").raise_for_status().json()
+            self.assertEqual([m["content"] for m in detail["messages"]], ["帮我找一本教材"])
+            self.assertEqual(client.get(f"/api/conversations/{self.cid}").status_code, 404)
+
+        # 原访客的对话仍在原归属下，公共工作区只读取自己的记录。
+        self.assertEqual(self.repo.conversation(self.cid)["id"], self.cid)
 
     def test_paused_conversation_does_not_commit_reply(self):
         seq = self.repo.receive(self.cid, "one", "找书")["seq"]

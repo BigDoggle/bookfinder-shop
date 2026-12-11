@@ -75,7 +75,7 @@ sudo python3 /path/to/deploy.py status
 /var/lib/bookfinder/sqlite/web.sqlite3.checkpoints  LangGraph 检查点库
 ```
 
-发布与回退共用持久目录。备份时使用 SQLite 备份接口或停写后的完整快照，一起保留两个数据库、访客文件和签名文件。代码回退无法撤销数据库变更。
+发布与回退共用持久目录。备份时使用 SQLite 备份接口或停写后的完整快照，一起保留两个数据库和存放附件的文件目录。代码回退无法撤销数据库变更。
 
 旧环境迁移时，先停写 PostgreSQL 网页服务，使用新版本的 Python 环境执行 `scripts/migrate_web_sqlite.py <空目录>`。脚本在只读事务内复制网页记录和检查点，并校验完整性。将结果交给 `bookfinder` 用户后切换到 `BOOKFINDER_SQLITE_PATH`。原 PostgreSQL 数据可用于迁移验收。
 

@@ -430,9 +430,11 @@ class AgentRepository:
             "SELECT i.id,i.conversation_id FROM agent.items i "
             "JOIN agent.conversations c ON c.id=i.conversation_id "
             "WHERE c.channel='web' AND c.account_id IS NOT NULL AND NOT c.paused "
+            "AND c.account_id=COALESCE(%s,c.account_id) "
             "AND c.deleted_at IS NULL AND NOT i.cancelled "
             "AND i.finder->>'kind' IN ('book_lookup','general_task') "
-            "AND i.finder->>'phase' IN ('pending','running') ORDER BY i.updated_at LIMIT 50"
+            "AND i.finder->>'phase' IN ('pending','running') ORDER BY i.updated_at LIMIT 50",
+            (self.visitor,),
         )
 
     def lookup_cards(self, cid):
@@ -587,10 +589,11 @@ class AgentRepository:
             "AND deleted_at IS NULL AND failure_count<3 "
             "AND c.channel=COALESCE(%s,c.channel) "
             "AND (c.channel<>'web' OR c.account_id IS NOT NULL) "
+            "AND c.account_id IS NOT DISTINCT FROM COALESCE(%s,c.account_id) "
             "AND (retry_at IS NULL OR retry_at<=now()) AND EXISTS "
             "(SELECT 1 FROM agent.inbox i WHERE i.conversation_id=c.id "
             "AND i.seq>c.processed_seq) ORDER BY created_at LIMIT 100",
-            (self.channel,),
+            (self.channel, self.visitor),
         )
 
     def replies(self, cid):

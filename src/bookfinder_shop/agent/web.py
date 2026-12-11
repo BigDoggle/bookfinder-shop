@@ -1,8 +1,7 @@
-"""网页找书助手；公网经 HTTPS 反向代理，访客会话独立保存。"""
+"""网页找书助手；公网经 HTTPS 反向代理，网页访客共用对话工作区。"""
 
 import asyncio
 import os
-import secrets
 import sys
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -18,22 +17,20 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, ConnectionPool
 from pydantic import BaseModel, Field, model_validator
 
-from ..books.links import public_https_url
 from ..books.sources import search_service
-from ..books.storage import FileStore
 from ..books.tools import BookTools
 from .alerts import FeishuAlerter
-from .auth import load_visitor_secret, session_visitor, set_session, visitor_cookie_name
 from .harness import build_harness
 from .lookup import build_worker
 from .media import MAX_UPLOAD, MediaError, MediaStore
-from .repository import TASK_RESULT_REF, AgentRepository
+from .repository import AgentRepository
 from .service import AgentService
 from .settings import Settings
 from .sqlite_repository import SQLiteWebRepository
 from .telemetry import Telemetry, error_details
 
 CONVERSATION_UNDO_WINDOW = timedelta(seconds=5)
+WEB_WORKSPACE_ID = "shared-web-workspace"
 TASK_ACTIONS = frozenset(
     {
         "queued",
@@ -151,14 +148,7 @@ def task_cards(rows, messages, replies, *, paused):
 
 
 def web_reply(row):
-    view = {key: row[key] for key in ("input_seq", "content", "images", "created_at")}
-    if any(not reference.endswith(":" + TASK_RESULT_REF) for reference in row["candidates"]):
-        _, separator, tail = row["content"].rpartition("\n\n")
-        links = tail.splitlines()
-        # 兼容历史回复。只有已登记书目候选附加的末尾独立段落才显示来源按钮。
-        if separator and links and all(public_https_url(link) for link in links):
-            view["source_links"] = links
-    return view
+    return {key: row[key] for key in ("input_seq", "content", "images", "created_at")}
 
 
 @asynccontextmanager
@@ -233,6 +223,8 @@ def create_app(
             for name in ("httpx", "httpcore", "openai", "psycopg.pool"):
                 logging.getLogger(name).setLevel(logging.CRITICAL)
             async with open_databases(config) as (repo, saver):
+                # 网页读写和后台任务都使用固定范围，原访客的记录保留在各自范围。
+                repo = repo.for_visitor(WEB_WORKSPACE_ID)
                 login_file = os.getenv("ZLIBRARY_LOGIN_FILE")
                 try:
                     search = search_service(
@@ -249,9 +241,7 @@ def create_app(
                     if configured:
                         raise
                     search = None
-                storage = FileStore(config.storage_root)
                 books = books_override or BookTools(search)
-                app.state.visitor_secret = await asyncio.to_thread(load_visitor_secret, storage)
                 graph = graph_factory(
                     config,
                     repo,
@@ -309,17 +299,7 @@ def create_app(
         origin = request.headers.get("origin")
         if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
             return JSONResponse({"error": "仅允许同源访问"}, status_code=403)
-        visitor = None
-        renew = False
-        if request.url.path == "/" or request.url.path.startswith("/api/"):
-            secret = request.app.state.visitor_secret
-            visitor = session_visitor(request.cookies.get(visitor_cookie_name(secure)), secret)
-            renew = not visitor or request.url.path in {"/", "/api/status"}
-            visitor = visitor or secrets.token_urlsafe(16)
-            request.state.repo = request.app.state.repo.for_visitor(visitor)
         response = await call_next(request)
-        if visitor and renew:
-            set_session(response, secret, visitor=visitor, secure=secure)
         if (
             request.url.path.startswith("/static/fonts/")
             and request.url.path.endswith(".woff2")
@@ -385,17 +365,17 @@ def create_app(
 
     @app.get("/api/conversations")
     async def conversations(request: Request, deleted: bool = False):
-        rows = await asyncio.to_thread(request.state.repo.conversations, deleted)
+        rows = await asyncio.to_thread(request.app.state.repo.conversations, deleted)
         return [conversation_card(row) for row in rows]
 
     @app.post("/api/conversations")
     async def create(request: Request):
-        return conversation_card(await asyncio.to_thread(request.state.repo.create))
+        return conversation_card(await asyncio.to_thread(request.app.state.repo.create))
 
     @app.patch("/api/conversations/{cid}")
     async def rename_conversation(cid: UUID, body: RenameInput, request: Request):
         try:
-            row = await asyncio.to_thread(request.state.repo.rename, cid, body.title)
+            row = await asyncio.to_thread(request.app.state.repo.rename, cid, body.title)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
         except ValueError:
@@ -406,7 +386,7 @@ def create_app(
     @app.delete("/api/conversations/{cid}")
     async def delete_conversation(cid: UUID, request: Request):
         try:
-            deleted_at = await asyncio.to_thread(request.state.repo.archive, cid)
+            deleted_at = await asyncio.to_thread(request.app.state.repo.archive, cid)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
         task = request.app.state.service.active.get(str(cid))
@@ -421,7 +401,7 @@ def create_app(
     async def restore_conversation(cid: UUID, request: Request):
         try:
             row = await asyncio.to_thread(
-                request.state.repo.restore, cid, window=CONVERSATION_UNDO_WINDOW
+                request.app.state.repo.restore, cid, window=CONVERSATION_UNDO_WINDOW
             )
         except LookupError:
             raise HTTPException(404, "对话不存在或撤销时间已结束") from None
@@ -430,7 +410,7 @@ def create_app(
 
     @app.get("/api/conversations/{cid}")
     async def detail(cid: UUID, request: Request):
-        repo = request.state.repo
+        repo = request.app.state.repo
         try:
             conversation = await asyncio.to_thread(repo.conversation, cid)
         except LookupError:
@@ -478,7 +458,7 @@ def create_app(
 
     @app.post("/api/conversations/{cid}/messages")
     async def receive(cid: UUID, body: MessageInput, request: Request):
-        repo = request.state.repo
+        repo = request.app.state.repo
         try:
             await asyncio.to_thread(repo.conversation, cid)
             row = await asyncio.to_thread(
@@ -502,7 +482,7 @@ def create_app(
     @app.post("/api/conversations/{cid}/images")
     async def upload_image(cid: UUID, request: Request):
         try:
-            await asyncio.to_thread(request.state.repo.conversation, cid)
+            await asyncio.to_thread(request.app.state.repo.conversation, cid)
             data = bytearray()
             async for chunk in request.stream():
                 data.extend(chunk)
@@ -524,7 +504,7 @@ def create_app(
     @app.get("/api/conversations/{cid}/images/{mid}")
     async def image_content(cid: UUID, mid: UUID, request: Request):
         try:
-            await asyncio.to_thread(request.state.repo.conversation, cid)
+            await asyncio.to_thread(request.app.state.repo.conversation, cid)
             row, path = await asyncio.to_thread(request.app.state.media.get, cid, mid)
             return FileResponse(
                 path,
@@ -541,7 +521,7 @@ def create_app(
     @app.post("/api/conversations/{cid}/mode")
     async def mode(cid: UUID, body: ModeInput, request: Request):
         try:
-            await asyncio.to_thread(request.state.repo.pause, cid, body.paused)
+            await asyncio.to_thread(request.app.state.repo.pause, cid, body.paused)
         except LookupError:
             raise HTTPException(404, "会话不存在") from None
         request.app.state.telemetry.emit(

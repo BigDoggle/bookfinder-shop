@@ -38,8 +38,26 @@ def web_url(value):
 
 def referenced_links(text, allowed):
     """从正文逐个识别有依据的网址，并保留实际引用与未获核实的区别。"""
-    urls = re.findall(r"""https?://[^\s<>"'\]】），。；、]+""", text, re.I)
-    return {url if url in allowed else url.rstrip(").,;!?") for url in urls}
+    links = set()
+    pattern = re.compile(r"""https?://[^\s<>"'\]】），。；、]+""", re.I)
+    pos = 0
+    while match := pattern.search(text, pos):
+        url = match.group()
+        markdown = text[max(0, match.start() - 2) : match.start()] == "]("
+        if markdown:
+            # Markdown 的配对右括号结束链接，后面的中文说明不属于网址。
+            depth = 0
+            for i, char in enumerate(url):
+                if char == "(":
+                    depth += 1
+                elif char == ")":
+                    if not depth:
+                        url = url[:i]
+                        break
+                    depth -= 1
+        pos = match.start() + len(url)
+        links.add(url if markdown or url in allowed else url.rstrip(").,;!?"))
+    return links
 
 
 def unverified_links(text, allowed):

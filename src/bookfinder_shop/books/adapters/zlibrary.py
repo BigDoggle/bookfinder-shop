@@ -1,8 +1,13 @@
 """现有 EAPI 检索的独立适配器；账号会话不进入候选、任务或日志。"""
 
 import asyncio
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from math import ceil
+from time import monotonic
 from urllib.parse import urlsplit
 
 import httpx
@@ -19,6 +24,9 @@ from ..models import (
     ToolError,
 )
 from .metadata import catalog_metadata
+
+DEFAULT_LOGIN_COOLDOWN_SECONDS = 300
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -44,6 +52,36 @@ class ZLibraryCredentials:
         object.__setattr__(self, "origin", self.origin.rstrip("/"))
 
 
+class _SessionExpired(BookfinderError):
+    """检索接口明确拒绝当前登录会话。"""
+
+
+def _retry_after_seconds(response: httpx.Response) -> int | None:
+    value = response.headers.get("retry-after", "").strip()
+    if value.isascii() and value.isdecimal():
+        return int(value)
+    if value:
+        try:
+            when = parsedate_to_datetime(value)
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=UTC)
+            return max(0, ceil((when - datetime.now(UTC)).total_seconds()))
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return None
+
+
+def _too_many_logins(response: httpx.Response) -> bool:
+    if response.status_code != 400:
+        return False
+    try:
+        payload = response.json()
+    except ValueError:
+        return False
+    message = payload.get("error") if isinstance(payload, dict) else None
+    return isinstance(message, str) and message.strip().lower().startswith("too many logins")
+
+
 def read_api_response(response: httpx.Response) -> dict:
     if 300 <= response.status_code < 400:
         raise BookfinderError(
@@ -61,19 +99,18 @@ def read_api_response(response: httpx.Response) -> dict:
             ToolError(code=ErrorCode.VERIFICATION_REQUIRED, message="书库要求浏览器验证")
         )
     if response.status_code == 429:
-        retry = response.headers.get("retry-after", "")
         raise BookfinderError(
             ToolError(
                 code=ErrorCode.RATE_LIMIT,
                 message="书库请求频率受限",
                 retryable=True,
-                retry_after_seconds=int(retry) if retry.isdigit() else None,
+                retry_after_seconds=_retry_after_seconds(response),
             )
         )
-    if response.status_code in {401, 403}:
-        raise BookfinderError(
-            ToolError(code=ErrorCode.AUTH_REQUIRED, message="书库登录失效或权限不足")
-        )
+    if response.status_code == 401:
+        raise _SessionExpired(ToolError(code=ErrorCode.AUTH_REQUIRED, message="书库登录会话已失效"))
+    if response.status_code == 403:
+        raise BookfinderError(ToolError(code=ErrorCode.AUTH_REQUIRED, message="书库拒绝访问"))
     if response.status_code >= 500:
         raise BookfinderError(
             ToolError(
@@ -103,8 +140,12 @@ class ZLibraryAdapter:
         credentials: ZLibraryCredentials,
         *,
         client_factory: Callable[[], httpx.AsyncClient] | None = None,
+        login_cooldown_seconds: int = DEFAULT_LOGIN_COOLDOWN_SECONDS,
     ):
+        if login_cooldown_seconds <= 0:
+            raise ValueError("书库登录冷却时间必须大于 0 秒")
         self.credentials = credentials
+        self.login_cooldown_seconds = login_cooldown_seconds
         self.client_factory = client_factory or (
             lambda: httpx.AsyncClient(
                 timeout=httpx.Timeout(20, connect=10),
@@ -113,57 +154,100 @@ class ZLibraryAdapter:
             )
         )
         self._lock = asyncio.Lock()
+        self._session_cookies: httpx.Cookies | None = None
+        self._login_retry_at = 0.0
 
-    async def search(self, query: SearchQuery) -> tuple[Candidate, ...]:
-        # 每次检索使用自己的会话，避免并发调用相互覆盖 Cookie。
-        async with self._lock, self.client_factory() as client:
+    async def _login(self, client: httpx.AsyncClient):
+        remaining = ceil(self._login_retry_at - monotonic())
+        if remaining > 0:
+            raise BookfinderError(
+                ToolError(
+                    code=ErrorCode.RATE_LIMIT,
+                    message="书库登录次数受限",
+                    retry_after_seconds=remaining,
+                )
+            )
+        response = await client.post(
+            self.credentials.origin + "/eapi/user/login",
+            data={"email": self.credentials.email, "password": self.credentials.password},
+        )
+        try:
+            login = read_api_response(response)
+        except BookfinderError as exc:
+            if exc.error.code != ErrorCode.RATE_LIMIT and not (
+                exc.error.code == ErrorCode.INVALID_RESPONSE and _too_many_logins(response)
+            ):
+                raise
+            delay = _retry_after_seconds(response)
+            if delay is None:
+                delay = self.login_cooldown_seconds
+            self._login_retry_at = monotonic() + delay
+            # 其他查询仍可使用备用书源。重试同一任务不会再击中登录端点。
+            raise BookfinderError(
+                ToolError(
+                    code=ErrorCode.RATE_LIMIT,
+                    message="书库登录次数受限",
+                    retry_after_seconds=delay,
+                )
+            ) from None
+
+        user = login.get("user")
+        if login.get("success") != 1 or not isinstance(user, dict):
+            raise BookfinderError(ToolError(code=ErrorCode.AUTH_REQUIRED, message="书库登录未成功"))
+        if not user.get("id") or not user.get("remix_userkey"):
+            raise BookfinderError(
+                ToolError(code=ErrorCode.INVALID_RESPONSE, message="书库未提供预期的会话字段")
+            )
+        host = urlsplit(self.credentials.origin).hostname
+        client.cookies.set("remix_userid", str(user["id"]), domain=host, path="/")
+        client.cookies.set("remix_userkey", str(user["remix_userkey"]), domain=host, path="/")
+        self._session_cookies = httpx.Cookies(client.cookies)
+        logger.info("书库登录成功 source=%s", self.name)
+
+    async def _search_payload(self, client: httpx.AsyncClient, query: SearchQuery) -> dict:
+        terms = [query.search_text]
+        if query.title and not query.isbns and len(query.volumes) == 1:
+            part = query.volumes[0]
+            if part.casefold() not in query.title.casefold():
+                terms.insert(0, f"{query.title} {part}")
+        data = {"limit": str(query.limit), "page": "1"}
+        if query.format:
+            data["extensions[]"] = query.format
+        if query.isbns:
+            data["e"] = "1"
+        # 只有明确返回空列表才移除搜索词中的分册，匹配条件仍由上层核对。
+        for term in terms:
             try:
-                login = read_api_response(
+                payload = read_api_response(
                     await client.post(
-                        self.credentials.origin + "/eapi/user/login",
-                        data={
-                            "email": self.credentials.email,
-                            "password": self.credentials.password,
-                        },
+                        self.credentials.origin + "/eapi/book/search",
+                        data={**data, "message": term},
                     )
                 )
-                user = login.get("user")
-                if login.get("success") != 1 or not isinstance(user, dict):
-                    raise BookfinderError(
-                        ToolError(code=ErrorCode.AUTH_REQUIRED, message="书库登录未成功")
-                    )
-                if not user.get("id") or not user.get("remix_userkey"):
-                    raise BookfinderError(
-                        ToolError(
-                            code=ErrorCode.INVALID_RESPONSE, message="书库未提供预期的会话字段"
-                        )
-                    )
-                host = urlsplit(self.credentials.origin).hostname
-                for name, value in (
-                    ("remix_userid", user["id"]),
-                    ("remix_userkey", user["remix_userkey"]),
-                ):
-                    client.cookies.set(name, str(value), domain=host, path="/")
-                terms = [query.search_text]
-                if query.title and not query.isbns and len(query.volumes) == 1:
-                    part = query.volumes[0]
-                    if part.casefold() not in query.title.casefold():
-                        terms.insert(0, f"{query.title} {part}")
-                data = {"limit": str(query.limit), "page": "1"}
-                if query.format:
-                    data["extensions[]"] = query.format
-                if query.isbns:
-                    data["e"] = "1"
-                # 精确分册先参与排序。只有明确返回空列表才查裸书名，复用同一登录会话。
-                for term in terms:
-                    payload = read_api_response(
-                        await client.post(
-                            self.credentials.origin + "/eapi/book/search",
-                            data={**data, "message": term},
-                        )
-                    )
-                    if payload.get("success") != 1 or payload.get("books") != []:
-                        break
+            except _SessionExpired:
+                self._session_cookies = None
+                raise
+            self._session_cookies = httpx.Cookies(client.cookies)
+            if payload.get("success") != 1 or payload.get("books") != []:
+                break
+        return payload
+
+    async def _search_with_session(self, client: httpx.AsyncClient, query: SearchQuery) -> dict:
+        if self._session_cookies is not None:
+            client.cookies.update(self._session_cookies)
+            try:
+                return await self._search_payload(client, query)
+            except _SessionExpired:
+                # 只有现有会话被明确拒绝才重新登录并重放一次。
+                client.cookies.clear()
+        await self._login(client)
+        return await self._search_payload(client, query)
+
+    async def search(self, query: SearchQuery) -> tuple[Candidate, ...]:
+        # 多个 Worker 共用同一份内存会话。沿用已有的锁协调登录和 Cookie 更新。
+        async with self._lock, self.client_factory() as client:
+            try:
+                payload = await self._search_with_session(client, query)
             except httpx.TimeoutException:
                 raise BookfinderError(
                     ToolError(code=ErrorCode.TIMEOUT, message="书库接口连接超时", retryable=True)
@@ -179,6 +263,7 @@ class ZLibraryAdapter:
                 ToolError(code=ErrorCode.INVALID_RESPONSE, message="书库查询数据结构已变化")
             )
         try:
+            host = urlsplit(self.credentials.origin).hostname
             candidates = []
             for row in payload["books"][: query.limit]:
                 if not isinstance(row, dict) or not row.get("id") or not row.get("hash"):

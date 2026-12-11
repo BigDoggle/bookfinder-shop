@@ -38,10 +38,8 @@ globalThis.BookfinderMarkdown = (() => {
         };
     }
 
-    function renderAssistant(text, sourceLinks = []) {
-        const tail = '\n\n' + sourceLinks.join('\n');
-        const body = sourceLinks.length && text.endsWith(tail) ? text.slice(0, -tail.length) : text;
-        return {html: parser.render(body), sources: sourceLinks.map(httpsUrl).filter(Boolean)};
+    function renderAssistant(text) {
+        return parser.render(text);
     }
 
     return {renderAssistant};

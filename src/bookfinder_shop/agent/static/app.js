@@ -155,6 +155,7 @@ async function api(path, options = {}) {
 }
 
 function sidebar(open, pinned = false) {
+    const wasOpen = workspace.classList.contains('history-open');
     clearTimeout(historyTimer);
     if (open && narrow.matches) setTaskPanel(false);
     historyPinned = open && pinned;
@@ -167,6 +168,8 @@ function sidebar(open, pinned = false) {
     $('sidebar').inert = !open;
     $('toggle-sidebar').setAttribute('aria-expanded', String(open));
     updateOverlay();
+    // 其他浏览器也可以新建或管理共享对话，打开历史时重新读取目录。
+    if (open && !wasOpen && connected) refreshList().catch(showError);
 }
 
 function setTaskPanel(open, manual = false) {
@@ -276,7 +279,6 @@ async function refreshList() {
         const wrapper = element('div', 'conversation-row' + (row.id === current ? ' active' : ''));
         wrapper.dataset.cid = row.id;
         const label = element('button', 'conversation-title', row.title);
-        label.dataset.tooltip = row.title;
         if (row.id === current) label.setAttribute('aria-current', 'true');
         label.onclick = () => select(row.id).catch(showError);
         const more = element('button', 'icon-button conversation-more', '⋯');
@@ -427,23 +429,10 @@ function addReplyText(bubble, message) {
         bubble.append(message.text);
         return;
     }
-    const {html, sources} = BookfinderMarkdown.renderAssistant(message.text, message.sourceLinks);
     const prose = element('div', 'markdown-body');
     // 渲染器关闭原始 HTML，链接和图片也先经过限制。
-    prose.innerHTML = html;
+    prose.innerHTML = BookfinderMarkdown.renderAssistant(message.text);
     bubble.append(prose);
-    if (!sources.length) return;
-    const group = element('div', 'markdown-sources');
-    for (const [index, url] of sources.entries()) {
-        const label = sources.length === 1 ? '打开书籍' : '书源 ' + (index + 1);
-        const link = element('a', 'source-link', label);
-        link.setAttribute('aria-label', label + ' · ' + url.hostname);
-        link.href = url.href;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        group.append(link);
-    }
-    bubble.append(group);
 }
 
 // 同一会话的两侧共用预览层；带修饰键的点击仍可使用浏览器原生的链接操作。
@@ -592,7 +581,7 @@ function createMessage(message, cid, animate) {
             if (event.animationName === 'message-in') row.classList.remove('message-arrival');
         });
     }
-    if (message.text?.trim() || message.sourceLinks?.length) {
+    if (message.text?.trim()) {
         const bubble = element('div', 'bubble');
         addReplyText(bubble, message);
         row.append(bubble);
@@ -632,7 +621,7 @@ function renderMessages(data, cid) {
     }));
     const replies = data.replies.map(reply => ({
         seq: reply.input_seq, role: 'assistant', text: reply.content, createdAt: reply.created_at,
-        sourceLinks: reply.source_links || [], images: (reply.images || []).map(image => ({...image, size: data.image_sizes?.[image.id]}))
+        images: (reply.images || []).map(image => ({...image, size: data.image_sizes?.[image.id]}))
     }));
     const all = [...user, ...replies].sort((a, b) => a.seq - b.seq || (a.role === 'assistant') - (b.role === 'assistant'));
     const key = JSON.stringify(all);
@@ -978,8 +967,9 @@ async function poll() {
             setAssistantPhase(data.conversation.paused ? '' : working ? 'working' : thinking ? 'thinking' : '');
         } catch (error) {
             if (version !== viewVersion) return;
-            if (workspace.dataset.historyState === 'loading') setHistoryState('error');
-            else if (error.status === 404) setCurrent(null);
+            // 已删除的共享对话和旧访客会话都可能仍是浏览器保存的选中项。
+            if (error.status === 404) setCurrent(null);
+            else if (workspace.dataset.historyState === 'loading') setHistoryState('error');
             else {
                 setAssistantPhase('');
                 showError(error);

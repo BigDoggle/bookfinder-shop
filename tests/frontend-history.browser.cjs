@@ -13,7 +13,7 @@ for (const mobile of [false, true]) {
             viewport: mobile ? {width: 390, height: 844} : {width: 1280, height: 800},
             reducedMotion: mobile ? 'reduce' : 'no-preference',
         });
-        const errors = [], pending = new Map(), failures = new Set();
+        const errors = [], pending = new Map(), failures = new Set(), removed = new Set();
         page.on('pageerror', e => errors.push(e.message));
         await page.addInitScript(() => localStorage.setItem('bookfinder-web-conversation', 'A'));
         function hold(id) {
@@ -24,10 +24,13 @@ for (const mobile of [false, true]) {
         await page.route('**/api/**', async route => {
             const path = new URL(route.request().url()).pathname;
             if (path === '/api/status') return route.fulfill({json:{connected:true}});
-            if (path === '/api/conversations') return route.fulfill({json:rows});
+            if (path === '/api/conversations') {
+                return route.fulfill({json:rows.filter(row => !removed.has(row.id))});
+            }
             const id = path.split('/').pop();
             assert.ok(rows.some(row => row.id === id));
             if (pending.has(id)) await pending.get(id);
+            if (removed.has(id)) return route.fulfill({status:404, json:{detail:'会话不存在'}});
             if (failures.has(id)) return route.fulfill({status:503, json:{detail:'测试失败'}});
             return route.fulfill({json:{
                 conversation:{id, title:'对话' + id}, messages:id === 'D' ? [] : [
@@ -68,6 +71,21 @@ for (const mobile of [false, true]) {
         const initial = await bottom();
         endA(); await ready('A');
         assert.ok(Math.abs(initial - await bottom()) < 1);
+        const repository = page.locator('.source-repository');
+        assert.equal(await repository.isVisible(), false);
+
+        if (!mobile) {
+            const tooltip = page.locator('#button-tooltip');
+            await page.locator('#toggle-sidebar').click();
+            const row = page.locator('.conversation-row[data-cid="A"]');
+            await row.locator('.conversation-more').hover();
+            await page.locator('#button-tooltip[data-visible]').waitFor();
+            assert.equal(await tooltip.textContent(), '对话操作');
+            await row.locator('.conversation-title').hover();
+            await page.waitForTimeout(300);
+            assert.equal(await tooltip.getAttribute('data-visible'), null);
+            await page.keyboard.press('Escape');
+        }
 
         // 点击箭头后记录实际绘制的帧，防止滚动途中出现「隐藏 → 重现 → 隐藏」。
         await page.locator('#messages').evaluate(n => {n.scrollTop = 0;});
@@ -141,7 +159,23 @@ for (const mobile of [false, true]) {
         await open('D'); await page.locator('#welcome').waitFor();
         await open('A'); await ready('A');
         await page.locator('#new-chat').click(); await page.locator('#welcome').waitFor();
+        await repository.waitFor();
+        assert.equal((await repository.innerText()).trim(), 'GitHub');
+        assert.equal(await repository.getAttribute('href'), 'https://github.com/BigDoggle/bookfinder-shop');
+        assert.equal(await repository.getAttribute('target'), '_blank');
+        const corner = await repository.boundingBox();
+        const viewport = page.viewportSize();
+        assert.ok(corner.y < 40 && viewport.width - corner.x - corner.width < 40);
         assert.equal(await shown('#history-skeleton'), false);
+        removed.add('C');
+        await page.locator('#toggle-sidebar').click();
+        await page.locator('.conversation-row[data-cid="C"]').waitFor({state:'detached'});
+        // 模拟浏览器仍保存旧工作区的会话编号，启动时应回到可发送消息的空白对话。
+        removed.add('A');
+        await page.reload();
+        await page.locator('#welcome').waitFor();
+        assert.equal(await page.evaluate(() => localStorage.getItem('bookfinder-web-conversation')), null);
+        assert.equal(await shown('#history-error'), false);
         assert.deepEqual(errors, []);
     });
 }

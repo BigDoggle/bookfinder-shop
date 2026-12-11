@@ -18,11 +18,6 @@ from .repository import BOOK_LOOKUP, GENERAL_TASK, WEB_TASK_KINDS
 from .telemetry import compact_exception, error_details
 
 
-def matching_candidates(item):
-    """展示前排除与用户要求明确冲突的候选。"""
-    return [entry for entry in item["candidates"] if entry["match"]["status"] != "MISMATCH"]
-
-
 def lookup_instruction(item):
     task = item["finder"]
     if "instruction" in task:
@@ -89,7 +84,7 @@ def web_candidates(entries):
             "id": entry["id"],
             "metadata": entry["candidate"]["metadata"],
             "match": entry["match"],
-            "source_available": bool(library_link(entry["candidate"])),
+            "url": library_link(entry["candidate"]),
         }
         for entry in eligible[:8]
     ]
@@ -309,7 +304,7 @@ def make_tools(repository, books, telemetry, media=None):
         交付内容改为撰写或分析时可将 book_link_only 改为 false。
         后台会主动回报。等待期间不用轮询或代写成品。
         """
-        result = await submit_web_task(
+        return await submit_web_task(
             runtime,
             "submit_task",
             GENERAL_TASK,
@@ -322,12 +317,6 @@ def make_tools(repository, books, telemetry, media=None):
             message_seqs,
             book_link_only,
         )
-        if result.get("item", {}).get("status") in {"pending", "running"}:
-            result["next_action"] = (
-                "任务已安排，Worker 会自动回报。若本轮只有这项安排，"
-                "用 CustomerReply(send=false) 结束。等 Worker 回报 need_input 后再追问。"
-            )
-        return result
 
     @tool
     async def cancel_task(item_id: UUID, revision: int, runtime: ToolRuntime[RunContext]) -> dict:

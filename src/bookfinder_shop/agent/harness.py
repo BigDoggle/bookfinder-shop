@@ -413,7 +413,7 @@ class DeepSeekModel(ChatOpenAI):
                     "tool_calls": [
                         {
                             "name": "CustomerReply",
-                            "args": {"text": message.text, "send": True, "presentations": []},
+                            "args": {"text": message.text, "send": True},
                             "id": "reply_" + uuid4().hex,
                             "type": "tool_call",
                         }

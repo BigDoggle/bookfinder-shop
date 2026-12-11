@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ..credentials import load_zlibrary_credentials
 from .adapters.libgen_mcp import LibgenMCPAdapter, StdioMCPCaller
-from .adapters.zlibrary import ZLibraryAdapter, ZLibraryCredentials
+from .adapters.zlibrary import DEFAULT_LOGIN_COOLDOWN_SECONDS, ZLibraryAdapter, ZLibraryCredentials
 from .search import SearchService
 
 
@@ -27,7 +27,10 @@ def search_service(*, login_file=None, executable=None, work_directory):
     adapters = []
     account = credentials(login_file)
     if account:
-        adapters.append(ZLibraryAdapter(account))
+        cooldown = int(
+            os.getenv("ZLIBRARY_LOGIN_COOLDOWN_SECONDS", str(DEFAULT_LOGIN_COOLDOWN_SECONDS))
+        )
+        adapters.append(ZLibraryAdapter(account, login_cooldown_seconds=cooldown))
     executable = executable or (
         Path(os.environ["LIBGEN_MCP_EXECUTABLE"])
         if os.environ.get("LIBGEN_MCP_EXECUTABLE")

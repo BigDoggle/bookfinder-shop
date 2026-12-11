@@ -45,7 +45,7 @@ test('binary upload preserves content type and parses real media reference', asy
 });
 
 test('assistant renders Chinese emphasis, headings, lists, tables and code', () => {
-    const {html} = renderAssistant([
+    const html = renderAssistant([
         '## 周末安排', '', '**第一天**看展', '', '1. 上午出发', '2. 下午回程', '',
         '| 时间 | 事项 |', '| :---: | --- |', '| 上午 | 散步 |', '',
         '```text', 'A < B', '```',
@@ -59,20 +59,17 @@ test('assistant renders Chinese emphasis, headings, lists, tables and code', () 
 });
 
 test('assistant renders HTTPS links and escapes raw HTML', () => {
-    const {html} = renderAssistant('[说明](https://example.org/docs)\n\n<b>原文</b>\n\n'
+    const html = renderAssistant('[说明](https://example.org/docs)\n\n<b>原文</b>\n\n'
         + '[本地文件](file:///example.pdf)\n\n![配图](https://example.org/photo.png)');
     assert.match(html, /href="https:\/\/example.org\/docs" target="_blank" rel="noopener noreferrer"/);
     assert.match(html, /&lt;b&gt;原文&lt;\/b&gt;/);
     assert.doesNotMatch(html, /href="file:|<img/);
 });
 
-test('only the recorded book sources use the source buttons', () => {
+test('historical bare links and new inline links use ordinary Markdown anchors', () => {
     const url = 'https://example.org/book';
-    const {html, sources} = renderAssistant('**找到这本书**\n\n' + url, [url]);
-    assert.match(html, /<strong>找到这本书<\/strong>/);
-    assert.doesNotMatch(html, /example.org/);
-    assert.equal(sources[0].href, url);
-    const ordinary = renderAssistant('```\n' + url + '\n```');
-    assert.match(ordinary.html, /<pre><code>https:\/\/example.org\/book/);
-    assert.equal(ordinary.sources.length, 0);
+    const historical = renderAssistant('找到这本书。\n\n' + url);
+    assert.match(historical, /<a href="https:\/\/example.org\/book"/);
+    assert.match(renderAssistant('[读这本书](' + url + ')'), />读这本书<\/a>/);
+    assert.doesNotMatch(renderAssistant('```\n' + url + '\n```'), /<a /);
 });

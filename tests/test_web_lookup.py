@@ -19,7 +19,7 @@ from bookfinder_shop.agent.harness import build_harness
 from bookfinder_shop.agent.lookup import build_worker
 from bookfinder_shop.agent.sqlite_repository import SQLiteWebRepository
 from bookfinder_shop.agent.tools import web_item
-from bookfinder_shop.agent.web import create_app
+from bookfinder_shop.agent.web import WEB_WORKSPACE_ID, create_app
 from bookfinder_shop.agent.web_research import source_ref
 from bookfinder_shop.books.models import BookfinderError, Candidate, ErrorCode, SourceRef, ToolError
 from bookfinder_shop.books.search import SearchService
@@ -122,18 +122,12 @@ class SQLiteWebLookupTests(unittest.TestCase):
             if result["status"] != "found":
                 return call("CustomerReply", {"text": "这次暂时没能查到。", "task_results": [ref]})
             [choice] = item["candidates"]
-            self.assertTrue(choice["source_available"])
+            self.assertTrue(choice["url"].startswith(CATALOG))
             return call(
                 "CustomerReply",
                 {
-                    "text": f"找到了《{choice['metadata']['title']}》。",
-                    "presentations": [
-                        {
-                            "item_id": item["id"],
-                            "revision": item["revision"],
-                            "candidate_id": choice["id"],
-                        }
-                    ],
+                    "text": f"找到了[《{choice['metadata']['title']}》](<{choice['url']}>)。",
+                    "task_results": [ref],
                 },
             )
         message = incoming.text.split("\n", 1)[1]
@@ -198,7 +192,7 @@ class SQLiteWebLookupTests(unittest.TestCase):
         )
         if isinstance(last, ToolMessage):
             search = json.loads(last.text)
-            self.assertNotIn(CATALOG, messages[-1].text)
+            self.assertNotIn("private:token", messages[-1].text)
             if not search.get("candidates"):
                 # 用容易混淆的模型结论验证程序仍能区分书源失败。
                 return call(
@@ -384,32 +378,33 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.assertEqual(choice["review"]["strict_match"]["differences"], ["title"])
             self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
 
-    def test_router_text_and_verified_link_are_each_delivered_once(self):
+    def test_router_text_is_delivered_as_written_with_or_without_a_link(self):
         original_router = self.router
-        sentence = "这本找到了。"
 
         def router(messages):
             incoming = last_input(messages)
             if incoming.additional_kwargs.get("input_kind") == "result":
                 event = json.loads(incoming.text.split("] ", 1)[1])
                 ref = {"item_id": event["item_id"], "revision": event["revision"]}
-                reply = {"text": sentence, "task_results": [ref]}
-                if specific:
-                    [entry] = self.repo.item(cid, event["item_id"])["candidates"]
-                    reply["presentations"] = [{**ref, "candidate_id": entry["id"]}]
-                return call("CustomerReply", reply)
+                return call("CustomerReply", {"text": sentence, "task_results": [ref]})
             return original_router(messages)
 
         self.router = router
         with self.client() as client:
-            for specific in [False, True]:
-                with self.subTest(specific=specific):
+            for sentence in (
+                "已经找到了。你只需要上册吗？",
+                "可以参考[出版社书目](https://publisher.example/calc)（这里有目录）。",
+                f"这本找到了，[查看书目](<{CATALOG}alpha-4>)。",
+            ):
+                with self.subTest(sentence=sentence):
                     cid = self.chat(client)
                     self.send(client, cid, "找化工原理")
                     self.until(lambda cid=cid: self.replies(client, cid))
                     [reply] = client.get(f"/api/conversations/{cid}").json()["replies"]
-                    self.assertEqual(reply["content"], sentence + "\n\n" + CATALOG + "alpha-4")
-                    self.assertEqual(reply["source_links"], [CATALOG + "alpha-4"])
+                    self.assertEqual(reply["content"], sentence)
+                    self.assertNotIn("source_links", reply)
+                    [card] = client.get(f"/api/conversations/{cid}").json()["tasks"]
+                    self.assertEqual(card["anchor"]["role"], "assistant")
 
     def test_unavailable_textbook_report_reaches_router_and_router_question_reaches_user(self):
         request = "你找一下高等数学的教材。"
@@ -438,6 +433,56 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.until(lambda: self.replies(client, cid))
             self.assertEqual(seen, [("unavailable", report)])
             self.assertEqual(self.replies(client, cid), [question])
+
+    def test_router_can_acknowledge_slow_task_or_stay_silent_before_result(self):
+        original_router = self.router
+        acknowledgement = "我先帮你查一下第四版，找到后把入口发给你。"
+        result = f"找到了[《{ALPHA}》](<{CATALOG}alpha-4>)。"
+
+        def router(messages):
+            last = messages[-1]
+            if isinstance(last, ToolMessage) and last.name == "submit_task":
+                dispatch = json.loads(last.text)
+                self.assertNotIn("send=false", dispatch.get("next_action", ""))
+                task = dispatch["item"]
+                return call(
+                    "CustomerReply",
+                    {
+                        "text": acknowledgement,
+                        "send": send_acknowledgement,
+                        "task_results": [{"item_id": task["id"], "revision": task["revision"]}],
+                    },
+                )
+            return original_router(messages)
+
+        self.router = router
+        with self.client() as client:
+            for send_acknowledgement in (True, False):
+                with self.subTest(sends=send_acknowledgement):
+                    release = self.source.waiting[(ALPHA, "4")] = Event()
+                    self.addCleanup(release.set)
+                    cid = self.chat(client)
+                    sent = self.send(client, cid, "找化工原理")
+                    self.until(
+                        lambda cid=cid, seq=sent["seq"]: (
+                            self.repo.conversation(cid)["processed_seq"] == seq
+                        )
+                    )
+                    detail = client.get(f"/api/conversations/{cid}").json()
+                    [task] = detail["tasks"]
+                    self.assertEqual(task["state"], "active")
+                    self.assertEqual(task["anchor"], {"role": "user", "seq": sent["seq"]})
+                    early_replies = [acknowledgement] if send_acknowledgement else []
+                    self.assertEqual(
+                        [reply["content"] for reply in detail["replies"]], early_replies
+                    )
+                    self.assertEqual(self.repo.conversation(cid)["failure_count"], 0)
+                    self.assertEqual(self.result_keys(cid), [])
+
+                    release.set()
+                    self.until(lambda cid=cid: result in self.replies(client, cid))
+                    self.assertEqual(self.replies(client, cid), [*early_replies, result])
+                    self.assertEqual(len(self.result_keys(cid)), 1)
 
     def test_short_answer_stays_in_router_while_general_and_book_tasks_can_overlap(self):
         release = self.source.waiting[(ALPHA, "4")] = Event()
@@ -471,7 +516,26 @@ class SQLiteWebLookupTests(unittest.TestCase):
             release.set()
             self.until(lambda: any(CATALOG in reply for reply in self.replies(client, cid)))
             replies = client.get(f"/api/conversations/{cid}").json()["replies"]
-            self.assertEqual(replies[-1]["source_links"], [CATALOG + "alpha-4"])
+            self.assertIn(CATALOG + "alpha-4", replies[-1]["content"])
+
+    def test_valid_worker_report_with_extra_field_reaches_router_without_retry(self):
+        calls = []
+
+        def worker(messages):
+            calls.append(last_input(messages).text)
+            return call(
+                "WorkerReport",
+                {"status": "completed", "answer": TRAVEL_PLAN, "answer_extra": "none"},
+            )
+
+        self.general_worker = worker
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "帮我制定杭州两天旅游规划")
+            self.until(lambda: TRAVEL_PLAN in self.replies(client, cid))
+            self.assertEqual(self.replies(client, cid), [TRAVEL_PLAN])
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(len(self.result_keys(cid)), 1)
 
     def test_general_worker_requests_details_and_resumes_the_same_task(self):
         with self.client() as client:
@@ -508,13 +572,17 @@ class SQLiteWebLookupTests(unittest.TestCase):
                 return call(
                     "CustomerReply",
                     {
-                        "text": "见 https://invented.example/file",
+                        "text": "见 https://libgen.li/file",
                         "task_results": [ref],
                     },
                 )
-            if len(attempts) <= 3:
+            if len(attempts) == 2:
+                return call("CustomerReply", {"text": "找到了。", "task_results": []})
+            if len(attempts) == 3:
                 return call("CustomerReply", {"text": "上一条已经发过链接了。"})
-            return call("CustomerReply", {"text": "找到这本了。", "task_results": [ref]})
+            return call(
+                "CustomerReply", {"text": f"[查看书目](<{CATALOG}alpha-4>)", "task_results": [ref]}
+            )
 
         self.router = retrying
         with self.client() as client:
@@ -522,15 +590,13 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.send(client, cid, "找化工原理")
             self.until(lambda: self.repo.conversation(cid)["failure_count"] == 1)
             self.assertEqual(self.replies(client, cid), [])
-            visitor = client.cookies
-
         self.repo.query("UPDATE agent.conversations SET retry_at=NULL WHERE id=%s", (cid,))
-        with self.client(cookies=visitor) as restarted:
+        with self.client() as restarted:
             self.until(lambda: self.replies(restarted, cid))
             [sent] = self.replies(restarted, cid)
             self.assertIn(CATALOG + "alpha-4", sent)
             self.assertNotIn("上一条", sent)
-            self.assertNotIn("invented.example", sent)
+            self.assertNotIn("libgen.li", sent)
             self.assertEqual(len(attempts), 4)
             self.assertTrue(any("恢复未发布的回复" in t for t in attempts[2]))
             [card] = restarted.get(f"/api/conversations/{cid}").json()["tasks"]
@@ -595,7 +661,7 @@ class SQLiteWebLookupTests(unittest.TestCase):
                     "WorkerReport",
                     {
                         "status": "completed",
-                        "answer": TRAVEL_PLAN,
+                        "answer": f"{TRAVEL_PLAN}\n\n[开放公告](<{url}>)",
                         "sources": [{"ref": source_ref(url), "note": "开放公告说明周一闭馆"}],
                     },
                 )
@@ -622,6 +688,7 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.until(lambda: self.repo.item(cid, first["id"])["revision"] == 2)
             page_gate.set()
             self.until(lambda: any(url in r for r in self.replies(client, cid)))
+            self.assertIn(f"{TRAVEL_PLAN}\n\n[开放公告](<{url}>)", self.replies(client, cid))
             book_gate.set()
             self.until(
                 lambda: len(self.result_keys(cid)) == 2 and len(self.replies(client, cid)) == 2
@@ -681,9 +748,6 @@ class SQLiteWebLookupTests(unittest.TestCase):
                     "seq": detail["replies"][0]["input_seq"],
                 },
             )
-            visitor = TestClient(client.app)
-            self.addCleanup(visitor.close)
-            self.assertEqual(visitor.get(f"/api/conversations/{cid}").status_code, 404)
             release.set()
             self.until(lambda: len(self.replies(client, cid)) == 2)
             self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
@@ -817,10 +881,9 @@ class SQLiteWebLookupTests(unittest.TestCase):
             mid = str(uuid4())
             self.send(client, cid, "找化工原理", external=mid)
             self.until(lambda: (ALPHA, "4") in self.source.calls)
-            visitor = client.cookies
             self.assertEqual(len(self.result_keys(cid)), 1)
         gate.set()
-        with self.client(cookies=visitor) as restarted:
+        with self.client() as restarted:
             self.until(lambda: len(self.replies(restarted, cid)) == 2)
             self.assertTrue(self.send(restarted, cid, "找化工原理", external=mid)["duplicate"])
             self.assertEqual(self.source.calls.count((BETA, "4")), 1)
@@ -838,7 +901,7 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.assertEqual(len(self.result_keys(cid)), 1)
 
     def test_stored_outdated_result_is_consumed_silently_after_restart(self):
-        repo = self.repo.for_visitor("fixture-reader")
+        repo = self.repo.for_visitor(WEB_WORKSPACE_ID)
         cid = repo.create()["id"]
         seq = repo.receive(cid, str(uuid4()), "查化工原理")["seq"]
         item = repo.change_lookup(cid, seq, instruction=f"查找《{ALPHA}》。")

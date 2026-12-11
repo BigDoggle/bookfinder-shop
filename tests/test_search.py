@@ -1,7 +1,8 @@
 import asyncio
 import json
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
+from urllib.parse import parse_qs
 
 import httpx
 from pydantic import ValidationError
@@ -299,8 +300,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_volume_search_falls_back_in_the_same_session_but_does_not_retry_errors(self):
-        from urllib.parse import parse_qs
-
         for first, expected in [
             ({"success": 1, "books": []}, ["化工原理 下册", "化工原理"]),
             ({"success": 0}, ["化工原理 下册"]),
@@ -327,6 +326,162 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(BookfinderError):
                     await adapter.search(query)
             self.assertEqual((terms, len(logins)), (expected, 1))
+
+    async def test_zlibrary_reuses_login_for_concurrent_and_later_searches(self):
+        logins, queries = [], []
+
+        async def handle(request):
+            if request.url.path.endswith("/login"):
+                logins.append(request)
+                await asyncio.sleep(0)
+                return httpx.Response(
+                    200, json={"success": 1, "user": {"id": 1, "remix_userkey": "fixture"}}
+                )
+            self.assertIn("remix_userid=1", request.headers["cookie"])
+            self.assertIn("remix_userkey=fixture", request.headers["cookie"])
+            queries.append(parse_qs(request.content.decode())["message"][0])
+            return httpx.Response(200, json={"success": 1, "books": []})
+
+        adapter = ZLibraryAdapter(
+            self.credentials(),
+            client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+        )
+        result = await asyncio.gather(
+            adapter.search(SearchQuery(title="教材甲")),
+            adapter.search(SearchQuery(title="教材乙")),
+        )
+        self.assertEqual(result, [(), ()])
+        self.assertEqual(await adapter.search(SearchQuery(title="教材丙")), ())
+        self.assertEqual(len(logins), 1)
+        self.assertCountEqual(queries, ["教材甲", "教材乙", "教材丙"])
+
+    async def test_zlibrary_retries_search_timeout_with_existing_session(self):
+        logins, cookies = [], []
+
+        def handle(request):
+            if request.url.path.endswith("/login"):
+                logins.append(request)
+                return httpx.Response(
+                    200, json={"success": 1, "user": {"id": 1, "remix_userkey": "fixture"}}
+                )
+            cookies.append(request.headers["cookie"])
+            if len(cookies) == 1:
+                raise httpx.ReadTimeout("fixture", request=request)
+            return httpx.Response(200, json={"success": 1, "books": []})
+
+        adapter = ZLibraryAdapter(
+            self.credentials(),
+            client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+        )
+        result = await SearchService([adapter], sleep=AsyncMock()).search_books(
+            SearchQuery(title="教材")
+        )
+        self.assertEqual(len(logins), 1)
+        self.assertEqual(len(cookies), 2)
+        self.assertEqual(cookies[0], cookies[1])
+        self.assertIn("remix_userkey=fixture", cookies[1])
+        self.assertEqual((result.sources[0].status, result.sources[0].attempts), ("EMPTY", 2))
+
+    async def test_zlibrary_renews_expired_session_once_for_concurrent_searches(self):
+        events = []
+        logins = 0
+
+        async def handle(request):
+            nonlocal logins
+            if request.url.path.endswith("/login"):
+                logins += 1
+                new_key = f"key{logins}"
+                await asyncio.sleep(0)
+                return httpx.Response(
+                    200, json={"success": 1, "user": {"id": 1, "remix_userkey": new_key}}
+                )
+            title = parse_qs(request.content.decode())["message"][0]
+            cookie = request.headers["cookie"]
+            events.append((title, cookie))
+            await asyncio.sleep(0)
+            if title != "教材甲" and "remix_userkey=key1" in cookie:
+                return httpx.Response(401, json={"success": 0})
+            return httpx.Response(200, json={"success": 1, "books": []})
+
+        adapter = ZLibraryAdapter(
+            self.credentials(),
+            client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+        )
+        self.assertEqual(await adapter.search(SearchQuery(title="教材甲")), ())
+        result = await asyncio.gather(
+            adapter.search(SearchQuery(title="教材乙")),
+            adapter.search(SearchQuery(title="教材丙")),
+        )
+        self.assertEqual(result, [(), ()])
+        self.assertEqual(logins, 2)
+        original_session = [title for title, cookie in events if "remix_userkey=key1" in cookie]
+        renewed_session = [title for title, cookie in events if "remix_userkey=key2" in cookie]
+        self.assertIn(len(original_session), (2, 3))
+        self.assertEqual(len(original_session), len(set(original_session)))
+        self.assertCountEqual(renewed_session, ["教材乙", "教材丙"])
+
+    async def test_zlibrary_search_permission_denial_does_not_trigger_login(self):
+        paths = []
+
+        def handle(request):
+            paths.append(request.url.path)
+            if request.url.path.endswith("/login"):
+                return httpx.Response(
+                    200, json={"success": 1, "user": {"id": 1, "remix_userkey": "fixture"}}
+                )
+            title = parse_qs(request.content.decode())["message"][0]
+            if title == "受限教材":
+                return httpx.Response(403, json={"success": 0})
+            return httpx.Response(200, json={"success": 1, "books": []})
+
+        adapter = ZLibraryAdapter(
+            self.credentials(),
+            client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+        )
+        await adapter.search(SearchQuery(title="教材"))
+        with self.assertRaises(BookfinderError) as caught:
+            await adapter.search(SearchQuery(title="受限教材"))
+        self.assertEqual(caught.exception.error.code, ErrorCode.AUTH_REQUIRED)
+        self.assertEqual(paths, ["/eapi/user/login", "/eapi/book/search", "/eapi/book/search"])
+
+    async def test_zlibrary_login_rate_limit_prevents_login_until_cooldown(self):
+        for retry_after, seconds in [(None, 300), ("17", 17)]:
+            with self.subTest(retry_after=retry_after):
+                logins = 0
+
+                def handle(request, retry_after=retry_after):
+                    nonlocal logins
+                    if request.url.path.endswith("/login"):
+                        logins += 1
+                        if logins == 1:
+                            return httpx.Response(
+                                400,
+                                headers={"Retry-After": retry_after} if retry_after else {},
+                                json={
+                                    "success": 0,
+                                    "error": "Too many logins #2. Try again later.",
+                                },
+                            )
+                        return httpx.Response(
+                            200, json={"success": 1, "user": {"id": 1, "remix_userkey": "fixture"}}
+                        )
+                    return httpx.Response(200, json={"success": 1, "books": []})
+
+                adapter = ZLibraryAdapter(
+                    self.credentials(),
+                    client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+                )
+                with patch("bookfinder_shop.books.adapters.zlibrary.monotonic") as clock:
+                    for now in (1000, 1000 + seconds - 1):
+                        clock.return_value = now
+                        with self.assertRaises(BookfinderError) as caught:
+                            await adapter.search(SearchQuery(title="教材"))
+                        self.assertEqual(caught.exception.error.code, ErrorCode.RATE_LIMIT)
+                        self.assertFalse(caught.exception.error.retryable)
+                    self.assertEqual(logins, 1)
+                    clock.return_value += 1
+                    self.assertEqual(await adapter.search(SearchQuery(title="下一本教材")), ())
+                    self.assertEqual(logins, 2)
 
     async def test_zlibrary_does_not_follow_login_redirect_with_credentials(self):
         requests = []

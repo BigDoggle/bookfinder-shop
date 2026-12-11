@@ -6,25 +6,23 @@ from uuid import uuid4
 
 from langchain_core.messages import HumanMessage
 
-from ..books.links import contains_withdrawn_link, library_link
+from ..books.links import contains_withdrawn_link
 from .harness import RunContext
 from .lookup import WebTaskWorker
 from .replies import WebReply
 from .reply_policy import ReplyPolicyError, validate_customer_text
 from .repository import TASK_RESULT_REF, has_task_result
 from .telemetry import TRACE, error_details
-from .tools import matching_candidates
-from .web_research import referenced_links
 
 _WEB_RECOVERY = (
     "[恢复未发布的回复] 上次草稿没有发给用户。请按最新要求处理待回复的输入。"
-    "如需发送，请写出完整正文并引用所用任务版本。不要把草稿当成已发消息。"
+    "如需发送，请写出完整正文。转达已回报的任务结果时填写对应引用。不要把草稿当成已发消息。"
 )
 _WEB_CORRECTION = (
     "本次草稿未发送，原因 {reason}。待处理任务及版本为 {refs}。"
-    "如决定回复，在 text 写完整正文，并在 task_results 填所用任务的 item_id、revision。"
-    "系统核验并附上真实来源。不要猜网址或宣称已发过。"
-    "只展示部分书目可用 presentations。"
+    "如决定回复，在 text 写完整正文。"
+    "转达已回报的任务结果时，才在 task_results 填 item_id、revision。"
+    "交付入口时请直接在正文使用候选的 url 或已核验网页的网址写 Markdown 链接。不要猜网址。"
 )
 
 
@@ -53,91 +51,33 @@ class AgentService:
         return conversation["channel"] == "web" and bool(conversation["account_id"])
 
     def resolve_reply(self, cid, result, batch_kinds=()):
-        """最终选择显式校验，不能把所有搜索结果误记为已经向用户展示。"""
+        """按任务版本关联 Router 的正文，供任务卡定位到对应回复。"""
         reply = WebReply.model_validate(result.get("structured_response"))
         if not reply.send:
             # 不发送也正常提交 consumed_seq，避免致谢或表情被反复处理。
-            if reply.presentations:
-                raise ValueError("SILENT_REPLY_HAS_PRESENTATION")
             return "", [], []
-        if (
-            batch_kinds
-            and set(batch_kinds) == {"result"}
-            and not (reply.task_results or reply.presentations)
-        ):
-            # 单由任务回报唤醒时，最终事务也要能核对实际引用的版本，普通文字同样如此。
-            raise ReplyPolicyError("TASK_RESULT_REFERENCE_REQUIRED")
-        references, images, links = [], [], []
-        for selection in reply.presentations:
-            item = self.repo.item(cid, selection.item_id)
-            entry = next(
-                (x for x in matching_candidates(item) if x["id"] == str(selection.candidate_id)),
-                None,
-            )
-            if item["cancelled"] or item["revision"] != selection.revision or entry is None:
-                raise ValueError("INVALID_REPLY_PRESENTATION")
-            reference = f"{selection.item_id}:{selection.revision}:{selection.candidate_id}"
-            if reference in references:
-                raise ValueError("DUPLICATE_REPLY_PRESENTATION")
-            references.append(reference)
-            if selection.image_ids:
-                raise ValueError("WEB_SOURCE_HAS_NO_PAGE_IMAGES")
-            link = library_link(entry["candidate"])
-            if not link or entry["match"]["status"] != "MATCH":
-                raise ReplyPolicyError("UNVERIFIED_BOOK_LINK")
-            if link not in links:
-                links.append(link)
-        sources = {}
         body = reply.text
         if contains_withdrawn_link(body):
             raise ReplyPolicyError("WITHDRAWN_SOURCE_LINK")
-        specific_items = {s.item_id for s in reply.presentations}
-        for selection in reply.task_results:
-            item = self.repo.item(cid, selection.item_id)
-            if (
-                item["cancelled"]
-                or item["revision"] != selection.revision
-                or not has_task_result(item, TASK_RESULT_REF)
-            ):
-                raise ReplyPolicyError("STALE_TASK_RESULT")
-            reference = f"{selection.item_id}:{selection.revision}:{TASK_RESULT_REF}"
-            if reference in references:
-                raise ReplyPolicyError("DUPLICATE_TASK_RESULT")
-            references.append(reference)
-            task = item["finder"]
-            book_only = task.get("book_link_only", task.get("kind") == "book_lookup")
-            if not book_only:
-                sources.update(
-                    {
-                        src["url"]: src
-                        for src in task.get("sources", [])
-                        if not contains_withdrawn_link(src["url"])
-                    }
-                )
-            if selection.item_id not in specific_items:
-                # 任务引用可携带已经核实的候选，正文始终取自 Router。
-                for entry in matching_candidates(item):
-                    link = library_link(entry["candidate"])
-                    if link and entry["match"]["status"] == "MATCH":
-                        references.append(f"{selection.item_id}:{selection.revision}:{entry['id']}")
-                        if link not in links:
-                            links.append(link)
-        allowed = sources.keys() | set(links)
-        mentioned = referenced_links(body, allowed)
-        if mentioned - allowed:
-            raise ReplyPolicyError("UNVERIFIED_WEB_SOURCE")
         validate_customer_text(body)
-        attachments = []
-        for i, src in enumerate(sources.values(), 1):
-            # 出处及核实等级属于附件，不替 Router 编写答复。
-            level = "已读取网页" if src["level"] == "page" else "仅搜索摘要"
-            if src["url"] not in mentioned or (
-                src["level"] == "snippet" and f"[搜索摘要](<{src['url']}>)" not in body
-            ):
-                attachments.append(f"- [来源 {i} · {level}](<{src['url']}>)")
-        attachments.extend(link for link in links if link not in mentioned)
-        text = "\n\n".join(filter(None, (body, "\n".join(attachments))))
-        return text, references, images
+        task_versions = {(ref.item_id, ref.revision) for ref in reply.task_results}
+        # 旧检查点可能只保存了逐本引用，恢复时沿用它对应的任务与版本。
+        task_versions.update((ref.item_id, ref.revision) for ref in reply.presentations)
+        references = []
+        for item_id, revision in sorted(task_versions):
+            item = self.repo.item(cid, item_id)
+            if item["cancelled"] or item["revision"] != revision:
+                raise ReplyPolicyError("STALE_TASK_RESULT")
+            if (item["finder"] or {}).get("phase") in {"pending", "running"}:
+                # 模型偶尔在进度确认里带上当前任务编号，发正文时不把它标记成结果。
+                continue
+            if not has_task_result(item, TASK_RESULT_REF):
+                raise ReplyPolicyError("STALE_TASK_RESULT")
+            references.append(f"{item_id}:{revision}:{TASK_RESULT_REF}")
+        if batch_kinds and batch_kinds[-1] == "result" and not references:
+            # 结果事件必须和已回报的当前版本关联，保留并发更新时的原有保护。
+            raise ReplyPolicyError("TASK_RESULT_REFERENCE_REQUIRED")
+        return body, references, []
 
     async def start(self):
         self.supervisor = asyncio.create_task(self.supervise(), name="agent-supervisor")

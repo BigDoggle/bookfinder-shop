@@ -14,6 +14,7 @@
 </head>
 <body>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-external-link" viewBox="0 0 24 24"><path d="M13 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7m-4-7h5v5m0-5-9 9"/></symbol>
     <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15.5 5V4.5A1.5 1.5 0 0 0 14 3H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h.5"/></symbol>
     <symbol id="icon-copied" viewBox="0 0 24 24"><path d="m4.5 12 4.5 4.5 10-10"/></symbol>
     <symbol id="icon-history" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2.3 6.7M4 5v6h6m2-3v4l2.7 1.9"/></symbol>
@@ -50,6 +51,7 @@
     </aside>
 
     <main id="chat" class="chat" data-initializing aria-label="当前对话">
+      <a class="icon-button source-repository" href="https://github.com/BigDoggle/bookfinder-shop" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看源码">GitHub <svg class="icon" aria-hidden="true"><use href="#icon-external-link"/></svg></a>
       <div id="messages" class="messages" role="log" aria-label="对话消息" tabindex="0">
         <div id="message-list" class="message-list"></div>
         <div id="history-skeleton" class="history-skeleton" aria-hidden="true" hidden><i></i><i></i><i></i></div>

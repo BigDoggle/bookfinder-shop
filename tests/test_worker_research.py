@@ -2,6 +2,7 @@
 
 import json
 import unittest
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -114,6 +115,39 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_reply_after_user_and_result_in_one_batch_requires_result_reference(self):
+        from bookfinder_shop.agent.reply_policy import ReplyPolicyError
+        from bookfinder_shop.agent.service import AgentService
+
+        with self.assertRaisesRegex(ReplyPolicyError, "TASK_RESULT_REFERENCE_REQUIRED"):
+            AgentService.resolve_reply(
+                None,
+                "unused",
+                {"structured_response": {"text": "找到了几本。"}},
+                ["user", "result"],
+            )
+
+    def test_result_reply_requires_a_current_reported_task(self):
+        from bookfinder_shop.agent.reply_policy import ReplyPolicyError
+        from bookfinder_shop.agent.service import AgentService
+
+        ref = {"item_id": str(uuid4()), "revision": 1}
+        result = {"structured_response": {"text": "找到了。", "task_results": [ref]}}
+        for phase, revision, cancelled, error in (
+            ("running", 1, False, "TASK_RESULT_REFERENCE_REQUIRED"),
+            ("reported", 2, False, "STALE_TASK_RESULT"),
+            ("reported", 1, True, "STALE_TASK_RESULT"),
+        ):
+            with self.subTest(phase=phase, revision=revision, cancelled=cancelled):
+                item = {
+                    "revision": revision,
+                    "cancelled": cancelled,
+                    "finder": {"kind": "general_task", "status": "found", "phase": phase},
+                }
+                service = SimpleNamespace(repo=SimpleNamespace(item=lambda *_, item=item: item))
+                with self.assertRaisesRegex(ReplyPolicyError, error):
+                    AgentService.resolve_reply(service, "unused", result, ["result"])
+
     def test_withdrawn_link_rejected_for_new_text_and_web_research(self):
         from bookfinder_shop.agent.reply_policy import ReplyPolicyError
         from bookfinder_shop.agent.service import AgentService
@@ -251,6 +285,28 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 worker_facts(data, "current", book_link_only=True)
 
+    def test_report_can_cite_verified_book_omitted_from_candidate_ids(self):
+        link = "https://library.example/book/13"
+        report = {
+            "status": "found",
+            "answer": f"找到上下册。[上册](https://library.example/book/12) [下册]({link})",
+            "candidate_ids": ["book1"],
+        }
+        data = self.book_result(report, {"zlibrary": "OK"})
+        entries = data["messages"][-1].artifact["entries"]
+        second = {
+            "id": "book2",
+            "match": {"status": "MATCH"},
+            "candidate": {**entries[0]["candidate"], "public_links": [link]},
+        }
+        entries.append(second)
+        facts, selected = worker_facts(data, "current", book_link_only=True)
+        self.assertEqual(facts["answer"], report["answer"])
+        self.assertEqual([entry["id"] for entry in selected], ["book1"])
+        second["match"]["status"] = "UNKNOWN"
+        with self.assertRaisesRegex(ValueError, "正文包含未经核验的网址"):
+            worker_facts(data, "current", book_link_only=True)
+
     def test_public_webpage_only_cannot_complete_book_request_but_can_support_a_detailed_task(self):
         report = {
             "status": "completed",
@@ -290,13 +346,23 @@ class EvidenceTests(unittest.TestCase):
 
     def test_router_owns_visible_text_and_references_have_no_delivery_mode(self):
         ref = {"item_id": str(uuid4()), "revision": 1}
+        self.assertNotIn("presentations", WebReply.model_json_schema()["properties"])
+        legacy = {**ref, "candidate_id": str(uuid4())}
+        recovered = WebReply.model_validate({"text": "已找到", "presentations": [legacy]})
+        self.assertEqual(str(recovered.presentations[0].item_id), ref["item_id"])
         self.assertEqual(
             WebReply.model_validate({"text": "要哪一版？", "task_results": [ref]}).text,
             "要哪一版？",
         )
+        silent = WebReply.model_validate(
+            {"send": False, "text": "稍等", "task_results": [ref], "presentations": [legacy]}
+        )
+        self.assertEqual(
+            (silent.send, silent.text, silent.task_results, silent.presentations),
+            (False, "", [], []),
+        )
         for wrong in [
             {"task_results": [ref]},
-            {"send": False, "task_results": [ref]},
             {"text": "已找到", "task_results": [{**ref, "mode": "quote"}]},
             {"text": "已找到", "mode": "summarize"},
         ]:
