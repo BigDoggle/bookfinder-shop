@@ -113,8 +113,12 @@ class SearchService:
             source=adapter.name, status="FAILED", error=error, attempts=attempt
         )
 
+    async def search_sources(self, query: SearchQuery) -> tuple[SourceSearchResult, ...]:
+        """保留每个书源返回的记录和状态，供 Worker 自行核对。"""
+        return tuple(await asyncio.gather(*(self._one(a, query) for a in self.adapters)))
+
     async def search_books(self, query: SearchQuery) -> SearchResult:
-        sources = tuple(await asyncio.gather(*(self._one(a, query) for a in self.adapters)))
+        sources = await self.search_sources(query)
         candidates: dict[str, Candidate] = {}
         for source in sources:
             for candidate in source.candidates:

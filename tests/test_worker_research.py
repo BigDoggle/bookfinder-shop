@@ -9,12 +9,10 @@ import httpx
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from bookfinder_shop.agent.harness import build_model
-from bookfinder_shop.agent.lookup import match_entry, worker_facts
+from bookfinder_shop.agent.lookup import WorkerReport, worker_facts
 from bookfinder_shop.agent.replies import WebReply
 from bookfinder_shop.agent.settings import Settings
 from bookfinder_shop.agent.web_research import WebResearch, source_ref, web_url
-from bookfinder_shop.books.fuzzy import review_score
-from bookfinder_shop.books.models import BookMetadata, Candidate, SourceRef
 
 URL = "https://museum.example/visit"
 OTHER = "https://museum.example/events"
@@ -159,40 +157,31 @@ class EvidenceTests(unittest.TestCase):
                 None, "unused", {"structured_response": {"text": f"[书目]({address})"}}
             )
 
-    def test_review_shortlist_preserves_explicit_constraints(self):
-        original = BookMetadata(
-            title="Restoring Balance",
-            authors=("Olga Hrynkiv",),
-            edition="2",
-            volumes=("下册",),
-            isbns=("9781009649070",),
-            language="English",
-            format="pdf",
-        )
-        book = Candidate(
-            metadata=original,
-            source=SourceRef(provider="zlibrary", adapter="zlibrary_eapi", record_id="1"),
-        )
+    def test_legacy_match_conflicts_do_not_override_worker_choice(self):
+        title = "National Security and International Economic Law: Restoring Balance"
+        report = {
+            "status": "found",
+            "answer": f"书名和作者已核对。[书库入口](https://library.example/book/12) · {title}",
+            "candidate_ids": ["book1"],
+        }
+        for match in (
+            {"status": "MISMATCH", "differences": ["institution"], "unknown_fields": []},
+            {"status": "UNKNOWN", "differences": [], "unknown_fields": ["edition"]},
+        ):
+            with self.subTest(match=match):
+                data = self.book_result(report, {"zlibrary": "OK"})
+                entry = data["messages"][-1].artifact["entries"][0]
+                entry["match"] = match
+                entry["candidate"]["metadata"] = {
+                    "title": title,
+                    "authors": ["Olga Hrynkiv"],
+                    "isbns": ["9781009649124"],
+                }
+                facts, [selected] = worker_facts(data, "current")
+                self.assertEqual((facts["status"], facts["answer"]), ("found", report["answer"]))
+                self.assertEqual(selected["candidate"]["metadata"], entry["candidate"]["metadata"])
 
-        def score(**changes):
-            exp = original.model_copy(update={"title": "Restoreing Balance", **changes})
-            return review_score(match_entry(uuid4(), book, exp), exp)
-
-        self.assertGreater(score(), 0)
-        self.assertGreater(score(authors=("Hrynkiv",)), 0)
-        for conflict in [
-            {"edition": "3"},
-            {"volumes": ("上册",)},
-            {"format": "epub"},
-            {"language": "中文"},
-            {"isbns": ("9787040604245",)},
-            {"authors": ("Paul Hrynkiv",)},
-            {"institution": "天津大学"},
-            {"title": "Travel Planner"},
-        ]:
-            self.assertEqual(score(**conflict), 0)
-
-    def test_fuzzy_candidate_needs_its_own_review_and_current_user_reference(self):
+    def test_legacy_review_candidates_can_be_used_without_the_old_review_fields(self):
         data = self.book_result(
             {"status": "found", "answer": "核对过下册。", "candidate_ids": ["book1"]},
             {"zlibrary": "OK"},
@@ -204,53 +193,26 @@ class EvidenceTests(unittest.TestCase):
             match={"status": "MISMATCH", "differences": ["title"], "unknown_fields": []},
         )
         artifact["review_candidates"] = [entry]
-        with self.assertRaises(ValueError):
-            worker_facts(data, "current", book_link_only=True)
-        ref = {"candidate_id": "book1", "source_seq": 7, "basis": "书名一处误拼，原话作者相同"}
-        data["structured_response"]["reviews"] = [ref]
-        with self.assertRaises(ValueError):
-            worker_facts(data, "current", book_link_only=True)
-        ref["source_seq"] = 9
-        _, [published] = worker_facts(data, "current", book_link_only=True)
-        self.assertEqual(published["review"]["strict_match"]["status"], "MISMATCH")
-        self.assertEqual(entry["match"]["status"], "MISMATCH")
+        self.assertNotIn("reviews", WorkerReport.model_json_schema()["properties"])
+        for extra in ({}, {"reviews": [{"candidate_id": "legacy"}]}):
+            with self.subTest(extra=extra):
+                data["structured_response"].update(extra)
+                _, [published] = worker_facts(data, "current")
+                self.assertEqual(published["id"], "book1")
         data["structured_response"] = {
             "status": "need_input",
             "answer": "你要找的是哪位作者写的？",
         }
-        facts, selected = worker_facts(data, "current", book_link_only=True)
+        facts, selected = worker_facts(data, "current")
         self.assertEqual((facts["status"], selected), ("need_input", []))
 
-    def test_full_search_title_restores_subtitle_without_weakening_other_requirements(self):
-        main = "National Security and International Economic Law"
-        full = main + ": Restoring Balance"
-        expected = BookMetadata(title=main, authors=("Olga Hrynkiv",))
-        book = Candidate(
-            metadata=expected.model_copy(update={"title": full}),
-            source=SourceRef(provider="zlibrary", adapter="zlibrary_eapi", record_id="1"),
-        )
-
-        def check(query, required):
-            return match_entry(uuid4(), book, required, query)["match"]["status"]
-
-        self.assertEqual(check(full, expected), "MATCH")
-        self.assertEqual(check(main, expected), "MISMATCH")
-        self.assertEqual(check(main + ": Another Subtitle", expected), "MISMATCH")
-        self.assertEqual(
-            check(full, expected.model_copy(update={"authors": ("Someone else",)})), "MISMATCH"
-        )
-        self.assertEqual(
-            check(full, expected.model_copy(update={"title": main + ": Another Subtitle"})),
-            "MISMATCH",
-        )
-
-    def book_result(self, report, channels, match="MATCH", provider="zlibrary"):
+    def book_result(self, report, channels, provider="zlibrary"):
         candidate = {
             "source": {"provider": provider, "adapter": "zlibrary_eapi"},
             "metadata": {"title": "示例", "edition": "4", "volumes": ["下册"]},
             "public_links": ["https://library.example/book/12"],
         }
-        entries = [{"id": "book1", "match": {"status": match}, "candidate": candidate}]
+        entries = [{"id": "book1", "candidate": candidate}]
         return {
             "messages": [
                 HumanMessage("取指定分册", id="current"),
@@ -270,20 +232,38 @@ class EvidenceTests(unittest.TestCase):
             {"status": "found", "answer": "## 检索说明\n旁证\n" * 60, "candidate_ids": ["book1"]},
             {"zlibrary": "OK", "annas": "EMPTY"},
         )
-        facts, selected = worker_facts(data, "current", book_link_only=True)
+        facts, selected = worker_facts(data, "current")
         self.assertEqual(
             (facts["answer"], facts["sources"], [s["id"] for s in selected]),
             (data["structured_response"]["answer"], [], ["book1"]),
         )
-        for match, provider in [("UNKNOWN", "zlibrary"), ("MATCH", "other")]:
-            data = self.book_result(
-                {"status": "found", "answer": "核对过下册。", "candidate_ids": ["book1"]},
-                {},
-                match,
-                provider,
-            )
-            with self.assertRaises(ValueError):
-                worker_facts(data, "current", book_link_only=True)
+
+    def test_book_success_requires_a_current_linked_candidate(self):
+        report = {"status": "found", "answer": "核对过下册。", "candidate_ids": ["book1"]}
+        for provider, links in (
+            ("other", ["https://library.example/book/12"]),
+            ("zlibrary", []),
+        ):
+            with self.subTest(provider=provider, links=links):
+                data = self.book_result(report, {"zlibrary": "OK"}, provider=provider)
+                data["messages"][-1].artifact["entries"][0]["candidate"]["public_links"] = links
+                with self.assertRaises(ValueError):
+                    worker_facts(data, "current")
+
+        for selection in (["fabricated"], []):
+            with self.subTest(selection=selection):
+                data = self.book_result({**report, "candidate_ids": selection}, {"zlibrary": "OK"})
+                with self.assertRaises(ValueError):
+                    worker_facts(data, "current")
+
+        data = self.book_result(report, {"zlibrary": "OK"})
+        data["messages"] = [
+            HumanMessage("旧任务", id="prior"),
+            data["messages"][-1],
+            HumanMessage("最新要求", id="current"),
+        ]
+        with self.assertRaises(ValueError):
+            worker_facts(data, "current")
 
     def test_report_can_cite_verified_book_omitted_from_candidate_ids(self):
         link = "https://library.example/book/13"
@@ -296,27 +276,37 @@ class EvidenceTests(unittest.TestCase):
         entries = data["messages"][-1].artifact["entries"]
         second = {
             "id": "book2",
-            "match": {"status": "MATCH"},
+            "match": {"status": "UNKNOWN"},
             "candidate": {**entries[0]["candidate"], "public_links": [link]},
         }
         entries.append(second)
-        facts, selected = worker_facts(data, "current", book_link_only=True)
+        facts, selected = worker_facts(data, "current")
         self.assertEqual(facts["answer"], report["answer"])
         self.assertEqual([entry["id"] for entry in selected], ["book1"])
-        second["match"]["status"] = "UNKNOWN"
+        report["answer"] = f"未经核验的入口 [下册]({link}/other)"
         with self.assertRaisesRegex(ValueError, "正文包含未经核验的网址"):
-            worker_facts(data, "current", book_link_only=True)
+            worker_facts(data, "current")
 
-    def test_public_webpage_only_cannot_complete_book_request_but_can_support_a_detailed_task(self):
+    def test_public_webpage_can_support_a_book_report(self):
         report = {
             "status": "completed",
-            "answer": "## 计划\n\n1. 共同列目标\n2. 分工检查",
-            "sources": [{"ref": source_ref(URL), "note": "计划所需的资料"}],
+            "answer": f"通过[馆方书目]({URL})核对了作者和出版信息。",
+            "sources": [{"ref": source_ref(URL), "note": "可核对作者和出版信息"}],
         }
         data = self.book_result(report, {})
-        with self.assertRaises(ValueError):
-            worker_facts(data, "current", book_link_only=True)
-        self.assertEqual(worker_facts(data, "current")[0]["answer"], report["answer"])
+        facts, selected = worker_facts(data, "current")
+        self.assertEqual(
+            (facts["answer"], facts["sources"][0]["url"], selected), (report["answer"], URL, [])
+        )
+        report.update(
+            status="found",
+            answer=f"通过[馆方书目]({URL})核对了作者。[书库入口](https://library.example/book/12)",
+            candidate_ids=["book1"],
+        )
+        facts, [book] = worker_facts(data, "current")
+        self.assertEqual(
+            (facts["status"], facts["sources"][0]["url"], book["id"]), ("found", URL, "book1")
+        )
 
     def test_miss_and_incomplete_search_preserve_text_and_report_channel_facts(self):
         for channels, status in [
@@ -329,20 +319,11 @@ class EvidenceTests(unittest.TestCase):
                 {"status": "not_found", "answer": "内部检索记录\n" * 65}, channels
             )
             data["messages"][-1].artifact["entries"] = []
-            facts, _ = worker_facts(data, "current", book_link_only=True)
+            facts, _ = worker_facts(data, "current")
             self.assertEqual(facts["status"], status)
             self.assertTrue(facts["answer"])
             self.assertEqual(facts["answer"], data["structured_response"]["answer"])
             self.assertEqual(facts["sources"], [])
-        data = self.book_result(
-            {"status": "not_found", "answer": "只看到了其他分册。"},
-            {"zlibrary": "OK", "annas": "EMPTY"},
-        )
-        data["messages"][-1].artifact.update(entries=[], other_versions_seen_in=["volumes"])
-        self.assertEqual(
-            worker_facts(data, "current", book_link_only=True)[0]["other_versions_seen_in"],
-            ["volumes"],
-        )
 
     def test_router_owns_visible_text_and_references_have_no_delivery_mode(self):
         ref = {"item_id": str(uuid4()), "revision": 1}

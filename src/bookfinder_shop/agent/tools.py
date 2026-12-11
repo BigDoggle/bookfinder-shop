@@ -1,7 +1,6 @@
 """以服务器会话上下文包装 BookTools，模型不提供身份或来源凭据。"""
 
 import asyncio
-import json
 import time
 from typing import Annotated
 from uuid import UUID, uuid5
@@ -78,15 +77,14 @@ def web_item(item, *, include_answer=False):
 
 
 def web_candidates(entries):
-    eligible = [entry for entry in entries if entry["match"]["status"] != "MISMATCH"]
     return [
         {
             "id": entry["id"],
-            "metadata": entry["candidate"]["metadata"],
-            "match": entry["match"],
+            "metadata": {k: v for k, v in entry["candidate"]["metadata"].items() if v},
+            "provider": entry["candidate"].get("source", {}).get("provider"),
             "url": library_link(entry["candidate"]),
         }
-        for entry in eligible[:8]
+        for entry in entries
     ]
 
 
@@ -129,20 +127,11 @@ def tool_failure(code, exc, retryable):
     }
 
 
-def expected_part(expected, metadata):
-    # 多册需求可分别准备，每个候选只覆盖自己的分册。
-    volumes = metadata.volumes
-    if volumes and (not expected.volumes or set(volumes) <= set(expected.volumes)):
-        return expected.model_copy(update={"volumes": volumes})
-    return expected
-
-
-def search_entry(cid, candidate, match):
-    raw = candidate.model_dump(mode="json")
+def search_entry(cid, candidate):
+    # 书源补全元数据或更换详情地址时，Worker 在同一会话仍可引用原候选编号。
     return {
-        "id": str(uuid5(UUID(str(cid)), json.dumps(raw, sort_keys=True))),
-        "candidate": raw,
-        "match": match.model_dump(mode="json"),
+        "id": str(uuid5(UUID(str(cid)), candidate.source.resource_key)),
+        "candidate": candidate.model_dump(mode="json"),
     }
 
 
@@ -298,9 +287,9 @@ def make_tools(repository, books, telemetry, media=None):
         message_seqs: Annotated[list[int] | None, Field(max_length=8)] = None,
         book_link_only: bool | None = None,
     ) -> dict:
-        """将一个独立目标交给后台 Worker。只取图书来源链接时设 book_link_only=true。
+        """将一个独立目标交给后台 Worker。以书库入口为交付重点时设 book_link_only=true。
         instruction 是完整自然语言委托。只传需要的用户消息序号 message_seqs 和图片 image_ids。
-        同一目标的补充传原 item_id、revision，省略材料和书源限制表示沿用。
+        同一目标的补充传原 item_id、revision，省略材料和交付重点表示沿用。
         交付内容改为撰写或分析时可将 book_link_only 改为 false。
         后台会主动回报。等待期间不用轮询或代写成品。
         """

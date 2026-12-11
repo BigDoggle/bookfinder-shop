@@ -29,6 +29,9 @@ ALPHA, BETA = "化工原理", "国际组织"
 CATALOG = "https://catalog.example/book/"
 ACADEMIC_INPUT = "帮我找天津大学的化工原理第四版，上下册 PDF。"
 ACADEMIC_TASK = "查找天津大学编写的《化工原理》第四版，优先提供上下册的 PDF 来源。"
+LAW_TITLE = "National Security and International Economic Law: Restoring Balance"
+LAW_ISBN = "9781009649124"
+LAW_PUBLISHER = "Cambridge University Press"
 TRAVEL_PLAN = "## 杭州两天行程\n\n1. **第一天**沿西湖散步。\n2. **第二天**安排博物馆。"
 
 
@@ -168,6 +171,11 @@ class SQLiteWebLookupTests(unittest.TestCase):
             )
         if message == ACADEMIC_INPUT:
             return call("submit_task", {"instruction": ACADEMIC_TASK, "book_link_only": True})
+        if message == f"找{LAW_TITLE}":
+            return call(
+                "submit_task",
+                {"instruction": message, "title": "找国际经济法书目", "book_link_only": True},
+            )
         if message.startswith(("找", "根据这张封面", "根据这组封面")):
             title = ALPHA if message != "找国际组织" else BETA
             if message == "找暂时无法检索":
@@ -185,6 +193,8 @@ class SQLiteWebLookupTests(unittest.TestCase):
 
     def worker(self, messages):
         incoming = last_input(messages)
+        title = next(name for name in (ALPHA, BETA, "暂时无法检索") if name in incoming.text)
+        edition = "4" if "第四版" in incoming.text else "5" if "第五版" in incoming.text else None
         last = next(
             m
             for m in reversed(messages)
@@ -193,7 +203,18 @@ class SQLiteWebLookupTests(unittest.TestCase):
         if isinstance(last, ToolMessage):
             search = json.loads(last.text)
             self.assertNotIn("private:token", messages[-1].text)
-            if not search.get("candidates"):
+            # 模拟 Worker 根据本轮要求核对书目，不依赖工具替它选出第一条。
+            chosen = next(
+                (
+                    choice
+                    for choice in search.get("candidates", ())
+                    if choice["url"]
+                    and choice["metadata"]["title"] == title
+                    and (edition is None or choice["metadata"]["edition"] == edition)
+                ),
+                None,
+            )
+            if chosen is None:
                 # 用容易混淆的模型结论验证程序仍能区分书源失败。
                 return call(
                     "WorkerReport", {"status": "not_found", "answer": "本轮没有找到匹配条目。"}
@@ -204,12 +225,10 @@ class SQLiteWebLookupTests(unittest.TestCase):
                     "status": "found",
                     "answer": "已核对本轮检索返回的书目。",
                     "progress": "已核对所需版次",
-                    "candidate_ids": [search["candidates"][0]["id"]],
+                    "candidate_ids": [chosen["id"]],
                 },
             )
         self.worker_inputs.append((incoming, list(messages)))
-        title = next(name for name in (ALPHA, BETA, "暂时无法检索") if name in incoming.text)
-        edition = "4" if "第四版" in incoming.text else "5" if "第五版" in incoming.text else None
         query = {"title": title, "edition": edition, "limit": 8}
         return call(
             "search_books",
@@ -244,7 +263,10 @@ class SQLiteWebLookupTests(unittest.TestCase):
         def worker_factory(settings, repo, books, telemetry, saver):
             def execute(messages):
                 instruction = last_input(messages).text
-                if any(name in instruction for name in (ALPHA, BETA, "暂时无法检索", "高等数学")):
+                if any(
+                    name in instruction
+                    for name in (ALPHA, BETA, LAW_TITLE, "暂时无法检索", "高等数学")
+                ):
                     return self.worker(messages)
                 return self.general_worker(messages)
 
@@ -323,8 +345,10 @@ class SQLiteWebLookupTests(unittest.TestCase):
         def worker(messages):
             if isinstance(messages[-1], ToolMessage):
                 result = json.loads(messages[-1].text)
-                self.assertEqual(result["candidates"], [])
-                self.assertEqual([c["edition"] for c in result["catalog_clues"]], ["6", "7"])
+                self.assertEqual(
+                    [(c["metadata"]["edition"], c["url"]) for c in result["candidates"]],
+                    [("6", None), ("7", None)],
+                )
                 return call("WorkerReport", {"status": "need_input", "answer": question})
             return call("search_books", {"query": {"title": "高等数学"}})
 
@@ -340,23 +364,16 @@ class SQLiteWebLookupTests(unittest.TestCase):
         def worker(messages):
             if isinstance(messages[-1], ToolMessage):
                 result = json.loads(messages[-1].text)
-                self.assertFalse(result["candidates"])
-                [book] = result["review_candidates"]
+                [book] = result["candidates"]
                 self.assertEqual(book["metadata"]["title"], "化工原理")
-                [seq] = result["user_message_seqs"]
+                self.assertEqual(book["metadata"]["authors"], ["柴诚敬"])
+                self.assertEqual(book["metadata"]["edition"], "4")
                 return call(
                     "WorkerReport",
                     {
                         "status": "found",
-                        "answer": "已核对本轮检索返回的书目。",
+                        "answer": "原话里的化工园理有一处错字，已核对是柴诚敬的第四版。",
                         "candidate_ids": [book["id"]],
-                        "reviews": [
-                            {
-                                "candidate_id": book["id"],
-                                "source_seq": seq,
-                                "basis": "用户写的是化工园理，作者柴诚敬和第四版均吻合。",
-                            }
-                        ],
                     },
                 )
             self.assertIn("找化工园理，柴诚敬，第四版", last_input(messages).text)
@@ -375,8 +392,98 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.until(lambda: self.replies(client, cid))
             [item] = self.repo.items(cid)
             [choice] = item["candidates"]
-            self.assertEqual(choice["review"]["strict_match"]["differences"], ["title"])
+            self.assertEqual(choice["candidate"]["metadata"]["title"], ALPHA)
             self.assertIn(CATALOG + "alpha-4", self.replies(client, cid)[-1])
+
+    def test_book_link_worker_can_confirm_a_candidate_on_the_publisher_website(self):
+        book_url = CATALOG + "law"
+        publisher_url = "https://publisher.example/books/national-security-and-economic-law"
+        looked_up = []
+
+        async def lookup(query):
+            self.assertEqual(query.title, LAW_TITLE)
+            return [
+                Candidate(
+                    metadata={"title": LAW_TITLE, "authors": ["Olga Hrynkiv"], "format": "pdf"},
+                    source=SourceRef(provider="zlibrary", adapter="zlibrary_eapi", record_id="law"),
+                    public_links=(book_url,),
+                )
+            ]
+
+        class Research:
+            async def search(self, query):
+                looked_up.append(("search", query))
+                src = {"url": publisher_url, "title": LAW_TITLE, "level": "snippet"}
+                return {"results": [src]}, [src]
+
+            async def read(self, requested):
+                looked_up.append(("read", requested))
+                src = {"url": requested, "title": LAW_TITLE, "level": "page"}
+                return {
+                    **src,
+                    "content": f"Olga Hrynkiv，出版社 {LAW_PUBLISHER}，ISBN {LAW_ISBN}",
+                }, [src]
+
+        self.source.search = lookup
+        self.research = Research()
+
+        def worker(messages):
+            last = messages[-1]
+            if isinstance(last, ToolMessage) and last.name == "read_page":
+                evidence = json.loads(last.text)
+                self.assertIn(LAW_ISBN, evidence["content"])
+                search = next(
+                    m
+                    for m in reversed(messages)
+                    if isinstance(m, ToolMessage) and m.name == "search_books"
+                )
+                [book] = json.loads(search.text)["candidates"]
+                return call(
+                    "WorkerReport",
+                    {
+                        "status": "found",
+                        "answer": f"核对作者和出版信息后，确认这本是 [书目入口](<{book_url}>)。",
+                        "candidate_ids": [book["id"]],
+                        "sources": [
+                            {
+                                "ref": source_ref(publisher_url),
+                                "note": f"出版社列明 ISBN {LAW_ISBN}",
+                            }
+                        ],
+                    },
+                )
+            if isinstance(last, ToolMessage) and last.name == "search_web":
+                [page] = json.loads(last.text)["results"]
+                return call("read_page", {"url": page["url"]})
+            if isinstance(last, ToolMessage) and last.name == "search_books":
+                [book] = json.loads(last.text)["candidates"]
+                self.assertEqual(book["metadata"]["title"], LAW_TITLE)
+                self.assertEqual(book["url"], book_url)
+                return call("search_web", {"query": LAW_TITLE})
+            return call(
+                "search_books",
+                {
+                    "query": {"title": LAW_TITLE, "format": "pdf"},
+                    # 复现已保存的线上错误参数，出版社字段不能排除这本书。
+                    "requirements": {
+                        "title": LAW_TITLE,
+                        "authors": ["Olga Hrynkiv"],
+                        "institution": LAW_PUBLISHER,
+                    },
+                },
+            )
+
+        self.worker = worker
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, f"找{LAW_TITLE}")
+            [reply] = self.until(lambda: self.replies(client, cid))
+            self.assertIn(book_url, reply)
+            self.assertIn(LAW_TITLE, reply)
+            self.assertEqual(looked_up, [("search", LAW_TITLE), ("read", publisher_url)])
+            [item] = self.repo.items(cid)
+            self.assertTrue(item["finder"]["book_link_only"])
+            self.assertEqual(item["finder"]["sources"][0]["level"], "page")
 
     def test_router_text_is_delivered_as_written_with_or_without_a_link(self):
         original_router = self.router
@@ -754,8 +861,17 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.assertEqual(len(self.result_keys(cid)), 2)
             self.assert_no_downloads()
 
-    def test_lookup_filters_deeper_records_before_limiting_candidates(self):
+    def test_worker_can_choose_the_correct_version_after_many_older_candidates(self):
         self.source.leading_records = 22
+        original_worker = self.worker
+
+        def worker(messages):
+            if isinstance(messages[-1], ToolMessage) and messages[-1].name == "search_books":
+                candidates = json.loads(messages[-1].text)["candidates"]
+                self.assertEqual([c["metadata"]["edition"] for c in candidates], ["3"] * 22 + ["4"])
+            return original_worker(messages)
+
+        self.worker = worker
         with self.client() as client:
             cid = self.chat(client)
             self.send(client, cid, "找化工原理")
@@ -763,7 +879,7 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.assertIn(CATALOG + "alpha-4", reply)
             self.assertNotIn(CATALOG + "old-", reply)
 
-    def test_worker_receives_router_summary_and_uses_its_own_match_requirements(self):
+    def test_worker_receives_router_summary_and_uses_the_users_original_request(self):
         with self.client() as client:
             cid = self.chat(client)
             self.send(client, cid, ACADEMIC_INPUT)
