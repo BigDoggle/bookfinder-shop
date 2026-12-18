@@ -1,6 +1,10 @@
 import asyncio
 import json
+import os
 import unittest
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs
 
@@ -24,6 +28,52 @@ from bookfinder_shop.books.models import (
     ToolError,
 )
 from bookfinder_shop.books.search import SearchService
+from bookfinder_shop.books.sources import search_service
+from bookfinder_shop.http_backoff import retry_after_seconds
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_retry_after_supports_http_dates_and_ignores_bad_values(self):
+        now = datetime.now(UTC)
+        future = format_datetime(now + timedelta(seconds=90), usegmt=True)
+        response = httpx.Response(429, headers={"Retry-After": future})
+        self.assertIn(retry_after_seconds(response), (89, 90))
+        for value in ("invalid", "9" * 300, "-1"):
+            self.assertIsNone(
+                retry_after_seconds(httpx.Response(429, headers={"Retry-After": value}))
+            )
+
+    def test_global_executable_or_explicit_override(self):
+        root = Path.cwd()
+        installed = root / "bin" / "libgen-mcp"
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch(
+                "bookfinder_shop.books.sources.shutil.which", return_value=str(installed)
+            ) as which,
+        ):
+            service = search_service(work_directory=root)
+            which.assert_called_once_with("libgen-mcp")
+            self.assertEqual(service.adapters[0].caller.executable, installed)
+            os.environ["LIBGEN_MCP_EXECUTABLE"] = str(root / "env")
+            service = search_service(work_directory=root)
+            self.assertEqual(service.adapters[0].caller.executable, root / "env")
+            service = search_service(work_directory=root, executable=root / "flag")
+            self.assertEqual(service.adapters[0].caller.executable, root / "flag")
+            self.assertEqual(which.call_count, 1)
+
+    def test_no_mcp_does_not_disable_other_configured_sources(self):
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("bookfinder_shop.books.sources.shutil.which", return_value=None),
+        ):
+            with self.assertRaises(ValueError):
+                search_service(work_directory=Path.cwd())
+            os.environ.update(
+                ZLIBRARY_EMAIL="test", ZLIBRARY_PASSWORD="x", ZLIBRARY_ORIGIN="https://test.example"
+            )
+            service = search_service(work_directory=Path.cwd())
+            self.assertEqual([a.name for a in service.adapters], ["zlibrary"])
 
 
 def candidate(provider="library", record_id="1", edition="第四版"):
@@ -203,6 +253,121 @@ class SearchTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_mcp_keeps_supplemental_records_when_main_catalog_misses_or_fails(self):
+        caller = AsyncMock()
+        extra = [
+            {"origin": "openalex", "title": "The Economic Weapon", "doi": "10.12987/9780300262520"},
+            {"origin": "crossref", "title": "重复", "doi": "10.12987/9780300262520"},
+            {"origin": "openalex", "title": "不安全", "doi": "10.12987/../test?token=secret"},
+            {
+                "origin": "openlibrary",
+                "title": "Artificial Intelligence Law",
+                "authors": "Edward Swan",
+                "isbn": "940350997X",
+                "year": "2024",
+                "pdf_url": "https://libgen.vg/untrusted",
+            },
+        ]
+        for base in ({"results": []}, {"results": [], "reachable": False}, {"results": None}):
+            with self.subTest(base=base):
+                caller.call.return_value = dict(base, open_access=extra)
+                adapter = LibgenMCPAdapter(caller)
+                refs = await adapter.search(SearchQuery(title="Law"))
+                self.assertEqual(
+                    [library_link(c.model_dump()) for c in refs],
+                    [
+                        "https://openlibrary.org/isbn/940350997X",
+                        "https://doi.org/10.12987/9780300262520",
+                    ],
+                )
+                self.assertEqual(refs[0].metadata.year, "2024")
+                self.assertNotIn("libgen.vg", str(refs))
+                modified = refs[0].model_dump()
+                modified["public_links"] = ["https://openlibrary.org/isbn/9780300270488"]
+                self.assertIsNone(library_link(modified))
+
+    async def test_mcp_full_main_page_does_not_hide_other_sources(self):
+        caller = AsyncMock()
+        caller.call.return_value = {
+            "results": [{"origin": "libgen", "title": "教材", "md5": "a" * 32}],
+            "open_access": [{"origin": "openlibrary", "title": "教材", "isbn": "9780300270488"}],
+        }
+        books = await LibgenMCPAdapter(caller).search(SearchQuery(title="教材", limit=1))
+        self.assertEqual([c.source.provider for c in books], ["libgen", "openlibrary"])
+
+    async def test_search_throttle_is_shared_but_does_not_block_fallback_or_trigger_login(self):
+        calls = []
+
+        def respond(request):
+            calls.append(request.url.path)
+            if request.url.path.endswith("/login"):
+                return httpx.Response(
+                    200, json={"success": 1, "user": {"id": 1, "remix_userkey": "fixture"}}
+                )
+            if len(calls) == 2:
+                return httpx.Response(429, headers={"Retry-After": "75"})
+            return httpx.Response(200, json={"success": 1, "books": []})
+
+        z = ZLibraryAdapter(
+            self.credentials(),
+            client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        )
+        alternate = AsyncMock()
+        alternate.name = "alternate"
+        alternate.search.return_value = [candidate("backup")]
+        sleep = AsyncMock()
+        service = SearchService([z, alternate], sleep=sleep)
+        with patch("bookfinder_shop.books.adapters.zlibrary.monotonic") as clock:
+            clock.return_value = 100
+            with self.assertLogs("bookfinder_shop.books.adapters.zlibrary", level="INFO") as log:
+                results = await asyncio.gather(
+                    *(service.search_sources(SearchQuery(title=f"私密书名{i}")) for i in range(4))
+                )
+            recorded = "\n".join(log.output)
+            self.assertEqual(recorded.count("action=login"), 1)
+            self.assertEqual(recorded.count("action=search"), 1)
+            self.assertEqual(recorded.count("skipped=true"), 3)
+            self.assertNotIn("私密书名", recorded)
+            self.assertNotIn("dummy-secret", recorded)
+            for failed, working in results:
+                self.assertEqual(failed.error.code, ErrorCode.RATE_LIMIT)
+                self.assertEqual(failed.error.retry_after_seconds, 75)
+                self.assertFalse(failed.error.retryable)
+                self.assertEqual(working.status, "OK")
+            sleep.assert_not_awaited()
+            self.assertEqual(len(calls), 2)
+            clock.return_value += 75
+            recovered, _ = await service.search_sources(SearchQuery(title="重试"))
+            self.assertEqual(recovered.status, "EMPTY")
+            self.assertEqual(calls, ["/eapi/user/login", "/eapi/book/search", "/eapi/book/search"])
+
+    async def test_no_retry_after_backs_off_and_resets_after_success(self):
+        statuses = iter([429, 429, 200, 429])
+
+        def respond(request):
+            if request.url.path.endswith("/login"):
+                return httpx.Response(
+                    200, json={"success": 1, "user": {"id": 1, "remix_userkey": "fixture"}}
+                )
+            rows = [{"bad": "row"}, {"id": "5", "hash": "ref", "title": "保留"}]
+            return httpx.Response(next(statuses), json={"success": 1, "books": rows})
+
+        z = ZLibraryAdapter(
+            self.credentials(),
+            client_factory=lambda: httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        )
+        with patch("bookfinder_shop.books.adapters.zlibrary.monotonic") as clock:
+            clock.return_value = 100
+            for delay in (60, 120, 0, 60):
+                if not delay:
+                    [book] = await z.search(SearchQuery(title="测试"))
+                    self.assertEqual(book.metadata.title, "保留")
+                    continue
+                with self.assertRaises(BookfinderError) as caught:
+                    await z.search(SearchQuery(title="测试"))
+                self.assertEqual(caught.exception.error.retry_after_seconds, delay)
+                clock.return_value += delay
+
     async def test_mcp_filters_links_individually_and_preserves_catalog_records(self):
         caller = AsyncMock()
         digest = "a" * 32
@@ -532,6 +697,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
                             "href": "https://other.example/book/8",
                         },
                         {"id": 9, "hash": "other", "title": "教材"},
+                        {"title": "只有书目页", "href": "/book/catalog/edition?key=private"},
+                        {"id": 10, "title": "没有文件哈希"},
                     ],
                 },
             )
@@ -559,6 +726,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result[1].public_links, ())
         self.assertEqual(result[2].public_links, ())
+        self.assertEqual(result[3].public_links, ("https://library.example/book/catalog/edition",))
+        self.assertEqual(result[4].metadata.title, "没有文件哈希")
+        self.assertNotIn("public-record-hash", serialized)
 
     async def test_verification_page_not_misreported_as_network_or_empty(self):
         adapter = ZLibraryAdapter(

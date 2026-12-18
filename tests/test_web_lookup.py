@@ -18,7 +18,7 @@ from test_agent import model, tool_call
 from bookfinder_shop.agent.harness import build_harness
 from bookfinder_shop.agent.lookup import build_worker
 from bookfinder_shop.agent.sqlite_repository import SQLiteWebRepository
-from bookfinder_shop.agent.tools import web_item
+from bookfinder_shop.agent.tools import search_entry, web_candidates, web_item
 from bookfinder_shop.agent.web import WEB_WORKSPACE_ID, create_app
 from bookfinder_shop.agent.web_research import source_ref
 from bookfinder_shop.books.models import BookfinderError, Candidate, ErrorCode, SourceRef, ToolError
@@ -360,6 +360,33 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.assertEqual(self.replies(client, cid)[-1], question)
             self.assertFalse(self.repo.items(cid)[0]["candidates"])
 
+    def test_worker_sees_pdf_sizes_without_exposing_other_source_hints(self):
+        # 同一著作可能有多个 PDF，文件大小有助于核对用户看到的那一条。
+        cid = uuid4()
+        entries = [
+            search_entry(
+                cid,
+                Candidate(
+                    metadata={"title": "The Economic Weapon", "format": "pdf"},
+                    source=SourceRef(
+                        provider="zlibrary",
+                        adapter="zlibrary_eapi",
+                        record_id=str(index),
+                        hints={"size_bytes": size, "record_hash": "internal"},
+                    ),
+                    public_links=(CATALOG + str(index),),
+                ),
+            )
+            for index, size in enumerate((7025082, 8513476, None))
+        ]
+        candidates = web_candidates(entries)
+        self.assertEqual(
+            [book["metadata"].get("file_size") for book in candidates],
+            ["6.70 MiB (7025082 B)", "8.12 MiB (8513476 B)", None],
+        )
+        self.assertNotIn("internal", json.dumps(candidates))
+        self.assertNotIn("file_size", entries[0]["candidate"]["metadata"])
+
     def test_worker_reviews_typo_against_attached_user_input_before_link_is_published(self):
         def worker(messages):
             if isinstance(messages[-1], ToolMessage):
@@ -484,6 +511,70 @@ class SQLiteWebLookupTests(unittest.TestCase):
             [item] = self.repo.items(cid)
             self.assertTrue(item["finder"]["book_link_only"])
             self.assertEqual(item["finder"]["sources"][0]["level"], "page")
+
+    def test_throttled_catalog_keeps_publisher_in_first_worker_report(self):
+        publisher = "https://publisher.example/books/fourth"
+        answer = f"只有[出版社书目]({publisher})，未确认全文。"
+        steps = []
+        original_router = self.router
+
+        async def limited(query):
+            raise BookfinderError(
+                ToolError(code=ErrorCode.RATE_LIMIT, message="稍后再试", retry_after_seconds=70)
+            )
+
+        class Research:
+            async def search(self, query):
+                src = {"url": publisher, "title": ALPHA, "level": "snippet"}
+                return {"results": [src]}, [src]
+
+        def worker(messages):
+            last = messages[-1]
+            if isinstance(last, ToolMessage) and last.name == "search_books":
+                data = json.loads(last.text)
+                self.assertEqual(data["errors"], {"zlibrary": "RATE_LIMIT"})
+                self.assertEqual(data["retry_after_seconds"], {"zlibrary": 70})
+                steps.append("search_web")
+                return call("search_web", {"query": ALPHA})
+            if isinstance(last, ToolMessage) and last.name == "search_web":
+                # 只有网页证据，一条旁证被改写，其他可选字段也故意填错。
+                steps.append("report")
+                return call(
+                    "WorkerReport",
+                    {
+                        "status": "found",
+                        "answer": answer + f" [旁证]({publisher}/typo)",
+                        "candidate_ids": ["wrong-id", 1],
+                        "sources": [{"ref": "wrong-ref"}, None],
+                        "progress": None,
+                    },
+                )
+            steps.append("search_books")
+            return call("search_books", {"query": {"title": ALPHA}})
+
+        def router(messages):
+            incoming = last_input(messages)
+            if incoming.additional_kwargs.get("input_kind") != "result":
+                return original_router(messages)
+            result = json.loads(incoming.text.split("] ", 1)[1])
+            self.assertEqual(result["status"], "found")
+            self.assertIn(answer, result["answer"])
+            self.assertNotIn("/typo", result["answer"])
+            ref = {k: result[k] for k in ("item_id", "revision")}
+            return call("CustomerReply", {"text": answer, "task_results": [ref]})
+
+        self.source.search = limited
+        self.research = Research()
+        self.worker = worker
+        self.router = router
+        with self.client() as client:
+            cid = self.chat(client)
+            self.send(client, cid, "找化工原理")
+            self.assertEqual(self.until(lambda: self.replies(client, cid)), [answer])
+            self.assertEqual(steps, ["search_books", "search_web", "report"])
+            [item] = self.repo.items(cid)
+            self.assertEqual(item["candidates"], [])
+            self.assertEqual(item["finder"]["sources"][0]["url"], publisher)
 
     def test_router_text_is_delivered_as_written_with_or_without_a_link(self):
         original_router = self.router
@@ -867,7 +958,15 @@ class SQLiteWebLookupTests(unittest.TestCase):
 
         def worker(messages):
             if isinstance(messages[-1], ToolMessage) and messages[-1].name == "search_books":
-                candidates = json.loads(messages[-1].text)["candidates"]
+                result = json.loads(messages[-1].text)
+                candidates = result["candidates"]
+                if len(self.source.calls) == 1:
+                    self.assertEqual(len(candidates), 8)
+                    self.assertEqual(result["possibly_more"], ["zlibrary"])
+                    return call(
+                        "search_books", {"query": {"title": ALPHA, "edition": "4", "limit": 25}}
+                    )
+                self.assertEqual(result["possibly_more"], [])
                 self.assertEqual([c["metadata"]["edition"] for c in candidates], ["3"] * 22 + ["4"])
             return original_worker(messages)
 
@@ -878,6 +977,7 @@ class SQLiteWebLookupTests(unittest.TestCase):
             [reply] = self.until(lambda: self.replies(client, cid))
             self.assertIn(CATALOG + "alpha-4", reply)
             self.assertNotIn(CATALOG + "old-", reply)
+            self.assertEqual(len(self.source.calls), 2)
 
     def test_worker_receives_router_summary_and_uses_the_users_original_request(self):
         with self.client() as client:

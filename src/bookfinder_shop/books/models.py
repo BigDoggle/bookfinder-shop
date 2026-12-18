@@ -22,6 +22,8 @@ class BookMetadata(Model):
     volumes: tuple[Text, ...] = ()
     isbns: tuple[Text, ...] = ()
     format: Literal["pdf", "epub"] | None = None
+    venue: Text | None = None
+    year: Text | None = None
 
 
 class SearchQuery(BookMetadata):

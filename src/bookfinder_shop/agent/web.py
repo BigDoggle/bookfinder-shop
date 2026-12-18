@@ -265,7 +265,10 @@ def create_app(
                 app.state.books = books
                 app.state.media = MediaStore(config.storage_root, repo)
                 telemetry.emit(
-                    "server.started", model=config.model, search_configured=search is not None
+                    "server.started",
+                    model=config.model,
+                    search_configured=search is not None,
+                    book_sources=[s.name for s in search.adapters] if search else [],
                 )
                 await service.start()
                 try:

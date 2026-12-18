@@ -1,5 +1,6 @@
 """仅把可直接交给读者打开的 HTTPS 来源地址交给网页。"""
 
+import hashlib
 import re
 from urllib.parse import urlsplit
 
@@ -19,6 +20,7 @@ WITHDRAWN_HOSTS = (
     "libgen.st",
     "libgen.la",
     "libgen.bz",
+    "libgen.vg",
 )
 _WITHDRAWN_TEXT = re.compile(
     r"(?<![a-z0-9_-])(?:"
@@ -69,6 +71,25 @@ def anna_catalog_link(value, digest):
     return None
 
 
+def reference_page(provider, value):
+    """MCP 给出标识符时只用固定的公开书目解析器，不把原始外链当成文件。"""
+    if not isinstance(value, str):
+        return None
+    if provider == "openlibrary" and re.fullmatch(r"\d{9}[\dX]|\d{13}", value):
+        return "https://openlibrary.org/isbn/" + value
+    if (
+        provider in ("openalex", "crossref")
+        and re.fullmatch(r"10\.\d{4,9}/[-._;()/:a-zA-Z0-9]{1,240}", value)
+        and not {".", ".."}.intersection(value.split("/"))
+    ):
+        return "https://doi.org/" + value
+    return None
+
+
+def reference_id(url):
+    return hashlib.sha256(url.encode()).hexdigest()
+
+
 def library_link(candidate):
     """新候选和已保存的旧候选走同一套发布检查。"""
     source = candidate.get("source", {})
@@ -81,6 +102,12 @@ def library_link(candidate):
                 return value
         if source.get("adapter") == "libgen_mcp" and source.get("mode") == "checked_catalog":
             if anna_catalog_link(value, source.get("record_id")) == value:
+                return value
+        if source.get("adapter") == "libgen_mcp" and source.get("mode") == "bibliographic":
+            identifier = page.path.removeprefix("/isbn/").lstrip("/")
+            if reference_page(source.get("provider"), identifier) == value and reference_id(
+                value
+            ) == source.get("record_id"):
                 return value
     return None
 

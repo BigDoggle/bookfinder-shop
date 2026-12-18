@@ -1,6 +1,7 @@
 """命令行和网页 Worker 共用的书源配置。"""
 
 import os
+import shutil
 from pathlib import Path
 
 from ..credentials import load_zlibrary_credentials
@@ -31,11 +32,8 @@ def search_service(*, login_file=None, executable=None, work_directory):
             os.getenv("ZLIBRARY_LOGIN_COOLDOWN_SECONDS", str(DEFAULT_LOGIN_COOLDOWN_SECONDS))
         )
         adapters.append(ZLibraryAdapter(account, login_cooldown_seconds=cooldown))
-    executable = executable or (
-        Path(os.environ["LIBGEN_MCP_EXECUTABLE"])
-        if os.environ.get("LIBGEN_MCP_EXECUTABLE")
-        else None
-    )
+    # 本地、命令行和 systemd 都从同一个入口发现已安装的 MCP，显式配置优先。
+    executable = executable or os.getenv("LIBGEN_MCP_EXECUTABLE") or shutil.which("libgen-mcp")
     if executable:
-        adapters.append(LibgenMCPAdapter(StdioMCPCaller(executable, work_directory)))
+        adapters.append(LibgenMCPAdapter(StdioMCPCaller(Path(executable), work_directory)))
     return SearchService(adapters)

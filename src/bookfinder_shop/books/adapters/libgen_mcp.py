@@ -9,7 +9,7 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
-from ..links import listed_anna_links
+from ..links import listed_anna_links, reference_id, reference_page
 from ..models import (
     BookfinderError,
     Candidate,
@@ -107,6 +107,43 @@ class StdioMCPCaller:
         return result.structuredContent
 
 
+def _references(rows, limit):
+    """补充目录和论文线索。保留来源与出版信息，由 Worker 分辨书、书评和同名作品。"""
+    if not isinstance(rows, list):
+        return ()
+    records = {}
+    # 主目录可能不可达，或占满一页。单独给补充来源留出位置，书目优先。
+    for provider in ("openlibrary", "openalex", "crossref"):
+        for row in rows:
+            if not isinstance(row, dict) or row.get("origin") != provider:
+                continue
+            try:
+                metadata = catalog_metadata(row)
+                identifier = (
+                    next(iter(metadata.isbns), None)
+                    if provider == "openlibrary"
+                    else row.get("doi")
+                )
+                url = reference_page(provider, identifier)
+                if not url or not metadata.title or url in records:
+                    continue
+                records[url] = Candidate(
+                    metadata=metadata,
+                    public_links=(url,),
+                    source=SourceRef(
+                        provider=provider,
+                        adapter="libgen_mcp",
+                        mode="bibliographic",
+                        record_id=reference_id(url),
+                    ),
+                )
+                if len(records) >= limit:
+                    return tuple(records.values())
+            except (ValueError, TypeError):
+                continue
+    return tuple(records.values())
+
+
 class LibgenMCPAdapter:
     name = "libgen_mcp"
 
@@ -124,12 +161,15 @@ class LibgenMCPAdapter:
                 "search_in": ["isbn" if query.isbns else "title" if query.title else "author"],
             },
         )
+        references = _references(payload.get("open_access"), min(query.limit, 16))
         rows = payload.get("results")
         if not isinstance(rows, list):
+            if references:
+                return references
             raise BookfinderError(
                 ToolError(code=ErrorCode.INVALID_RESPONSE, message="MCP 查询结果缺少文件列表")
             )
-        if not rows and payload.get("reachable") is False:
+        if not rows and payload.get("reachable") is False and not references:
             raise BookfinderError(
                 ToolError(
                     code=ErrorCode.SOURCE_UNAVAILABLE, message="MCP 未能连接书库", retryable=True
@@ -164,7 +204,7 @@ class LibgenMCPAdapter:
             except (ValueError, TypeError, ValidationError):
                 # 单条记录缺少有效指纹或元数据，不能使同批其他来源全部失效。
                 continue
-        if eligible and not candidates:
+        if eligible and not candidates and not references:
             raise BookfinderError(
                 ToolError(code=ErrorCode.INVALID_RESPONSE, message="MCP 文件记录结构与预期不一致")
             )
@@ -173,7 +213,7 @@ class LibgenMCPAdapter:
             [(url, c.source.record_id) for c in candidates for url in c.public_links],
             transport=self.transport,
         )
-        return tuple(
+        verified = tuple(
             c.model_copy(
                 update={
                     "public_links": tuple(
@@ -187,3 +227,4 @@ class LibgenMCPAdapter:
             )
             for c in candidates
         )
+        return verified + references

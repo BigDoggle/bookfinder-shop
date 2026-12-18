@@ -9,9 +9,6 @@ try {
     if (-not $env:ZLIBRARY_LOGIN_FILE -and (Test-Path '.local/zlibrary-login.dpapi')) {
         $env:ZLIBRARY_LOGIN_FILE = Join-Path $root '.local/zlibrary-login.dpapi'
     }
-    if (-not $env:LIBGEN_MCP_EXECUTABLE -and (Test-Path 'var/tools/libgen-mcp/libgen-mcp.exe')) {
-        $env:LIBGEN_MCP_EXECUTABLE = Join-Path $root 'var/tools/libgen-mcp/libgen-mcp.exe'
-    }
     & '.venv/Scripts/python.exe' -m bookfinder_shop.agent.web --port $Port
     exit $LASTEXITCODE
 } finally { Pop-Location }

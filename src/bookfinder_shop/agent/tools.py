@@ -77,15 +77,24 @@ def web_item(item, *, include_answer=False):
 
 
 def web_candidates(entries):
-    return [
-        {
-            "id": entry["id"],
-            "metadata": {k: v for k, v in entry["candidate"]["metadata"].items() if v},
-            "provider": entry["candidate"].get("source", {}).get("provider"),
-            "url": library_link(entry["candidate"]),
-        }
-        for entry in entries
-    ]
+    candidates = []
+    for entry in entries:
+        record = entry["candidate"]
+        source = record.get("source", {})
+        metadata = {k: v for k, v in record["metadata"].items() if v}
+        # 保留书库标注大小与原始字节数，方便模型自行区分同版文件。其余内部提示不外传。
+        size = (source.get("hints") or {}).get("size_bytes")
+        if isinstance(size, int) and 0 < size < 2**63:
+            metadata["file_size"] = f"{size / 1024**2:.2f} MiB ({size} B)"
+        candidates.append(
+            {
+                "id": entry["id"],
+                "metadata": metadata,
+                "provider": source.get("provider"),
+                "url": library_link(record),
+            }
+        )
+    return candidates
 
 
 _STOP_CODES = frozenset({"AUTH_REQUIRED", "VERIFICATION_REQUIRED", "BUDGET_EXHAUSTED"})

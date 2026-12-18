@@ -4,11 +4,14 @@ import asyncio
 import hashlib
 import ipaddress
 import re
+from math import ceil
+from time import monotonic
 from urllib.parse import parse_qsl
 
 import httpx
 
 from ..books.links import public_https_url, withdrawn_host
+from ..http_backoff import retry_after_seconds
 
 
 def source_ref(url):
@@ -36,11 +39,11 @@ def web_url(value):
     return value
 
 
-def referenced_links(text, allowed):
-    """从正文逐个识别有依据的网址，并保留实际引用与未获核实的区别。"""
-    links = set()
-    pattern = re.compile(r"""https?://[^\s<>"'\]】），。；、]+""", re.I)
-    pos = 0
+def grounded_links(text, allowed):
+    """只去掉没有本轮依据的链接目标，保留原句、链接文字和同段其他来源。"""
+    parts, cited = [], set()
+    pattern = re.compile(r"""https?://[^\s<>"'\]】（），。；、！？]+""", re.I)
+    pos = saved = 0
     while match := pattern.search(text, pos):
         url = match.group()
         markdown = text[max(0, match.start() - 2) : match.start()] == "]("
@@ -55,13 +58,24 @@ def referenced_links(text, allowed):
                         url = url[:i]
                         break
                     depth -= 1
+        elif url not in allowed:
+            # 保留 DOI 等地址自带的括号，只移除句末标点和外层括号。
+            while url not in allowed and url.endswith((")", ".", ",", ";", "!", "?")):
+                if url.endswith(")") and url.count(")") <= url.count("("):
+                    break
+                url = url[:-1]
         pos = match.start() + len(url)
-        links.add(url if markdown or url in allowed else url.rstrip(").,;!?"))
-    return links
-
-
-def unverified_links(text, allowed):
-    return bool(referenced_links(text, allowed) - set(allowed))
+        if url in allowed:
+            cited.add(url)
+            continue
+        start = match.start()
+        if markdown and text[pos : pos + 1] == ")":
+            start -= 1
+            pos += 1
+        parts.append(text[saved:start])
+        saved = pos
+    parts.append(text[saved:])
+    return "".join(parts), cited
 
 
 class WebResearch:
@@ -69,8 +83,21 @@ class WebResearch:
         self.base = settings.base_url.rstrip("/").removesuffix("/v1") + "/v1/tools"
         self.key = settings.api_key
         self.transport = transport
+        self._retry_at = {}
+
+    @staticmethod
+    def _limited(remaining):
+        return {
+            "error": "web_429",
+            "retry_after_seconds": remaining,
+            "note": "这项网页工具暂时限流。请先使用已有资料或其他来源。",
+        }
 
     async def _post(self, action, payload):
+        # 搜索与读页分别冷却，避免在不同任务间重复消耗同一接口的额度。
+        remaining = ceil(self._retry_at.get(action, 0) - monotonic())
+        if remaining > 0:
+            return self._limited(remaining)
         async with httpx.AsyncClient(
             transport=self.transport, timeout=15, follow_redirects=False
         ) as client:
@@ -85,7 +112,13 @@ class WebResearch:
                     if code == 200:
                         data = response.json()
                         return data if isinstance(data, dict) else {"error": "invalid_response"}
-                    if code not in (408, 429) and code < 500:
+                    if code == 429:
+                        delay = retry_after_seconds(response) or 60
+                        self._retry_at[action] = max(
+                            self._retry_at.get(action, 0), monotonic() + delay
+                        )
+                        return self._limited(delay)
+                    if code != 408 and code < 500:
                         break
                 except httpx.RequestError:
                     code = "network"

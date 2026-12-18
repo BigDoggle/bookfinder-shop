@@ -41,6 +41,8 @@
 
 服务使用 Linux x64、Python 3.12、SQLite 3.39 或以上版本和 systemd。`/etc/bookfinder/worker.env` 由 root 持有，权限为 600，配置独立的正式 `API_KEY_DEEPSEEK` 与 `BOOKFINDER_SQLITE_PATH=/var/lib/bookfinder/sqlite/web.sqlite3`。SQLite 目录由 `bookfinder` 用户写入。首次启动会初始化业务库与同目录的检查点库。
 
+书源独立于发布目录。按[书源配置](development.md#书源)安装校验过的 Linux 版 LibGen MCP，可放在 `/usr/local/bin/libgen-mcp`，由 root 管理，服务账号只需读取和执行。用 `sudo -u bookfinder /usr/local/bin/libgen-mcp --version` 验证权限。若服务的 `PATH` 不含该目录，在 `worker.env` 指定 `LIBGEN_MCP_EXECUTABLE=/usr/local/bin/libgen-mcp`。重启或发布后核对启动事件中的书源列表，并实测一次检索。发布脚本不替换全局二进制。
+
 手动安装时，将控制器与发布包传到服务器。流水线使用 Azure Managed Run Command 启动一个发布命令，VM 用本次 GitHub Actions 的只读令牌下载产物，并按照构建结果校验发布包、控制器和提交号。令牌通过 Azure 受保护参数交给下载进程。
 
 ```sh

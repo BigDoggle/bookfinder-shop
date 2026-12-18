@@ -3,16 +3,18 @@
 import json
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from bookfinder_shop.agent.harness import build_model
-from bookfinder_shop.agent.lookup import WorkerReport, worker_facts
+from bookfinder_shop.agent.lookup import WorkerReport, WorkerSearchQuery, worker_facts
 from bookfinder_shop.agent.replies import WebReply
 from bookfinder_shop.agent.settings import Settings
-from bookfinder_shop.agent.web_research import WebResearch, source_ref, web_url
+from bookfinder_shop.agent.web_research import WebResearch, grounded_links, source_ref, web_url
+from bookfinder_shop.books.links import library_link
 
 URL = "https://museum.example/visit"
 OTHER = "https://museum.example/events"
@@ -20,6 +22,29 @@ TOOL = {"type": "function", "function": {"name": "read_page", "parameters": {"ty
 
 
 class ProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_rate_limited_web_tool_pauses_while_other_tool_stays_available(self):
+        paths = []
+
+        def reply(request):
+            paths.append(request.url.path)
+            if len(paths) == 1:
+                return httpx.Response(429, headers={"Retry-After": "14"})
+            return httpx.Response(200, json={"content": "馆藏目录", "results": []})
+
+        api = WebResearch(Settings(None, "fixture"), transport=httpx.MockTransport(reply))
+        with patch("bookfinder_shop.agent.web_research.monotonic") as clock:
+            clock.return_value = 100
+            first, _ = await api.search("书目")
+            self.assertEqual(first["error"], "web_429")
+            self.assertEqual(first["retry_after_seconds"], 14)
+            clock.return_value += 10
+            second, _ = await api.search("换词")
+            self.assertEqual(second["retry_after_seconds"], 4)
+            self.assertEqual((await api.read(URL))[0]["content"], "馆藏目录")
+            clock.return_value += 4
+            self.assertEqual((await api.search("继续"))[0]["results"], [])
+        self.assertEqual([p.rsplit("/", 1)[1] for p in paths], ["search", "fetch", "search"])
+
     async def test_reasoning_survives_tool_result_and_later_turn_but_is_never_in_router(self):
         wire = []
 
@@ -113,6 +138,28 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_book_tool_handles_singular_fields_without_breaking_the_query(self):
+        query = WorkerSearchQuery.model_validate(
+            {"author": "编写组", "isbn": "123456789X", "volume": "上册", "want": "参考书"}
+        )
+        self.assertEqual(query.search_text, "123456789X")
+        self.assertEqual(query.authors, ("编写组",))
+        self.assertEqual(query.volumes, ("上册",))
+        self.assertEqual(query.limit, 12)
+        self.assertNotIn("want", query.model_dump())
+        self.assertEqual(WorkerSearchQuery(authors="作者", limit=65).limit, 65)
+        with self.assertRaises(ValueError):
+            WorkerSearchQuery.model_validate({"want": "请猜书名"})
+
+    def test_references_retain_text_and_parentheses_across_a_mixed_report(self):
+        link = "https://catalog.example/a_(b)"
+        original = f"[目录]({link})（核对版次）和[旧链接]({OTHER})。{URL}。"
+        text, cited = grounded_links(original, {link, URL})
+        self.assertEqual(text, f"[目录]({link})（核对版次）和[旧链接]。{URL}。")
+        self.assertEqual(cited, {URL, link})
+        bare = f"参考 {link}（目录），或 {URL}。"
+        self.assertEqual(grounded_links(bare, {link, URL}), (bare, {link, URL}))
+
     def test_reply_after_user_and_result_in_one_batch_requires_result_reference(self):
         from bookfinder_shop.agent.reply_policy import ReplyPolicyError
         from bookfinder_shop.agent.service import AgentService
@@ -238,7 +285,7 @@ class EvidenceTests(unittest.TestCase):
             (data["structured_response"]["answer"], [], ["book1"]),
         )
 
-    def test_book_success_requires_a_current_linked_candidate(self):
+    def test_optional_identifiers_do_not_block_report_or_import_old_candidates(self):
         report = {"status": "found", "answer": "核对过下册。", "candidate_ids": ["book1"]}
         for provider, links in (
             ("other", ["https://library.example/book/12"]),
@@ -247,14 +294,15 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(provider=provider, links=links):
                 data = self.book_result(report, {"zlibrary": "OK"}, provider=provider)
                 data["messages"][-1].artifact["entries"][0]["candidate"]["public_links"] = links
-                with self.assertRaises(ValueError):
-                    worker_facts(data, "current")
+                facts, [entry] = worker_facts(data, "current")
+                self.assertEqual(facts["answer"], report["answer"])
+                self.assertIsNone(library_link(entry["candidate"]))
 
         for selection in (["fabricated"], []):
             with self.subTest(selection=selection):
                 data = self.book_result({**report, "candidate_ids": selection}, {"zlibrary": "OK"})
-                with self.assertRaises(ValueError):
-                    worker_facts(data, "current")
+                facts, selected = worker_facts(data, "current")
+                self.assertEqual((facts["answer"], selected), (report["answer"], []))
 
         data = self.book_result(report, {"zlibrary": "OK"})
         data["messages"] = [
@@ -262,8 +310,10 @@ class EvidenceTests(unittest.TestCase):
             data["messages"][-1],
             HumanMessage("最新要求", id="current"),
         ]
-        with self.assertRaises(ValueError):
-            worker_facts(data, "current")
+        facts, selected = worker_facts(data, "current")
+        self.assertEqual((facts["answer"], selected), (report["answer"], []))
+        with self.assertRaisesRegex(ValueError, "缺少本次任务输入"):
+            worker_facts(data, "different")
 
     def test_report_can_cite_verified_book_omitted_from_candidate_ids(self):
         link = "https://library.example/book/13"
@@ -284,8 +334,40 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(facts["answer"], report["answer"])
         self.assertEqual([entry["id"] for entry in selected], ["book1"])
         report["answer"] = f"未经核验的入口 [下册]({link}/other)"
-        with self.assertRaisesRegex(ValueError, "正文包含未经核验的网址"):
-            worker_facts(data, "current")
+        facts, _ = worker_facts(data, "current")
+        self.assertNotIn(link, facts["answer"])
+        self.assertIn("下册", facts["answer"])
+        self.assertTrue(facts["omitted_links"])
+
+    def test_publisher_survives_rate_limit_and_one_inexact_reference(self):
+        # 线上曾因书库限流、出版社页无候选号、另一个链接少参数而整份拒收。
+        publisher = "https://yalebooks.co.uk/book/9780300270488/the-economic-weapon/"
+        listing = "https://catalog.example/book?edition=2022"
+        report = {
+            "status": "found",
+            "answer": f"[出版社]({publisher})。另见[书目](https://catalog.example/book)。",
+            "sources": [
+                {"ref": source_ref(listing), "note": "这是书目页"},
+                {"ref": "unknown"},
+                {"malformed": True},
+            ],
+            "candidate_ids": [None, "fabricated"],
+        }
+        data = self.book_result(report, {"zlibrary": "FAILED"})
+        data["messages"][-1].artifact["entries"] = []
+        data["messages"].extend(
+            [
+                self.message("read_page", publisher, "page"),
+                self.message("search_web", listing, "snippet"),
+            ]
+        )
+        facts, selected = worker_facts(data, "current")
+        self.assertEqual((facts["status"], selected), ("found", []))
+        self.assertEqual(facts["book_channels"], {"zlibrary": "FAILED"})
+        self.assertIn(f"[出版社]({publisher})。另见", facts["answer"])
+        self.assertNotIn("https://catalog.example/book", facts["answer"])
+        self.assertEqual({s["url"] for s in facts["sources"]}, {listing, publisher})
+        self.assertTrue(facts["omitted_links"])
 
     def test_public_webpage_can_support_a_book_report(self):
         report = {
@@ -379,9 +461,12 @@ class EvidenceTests(unittest.TestCase):
         facts, _ = worker_facts(data, "current")
         self.assertEqual(facts["sources"][0]["level"], "page")
         report["sources"][0]["ref"] = source_ref(OTHER)
-        with self.assertRaises(ValueError):
-            worker_facts(data, "current")
+        facts, _ = worker_facts(data, "current")
+        self.assertEqual([s["url"] for s in facts["sources"]], [URL])
+        self.assertEqual(facts["answer"], report["answer"])
+        self.assertNotIn(OTHER, str(facts))
         report["sources"][0]["ref"] = source_ref(URL)
         report["answer"] = f"伪造的链接 {URL}/other"
-        with self.assertRaises(ValueError):
-            worker_facts(data, "current")
+        facts, _ = worker_facts(data, "current")
+        self.assertNotIn(f"{URL}/other", str(facts))
+        self.assertEqual(facts["sources"][0]["url"], URL)

@@ -8,7 +8,11 @@
 
 ### 书源
 
-Z-Library 使用 `ZLIBRARY_LOGIN_FILE` 或 `ZLIBRARY_ORIGIN`、`ZLIBRARY_EMAIL`、`ZLIBRARY_PASSWORD` 配置。安娜书库通过 LibGen MCP 检索，使用 `LIBGEN_MCP_EXECUTABLE` 指定本机 MCP 可执行文件。未配置书源时通用聊天仍可运行。使用 `bookfinder search --help` 查看独立检索参数。
+Z-Library 使用 `ZLIBRARY_LOGIN_FILE` 或 `ZLIBRARY_ORIGIN`、`ZLIBRARY_EMAIL`、`ZLIBRARY_PASSWORD` 配置。未配置书源时通用聊天和公开网页工具仍可运行。
+
+从 [LibGen MCP 官方发布页](https://github.com/jmrplens/libgen-mcp/releases/tag/v2.2.1) 选择对应平台的程序，核对发布方提供的 SHA-256。将其命名为 `libgen-mcp`（Windows 为 `libgen-mcp.exe`），放在用户或系统的 `PATH` 目录。重新打开终端，在项目目录外执行 `libgen-mcp --version`。网页与命令行共用同一发现逻辑，优先采用显式参数和 `LIBGEN_MCP_EXECUTABLE`，其余情况自动从 `PATH` 查找。安装或更新路径后重启网页服务。
+
+启动事件 `server.started` 记录启用的书源。通过 `lookup.search_completed` 查看各来源的状态、适配器尝试次数、错误类型及剩余冷却时间。核对 Z-Library 实际请求时，在 `book.log` 中看 `action=search`、`action=login` 和冷却跳过的 `skipped=true`。命令行单独检查可用 `bookfinder search --help`。无需把 MCP 二进制、书库账号或凭据放进仓库。
 
 Z-Library 登录状态随服务进程复用。登录限流后优先按响应中的 `Retry-After` 等待，缺少该响应头时默认冷却 300 秒，可用 `ZLIBRARY_LOGIN_COOLDOWN_SECONDS` 设置。
 

@@ -63,4 +63,6 @@ def catalog_metadata(row: dict) -> BookMetadata:
         language=str(row["language"]) if row.get("language") else None,
         isbns=tuple(isbns),
         format=extension if extension in {"pdf", "epub"} else None,
+        venue=str(row.get("venue") or row.get("publisher") or "").strip()[:220] or None,
+        year=str(row.get("year") or "").strip()[:12] or None,
     )

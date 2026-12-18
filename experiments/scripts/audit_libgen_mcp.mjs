@@ -11,7 +11,7 @@ Object.assign(env, { LIBGEN_MCP_TIMEOUT:'5s', LIBGEN_MCP_ACTION_TIMEOUT:'50s',
 const folder = path.join(root, 'var/runs/mcp');
 await mkdir(folder, {recursive:true});
 const transport = new StdioClientTransport({
-  command:path.join(root,'var/tools/libgen-mcp/libgen-mcp.exe'),
+  command:process.env.LIBGEN_MCP_EXECUTABLE || 'libgen-mcp',
   args:['--transport','stdio','--download-dir',path.join(root,'var/tmp/mcp-downloads')],
   env, cwd:root, stderr:'pipe'
 });
