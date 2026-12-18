@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     created_at REAL NOT NULL DEFAULT (now()),
     deleted_at REAL,
     custom_title INTEGER NOT NULL DEFAULT 0,
+    title_after INTEGER,
     channel TEXT NOT NULL DEFAULT 'web' CHECK (channel='web'),
     account_id TEXT NOT NULL
 );

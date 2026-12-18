@@ -28,6 +28,7 @@ from .service import AgentService
 from .settings import Settings
 from .sqlite_repository import SQLiteWebRepository
 from .telemetry import Telemetry, error_details
+from .titles import ConversationTitleGenerator, build_title_model
 
 CONVERSATION_UNDO_WINDOW = timedelta(seconds=5)
 WEB_WORKSPACE_ID = "shared-web-workspace"
@@ -205,6 +206,7 @@ def create_app(
     graph_factory=build_harness,
     books_override=None,
     worker_factory=build_worker,
+    title_model_factory=build_title_model,
 ):
     @asynccontextmanager
     async def lifespan(app):
@@ -264,6 +266,11 @@ def create_app(
                 )
                 app.state.books = books
                 app.state.media = MediaStore(config.storage_root, repo)
+                app.state.titles = None
+                if title_model_factory is not None:
+                    app.state.titles = ConversationTitleGenerator(
+                        repo, title_model_factory(config), app.state.media, telemetry
+                    )
                 telemetry.emit(
                     "server.started",
                     model=config.model,
@@ -271,9 +278,18 @@ def create_app(
                     book_sources=[s.name for s in search.adapters] if search else [],
                 )
                 await service.start()
+                titles = app.state.titles
+                naming = (
+                    asyncio.create_task(titles.run(), name="conversation-titles")
+                    if titles
+                    else None
+                )
                 try:
                     yield
                 finally:
+                    if naming:
+                        naming.cancel()
+                        await asyncio.gather(naming, return_exceptions=True)
                     await service.close()
                     telemetry.emit("server.stopped")
         except Exception as exc:
@@ -369,7 +385,13 @@ def create_app(
     @app.get("/api/conversations")
     async def conversations(request: Request, deleted: bool = False):
         rows = await asyncio.to_thread(request.app.state.repo.conversations, deleted)
-        return [conversation_card(row) for row in rows]
+        return [
+            {
+                **conversation_card(row),
+                "title_pending": bool(request.app.state.titles and row["title_pending"]),
+            }
+            for row in rows
+        ]
 
     @app.post("/api/conversations")
     async def create(request: Request):
@@ -463,7 +485,7 @@ def create_app(
     async def receive(cid: UUID, body: MessageInput, request: Request):
         repo = request.app.state.repo
         try:
-            await asyncio.to_thread(repo.conversation, cid)
+            conversation = await asyncio.to_thread(repo.conversation, cid)
             row = await asyncio.to_thread(
                 repo.receive, cid, str(body.external_id), body.content, media_ids=body.media_ids
             )
@@ -480,6 +502,8 @@ def create_app(
                 image_count=len(body.media_ids),
             )
             request.app.state.service.wake(cid)
+            if conversation["title_after"] is not None and request.app.state.titles:
+                request.app.state.titles.changed.set()
         return {"accepted": True, "duplicate": row is None, "seq": row["seq"] if row else None}
 
     @app.post("/api/conversations/{cid}/images")
@@ -532,6 +556,8 @@ def create_app(
         )
         if not body.paused:
             request.app.state.service.wake(cid)
+            if request.app.state.titles:
+                request.app.state.titles.changed.set()
         return {"paused": body.paused}
 
     return app

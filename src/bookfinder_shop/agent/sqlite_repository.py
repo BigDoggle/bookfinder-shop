@@ -88,6 +88,11 @@ class SQLiteWebRepository(AgentRepository):
         with self.connection() as conn:
             conn.execute("PRAGMA journal_mode=WAL").fetchone()
             conn.executescript(files(__package__).joinpath("sqlite_schema.sql").read_text("utf-8"))
+            # 旧会话保留原名。只有升级后创建的会话会主动设置命名游标。
+            conn.execute("BEGIN IMMEDIATE")
+            columns = conn.execute("PRAGMA table_info(conversations)").fetchall()
+            if not any(column["name"] == "title_after" for column in columns):
+                conn.execute("ALTER TABLE conversations ADD COLUMN title_after INTEGER")
 
     def query(self, sql, params=(), *, one=False):
         # 网页的通用单条语句只需要改绑定符与命名空间，数据库专用事务单独实现。
@@ -166,7 +171,8 @@ class SQLiteWebRepository(AgentRepository):
             if row and kind == "user":
                 conn.execute(
                     "UPDATE conversations SET failure_count=0,retry_at=NULL,last_error=NULL,"
-                    "title=CASE WHEN title='新会话' AND NOT custom_title THEN ? ELSE title END "
+                    "title=CASE WHEN title_after=0 AND title='新会话' AND NOT custom_title "
+                    "THEN ? ELSE title END "
                     "WHERE id=?",
                     (content[:28] or "图片找书", cid),
                 )

@@ -284,6 +284,7 @@ class SQLiteWebLookupTests(unittest.TestCase):
             self.settings,
             graph_factory=router_factory,
             worker_factory=worker_factory,
+            title_model_factory=None,
             books_override=self.books,
         )
 

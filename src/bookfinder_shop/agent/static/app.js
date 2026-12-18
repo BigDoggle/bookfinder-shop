@@ -32,7 +32,7 @@ brand.addEventListener('pointerleave', event => {
 
 let current = null, connected = false, viewVersion = 0;
 let conversationAction = null, tooltipAnchor = null, tooltipTimer;
-let listVersion = 0;
+let listVersion = 0, pendingHistoryTitles = false;
 let skeletonTimer;
 let previewOrigin = null;
 let attachments = [], sending = false, pendingMessage = null, polling = null;
@@ -251,7 +251,7 @@ function showConversationActions(renaming) {
     if (renaming) control.select();
 }
 
-function openConversationMenu(row, trigger) {
+function openConversationMenu(id, title, trigger) {
     if (conversationAction?.trigger === trigger) {
         closeConversationMenu(true);
         return;
@@ -259,38 +259,63 @@ function openConversationMenu(row, trigger) {
     clearTimeout(historyTimer);
     hideTooltip();
     closeConversationMenu();
-    conversationAction = {id: row.id, title: row.title, trigger, pending: false};
+    conversationAction = {id, title, trigger, pending: false};
     conversationMenu.hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
-    $('conversation-title').value = row.title;
+    $('conversation-title').value = title;
     setConversationMenuBusy(false);
     showConversationActions(false);
+}
+
+function updateHistoryTitle(wrapper, title) {
+    if (!wrapper) return;
+    const label = wrapper.firstElementChild, more = wrapper.lastElementChild;
+    const previous = label.firstElementChild;
+    if (previous?.textContent === title) return;
+    const next = element('span', '', title);
+    label.replaceChildren(next);
+    more.setAttribute('aria-label', '管理对话：' + title);
+    // 只替换文字，按钮、焦点和用户正在编辑的名称保持不动。
+    if (conversationAction?.id === wrapper.dataset.cid) {
+        conversationAction.title = title;
+        if ($('rename-form').hidden) $('conversation-title').value = title;
+    }
+    if (previous && !reduced.matches && workspace.classList.contains('history-open')) {
+        previous.setAttribute('aria-hidden', 'true');
+        label.append(previous);
+        previous.animate({opacity: [1, 0]}, {duration: 150, fill: 'forwards'}).onfinish = () => previous.remove();
+        next.animate({opacity: [0, 1]}, {duration: 180, easing: 'ease-out'});
+    }
 }
 
 async function refreshList() {
     const version = ++listVersion;
     const rows = await api('/conversations');
     if (version !== listVersion) return rows;
-    const key = JSON.stringify([current, rows]);
-    if (key === listSignature) return rows;
-    listSignature = key;
+    pendingHistoryTitles = rows.some(row => row.id !== current && row.title_pending);
     const list = $('conversations');
+    const key = JSON.stringify([current, rows.map(row => row.id)]);
+    if (key === listSignature) {
+        rows.forEach((row, index) => updateHistoryTitle(list.children[index], row.title));
+        return rows;
+    }
+    listSignature = key;
     list.replaceChildren(...rows.map(row => {
         const wrapper = element('div', 'conversation-row' + (row.id === current ? ' active' : ''));
         wrapper.dataset.cid = row.id;
-        const label = element('button', 'conversation-title', row.title);
+        const label = element('button', 'conversation-title');
         if (row.id === current) label.setAttribute('aria-current', 'true');
         label.onclick = () => select(row.id).catch(showError);
         const more = element('button', 'icon-button conversation-more', '⋯');
         more.dataset.tooltip = '对话操作';
-        more.setAttribute('aria-label', '管理对话：' + row.title);
         more.setAttribute('aria-controls', 'conversation-menu');
         const isOpen = conversationAction?.id === row.id;
         more.setAttribute('aria-expanded', String(isOpen));
         // 刷新历史时把小菜单接到新按钮，保留正在编辑的名称。
         if (isOpen) conversationAction.trigger = more;
-        more.onclick = () => openConversationMenu(row, more);
+        more.onclick = () => openConversationMenu(row.id, label.firstElementChild.textContent, more);
         wrapper.append(label, more);
+        updateHistoryTitle(wrapper, row.title);
         return wrapper;
     }));
     if (!rows.length) list.append(element('p', 'panel-empty', '还没有历史对话。'));
@@ -935,7 +960,7 @@ async function poll() {
     const cid = current, version = viewVersion;
     if (!connected || !cid || workspace.dataset.historyState === 'error') return;
     if (polling?.version === version) return polling.promise;
-    const request = {version};
+    const request = {version, listVersion};
     polling = request;
     request.promise = (async () => {
         try {
@@ -944,6 +969,10 @@ async function poll() {
                 opening ? {signal: AbortSignal.timeout(15000)} : {});
             if (version !== viewVersion) return;
             $('chat').setAttribute('aria-label', '对话：' + data.conversation.title);
+            const selected = $('conversations').querySelector('.active');
+            if (request.listVersion === listVersion && selected?.dataset.cid === cid) {
+                updateHistoryTitle(selected, data.conversation.title);
+            }
             $('resume').hidden = !data.conversation.paused;
             const tasks = data.tasks || [];
             const status = data.conversation.paused ? '对话已暂停' : '';
@@ -1355,4 +1384,12 @@ async function boot() {
     }
 }
 void boot();
-setInterval(() => { if (!document.hidden) void poll(); }, 1100);
+setInterval(() => {
+    if (document.hidden) return;
+    // 当前对话随正文更新。快速切走时，仅为可见目录里尚未命名的其他对话补读列表。
+    if (pendingHistoryTitles && workspace.classList.contains('history-open')) {
+        pendingHistoryTitles = false;
+        refreshList().catch(() => { pendingHistoryTitles = true; });
+    }
+    void poll();
+}, 1100);

@@ -121,7 +121,8 @@ class AgentRepository:
 
     def create(self):
         return self.query(
-            "INSERT INTO agent.conversations(id,channel,account_id) VALUES (%s,%s,%s) RETURNING *",
+            "INSERT INTO agent.conversations(id,channel,account_id,title_after) "
+            "VALUES (%s,%s,%s,0) RETURNING *",
             (uuid4(), self.channel or "web", self.visitor),
             one=True,
         )
@@ -140,7 +141,10 @@ class AgentRepository:
 
     def conversations(self, deleted=False):
         return self.query(
-            "SELECT * FROM agent.conversations WHERE (deleted_at IS NOT NULL)=%s "
+            "SELECT c.*, (c.title_after IS NOT NULL AND NOT c.paused AND EXISTS "
+            "(SELECT 1 FROM agent.inbox i WHERE i.conversation_id=c.id "
+            "AND i.kind='user' AND i.seq>c.title_after)) AS title_pending "
+            "FROM agent.conversations c WHERE (deleted_at IS NOT NULL)=%s "
             "AND channel=COALESCE(%s,channel) "
             "AND account_id IS NOT DISTINCT FROM COALESCE(%s,account_id) "
             "ORDER BY created_at DESC LIMIT 100",
@@ -152,7 +156,7 @@ class AgentRepository:
         if not title or len(title) > 80:
             raise ValueError("标题需为1～80个字符")
         row = self.query(
-            "UPDATE agent.conversations SET title=%s,custom_title=true "
+            "UPDATE agent.conversations SET title=%s,custom_title=true,title_after=NULL "
             "WHERE id=%s AND deleted_at IS NULL AND channel=COALESCE(%s,channel) "
             "AND account_id IS NOT DISTINCT FROM COALESCE(%s,account_id) RETURNING *",
             (title, cid, self.channel, self.visitor),
@@ -162,11 +166,40 @@ class AgentRepository:
             raise LookupError("会话不存在")
         return row
 
+    def title_inputs(self, limit):
+        # 每个会话只取第一条尚未判断主题的用户消息，不读取回复、任务或检查点。
+        return self.query(
+            "SELECT c.id,c.title_after,i.seq,i.content,i.media_ids FROM agent.conversations c "
+            "JOIN agent.inbox i ON i.seq=(SELECT m.seq FROM agent.inbox m "
+            "WHERE m.conversation_id=c.id AND m.kind='user' AND m.seq>c.title_after "
+            "ORDER BY m.seq LIMIT 1) "
+            "WHERE c.title_after IS NOT NULL AND NOT c.custom_title AND c.deleted_at IS NULL "
+            "AND NOT c.paused AND c.channel=%s AND c.account_id=%s ORDER BY i.seq LIMIT %s",
+            (self.channel, self.visitor, limit),
+        )
+
+    def finish_title(self, row, title, *, defer=False):
+        # 仅无主题时推进到下一条。手动改名、删除或其他进程先提交后，迟到的结果无效。
+        return self.query(
+            "UPDATE agent.conversations SET title=COALESCE(%s,title),title_after=%s "
+            "WHERE id=%s AND channel=%s AND account_id=%s AND title_after=%s "
+            "AND NOT custom_title AND deleted_at IS NULL RETURNING id",
+            (
+                title,
+                row["seq"] if defer else None,
+                row["id"],
+                self.channel,
+                self.visitor,
+                row["title_after"],
+            ),
+            one=True,
+        )
+
     def archive(self, cid):
         # 与 finish 的行锁串行化；即使模型仍在返回，也不能提交删除后的回复。
         row = self.query(
             "UPDATE agent.conversations "
-            "SET deleted_at=COALESCE(deleted_at,clock_timestamp()),paused=true "
+            "SET deleted_at=COALESCE(deleted_at,clock_timestamp()),paused=true,title_after=NULL "
             "WHERE id=%s AND channel=COALESCE(%s,channel) "
             "AND account_id IS NOT DISTINCT FROM COALESCE(%s,account_id) RETURNING deleted_at",
             (cid, self.channel, self.visitor),
@@ -219,7 +252,7 @@ class AgentRepository:
             if row and kind == "user":
                 cur.execute(
                     "UPDATE agent.conversations SET failure_count=0,retry_at=NULL,"
-                    "last_error=NULL,title=CASE WHEN title='新会话' AND "
+                    "last_error=NULL,title=CASE WHEN title_after=0 AND title='新会话' AND "
                     "NOT custom_title THEN %s ELSE title END "
                     "WHERE id=%s",
                     (content[:28] or "图片找书", cid),

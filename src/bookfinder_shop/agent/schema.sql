@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS agent.conversations (
 );
 ALTER TABLE agent.conversations ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 ALTER TABLE agent.conversations ADD COLUMN IF NOT EXISTS custom_title boolean NOT NULL DEFAULT false;
+ALTER TABLE agent.conversations ADD COLUMN IF NOT EXISTS title_after bigint;
 ALTER TABLE agent.conversations ADD COLUMN IF NOT EXISTS channel text NOT NULL DEFAULT 'web';
 ALTER TABLE agent.conversations ADD COLUMN IF NOT EXISTS account_id text;
 CREATE INDEX IF NOT EXISTS conversations_web_visitor

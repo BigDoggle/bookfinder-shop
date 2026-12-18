@@ -325,7 +325,12 @@ class AgentDatabaseTests(unittest.TestCase):
             )
 
         def make_app():
-            return create_app(self.settings, graph_factory=factory, books_override=self.books)
+            return create_app(
+                self.settings,
+                graph_factory=factory,
+                books_override=self.books,
+                title_model_factory=None,
+            )
 
         options = {
             "backend_options": {"loop_factory": asyncio.SelectorEventLoop},

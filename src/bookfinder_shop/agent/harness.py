@@ -435,7 +435,9 @@ class DeepSeekModel(ChatOpenAI):
         return self._customer_reply_result(result, kwargs.get("tools"))
 
 
-def build_model(settings, *, http_async_client=None, max_output_tokens=2048, thinking=False):
+def build_model(
+    settings, *, http_async_client=None, max_output_tokens=2048, thinking=False, max_retries=2
+):
     """统一模型配置；注入客户端时由调用方在所属事件循环中关闭。"""
     return DeepSeekModel(
         model=settings.model,
@@ -443,7 +445,7 @@ def build_model(settings, *, http_async_client=None, max_output_tokens=2048, thi
         base_url=settings.base_url,
         temperature=0.4,
         timeout=60,
-        max_retries=2,
+        max_retries=max_retries,
         max_tokens=max_output_tokens,
         extra_body={"thinking": {"type": "enabled" if thinking else "disabled"}},
         disable_streaming=thinking,
